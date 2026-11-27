@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FetchXML Runner</title>
+
+  <script type="application/json" id="dvopentools-manifest">
+  {
+    "id":             "fetchxml-playground",
+    "name":           "FetchXML Runner",
+    "version":        "1.2.0",
+    "description":    "Execute FetchXML queries (with paging-cookie pagination, aggregates, $batch fallback, XML formatting, JS/Xrm snippets, and CSV/JSON export).",
+    "icon":           "🔍",
+    "category":       "Query",
+    "author":         "Ashish Vishwakarma",
+    "minHostVersion": "2025.11.1"
+  }
+  </script>
+
+  <style>
+    .fx-editor-pane {
+      display: flex; flex-direction: column; border-bottom: 2px solid var(--border);
+      min-height: 185px; max-height: 46%; flex-shrink: 0;
+    }
+    .fx-code-area {
+      flex: 1; width: 100%; border: none !important; border-radius: 0 !important;
+      resize: none; padding: 10px 14px !important; background: var(--code-bg) !important;
+      font-family: 'Cascadia Code', 'Consolas', monospace !important; line-height: 1.5;
+    }
+    .fx-raw-sub { display: block; font-size: 10px; color: var(--text-muted); font-family: monospace; }
+  </style>
+</head>
+<body class="dv-app">
+
+  <div class="dv-toolbar">
+    <select id="preset-select"><option value="">Load Preset…</option></select>
+    <select id="history-select"><option value="">History (0)</option></select>
+    <button class="dv-btn" id="btn-format">✨ Format XML</button>
+    <button class="dv-btn" id="btn-save">💾 Save</button>
+    <div class="dv-spacer"></div>
+    <span id="entity-map-status" style="font-size:11px;color:var(--text-muted);">Loading table map…</span>
+    <button class="dv-btn dv-btn-primary" id="btn-run" disabled>▶ Execute (Ctrl+Enter)</button>
+  </div>
+
+  <div class="fx-editor-pane" id="pane-fetchxml">
+    <div class="dv-strip">
+      <strong>FetchXML Editor</strong>
+      <span style="color:var(--text-muted);">Target EntitySet auto-resolved via Metadata</span>
+      <div class="dv-spacer"></div>
+      <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+        <input type="checkbox" id="chk-use-batch"> Force <code>$batch</code> POST
+      </label>
+    </div>
+    <textarea id="fetchxml-input" class="fx-code-area" spellcheck="false"></textarea>
+  </div>
+
+  <div class="dv-toolbar" style="padding:6px 14px;">
+    <div class="dv-seg-group">
+      <button class="dv-seg-btn active" data-view="table">Table</button>
+      <button class="dv-seg-btn" data-view="json">JSON</button>
+      <button class="dv-seg-btn" data-view="code">Code Snippets</button>
+    </div>
+    <span class="dv-badge dv-b-info" id="res-count-badge">0 rows</span>
+    <input type="text" id="res-filter" placeholder="Filter rows…" style="width:180px;">
+    <button class="dv-btn" id="btn-next-page" style="display:none;">Next Page →</button>
+    <div class="dv-spacer"></div>
+    <button class="dv-btn" id="btn-copy-json" disabled>📋 Copy JSON</button>
+    <button class="dv-btn" id="btn-export-csv" disabled>📥 Export CSV</button>
+  </div>
+
+  <div class="dv-scroll" id="results-body">
+    <div class="dv-empty">Enter a FetchXML query above and press <strong>Execute (Ctrl+Enter)</strong>.</div>
+  </div>
+
+  <footer class="dv-footer">
+    <span class="dv-pill" id="tel-pill">Ready</span>
+    <span id="tel-msg" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:480px;font-family:monospace;">—</span>
+    <div class="dv-spacer"></div>
+    <span id="tel-store">Storage: —</span>
+  </footer>
+
+  <script>
+    'use strict';
+
+    const HOST_ORIGIN = window.location.origin;
+    let context = null, store = null;
+    let activeView = 'table';
+    let entityMap = new Map(), lastRows = [], lastRawJson = null, nextPageInfo = null, history = [];
+
+    const FETCHXML_PRESETS = {
+      accounts: `<fetch top="25">\n  <entity name="account">\n    <attribute name="accountid" />\n    <attribute name="name" />\n    <attribute name="accountnumber" />\n    <attribute name="statecode" />\n    <attribute name="ownerid" />\n    <attribute name="createdon" />\n    <order attribute="createdon" descending="true" />\n  </entity>\n</fetch>`,
+      flows: `<fetch top="25">\n  <entity name="workflow">\n    <attribute name="workflowid" />\n    <attribute name="name" />\n    <attribute name="category" />\n    <attribute name="statecode" />\n    <attribute name="modifiedon" />\n    <filter>\n      <condition attribute="category" operator="eq" value="5" />\n      <condition attribute="type" operator="eq" value="1" />\n    </filter>\n    <order attribute="modifiedon" descending="true" />\n  </entity>\n</fetch>`,
+      users: `<fetch top="25">\n  <entity name="systemuser">\n    <attribute name="systemuserid" />\n    <attribute name="fullname" />\n    <attribute name="internalemailaddress" />\n    <attribute name="isdisabled" />\n    <filter>\n      <condition attribute="isdisabled" operator="eq" value="0" />\n    </filter>\n  </entity>\n</fetch>`,
+      aggregate: `<fetch aggregate="true">\n  <entity name="asyncoperation">\n    <attribute name="asyncoperationid" alias="job_count" aggregate="count" />\n    <attribute name="statuscode" alias="status" groupby="true" />\n  </entity>\n</fetch>`
+    };
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      const { type, payload } = e.data;
+      if (type === 'CONTEXT_INIT') { context = payload; onContextReady(); }
+      if (type === 'TOOL_LAUNCH' && payload?.fetchXml) applyLaunchFetchXml(payload.fetchXml);
+    });
+
+    function applyLaunchFetchXml(xml) {
+      document.getElementById('fetchxml-input').value = xml;
+    }
+
+    function populatePresets() {
+      const sel = document.getElementById('preset-select');
+      sel.innerHTML = '<option value="">Load Preset…</option>';
+      for (const k of Object.keys(FETCHXML_PRESETS)) {
+        const opt = document.createElement('option');
+        opt.value = k; opt.textContent = k.charAt(0).toUpperCase() + k.slice(1);
+        sel.appendChild(opt);
+      }
+    }
+
+    async function onContextReady() {
+      store = DV.store('fetchxml-playground');
+      document.getElementById('tel-store').textContent = `Storage: ${store.type}`;
+      document.getElementById('btn-run').disabled = false;
+
+      // Migrate legacy dual-mode history entries cleanly to FetchXML-only entries
+      const savedHist = store.get('history', []) || [];
+      history = savedHist.filter(h => !h.mode || h.mode === 'fetchxml');
+      renderHistoryDropdown();
+      populatePresets();
+
+      document.getElementById('fetchxml-input').value = store.get('lastFetchXml') || FETCHXML_PRESETS.accounts;
+      if (context.launchData?.fetchXml) applyLaunchFetchXml(context.launchData.fetchXml);
+      await loadEntityMap();
+    }
+
+    async function loadEntityMap() {
+      const cached = store.get('entityMapCache');
+      if (cached && Date.now() - cached.ts < 15 * 60000) {
+        entityMap = new Map(cached.entries);
+        document.getElementById('entity-map-status').textContent = `${entityMap.size} tables cached`;
+        return;
+      }
+      try {
+        const data = await DV.fetch('/EntityDefinitions?$select=LogicalName,EntitySetName,DisplayName,PrimaryIdAttribute');
+        entityMap.clear();
+        for (const e of (data.value || [])) {
+          if (e.LogicalName && e.EntitySetName) {
+            entityMap.set(e.LogicalName.toLowerCase(), {
+              entitySetName: e.EntitySetName,
+              displayName: e.DisplayName?.UserLocalizedLabel?.Label || e.LogicalName,
+              primaryId: e.PrimaryIdAttribute || ''
+            });
+          }
+        }
+        store.set('entityMapCache', { ts: Date.now(), entries: [...entityMap.entries()] });
+        document.getElementById('entity-map-status').textContent = `${entityMap.size} tables mapped`;
+      } catch {
+        document.getElementById('entity-map-status').textContent = 'Table map unavailable (fallback active)';
+      }
+    }
+
+    async function resolveEntitySet(logicalName) {
+      const key = logicalName.toLowerCase();
+      if (entityMap.has(key)) return entityMap.get(key).entitySetName;
+      try {
+        const d = await DV.fetch(`/EntityDefinitions(LogicalName='${encodeURIComponent(key)}')?$select=EntitySetName`);
+        if (d.EntitySetName) {
+          entityMap.set(key, { entitySetName: d.EntitySetName, displayName: key, primaryId: '' });
+          return d.EntitySetName;
+        }
+      } catch {}
+      return key.endsWith('s') ? key + 'es' : key.endsWith('y') ? key.slice(0, -1) + 'ies' : key + 's';
+    }
+
+    async function executeQuery(isNextPage = false) {
+      if (!context || !window.DV) return;
+      const btn = document.getElementById('btn-run');
+      btn.disabled = true; btn.textContent = '⏳ Running…';
+      try {
+        await executeFetchXml(isNextPage);
+      } catch (err) {
+        document.getElementById('results-body').innerHTML = DV.ui.error(err.message);
+        document.getElementById('res-count-badge').textContent = 'Error';
+        DV.notify(err.message, 'error');
+      } finally {
+        btn.disabled = false; btn.textContent = '▶ Execute (Ctrl+Enter)';
+      }
+    }
+
+    async function executeFetchXml(isNextPage) {
+      let xmlText = isNextPage && nextPageInfo?.baseXml ? nextPageInfo.baseXml : document.getElementById('fetchxml-input').value.trim();
+      if (!xmlText) throw new Error('FetchXML editor is empty.');
+
+      const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
+      const parseErr = doc.querySelector('parsererror');
+      if (parseErr) throw new Error('Invalid XML syntax:\n' + parseErr.textContent);
+
+      const fetchEl = doc.querySelector('fetch');
+      const entityEl = doc.querySelector('fetch > entity');
+      if (!fetchEl || !entityEl) throw new Error('FetchXML must contain <fetch><entity name="...">...</entity></fetch>.');
+      const logicalName = entityEl.getAttribute('name');
+      if (!logicalName) throw new Error('<entity> element is missing the "name" attribute.');
+
+      if (!isNextPage) {
+        store.set('lastFetchXml', xmlText);
+        addHistory(logicalName, xmlText);
+      } else if (nextPageInfo?.type === 'fetchxml') {
+        fetchEl.setAttribute('page', String(nextPageInfo.nextPage));
+        if (nextPageInfo.cookie) fetchEl.setAttribute('paging-cookie', nextPageInfo.cookie);
+        xmlText = new XMLSerializer().serializeToString(doc);
+      }
+
+      const entitySetName = await resolveEntitySet(logicalName);
+      const relPath = `/${entitySetName}?fetchXml=${encodeURIComponent(xmlText)}`;
+      const json = (document.getElementById('chk-use-batch').checked || relPath.length > 2000)
+        ? await executeViaBatch(relPath)
+        : await DV.fetch(relPath);
+
+      const rawCookieXml = json['@Microsoft.Dynamics.CRM.fetchxmlpagingcookie'];
+      if ((json['@Microsoft.Dynamics.CRM.morerecords'] === true || rawCookieXml) && rawCookieXml) {
+        const cookieDoc = new DOMParser().parseFromString(rawCookieXml, 'text/xml');
+        const cEl = cookieDoc.querySelector('cookie');
+        const currPage = parseInt(cEl?.getAttribute('page') || fetchEl.getAttribute('page') || '1', 10);
+        let decodedCookie = cEl?.getAttribute('pagingcookie') || '';
+        try { decodedCookie = decodeURIComponent(decodeURIComponent(decodedCookie)); } catch {}
+        nextPageInfo = { type: 'fetchxml', baseXml: xmlText, nextPage: currPage + 1, cookie: decodedCookie };
+      } else {
+        nextPageInfo = null;
+      }
+      handleResultData(json, logicalName);
+    }
+
+    async function executeViaBatch(relPath) {
+      const batchId = 'batch_' + Math.random().toString(36).slice(2, 10);
+      const fullInnerUrl = `${context.environmentUrl}/api/data/v${context.apiVersion}${relPath}`;
+      const batchBody = [
+        `--${batchId}`, 'Content-Type: application/http', 'Content-Transfer-Encoding: binary', '',
+        `GET ${fullInnerUrl} HTTP/1.1`, 'Accept: application/json', 'Prefer: odata.include-annotations="*"', '', `--${batchId}--`
+      ].join('\r\n');
+      const data = await DV.fetch('/$batch', {
+        method: 'POST',
+        headers: { 'Content-Type': `multipart/mixed;boundary=${batchId}` },
+        body: batchBody
+      });
+      if (data.error) throw new Error(data.error.message || 'Batch error');
+      const raw = data.raw || '';
+      const s = raw.indexOf('{'), e = raw.lastIndexOf('}');
+      if (s === -1 || e === -1) return data;
+      const parsed = JSON.parse(raw.slice(s, e + 1));
+      if (parsed.error) throw new Error(parsed.error.message || 'Batch inner query error');
+      return parsed;
+    }
+
+    function handleResultData(json, label) {
+      lastRawJson = json || {};
+      lastRows = Array.isArray(lastRawJson.value) ? lastRawJson.value : (Object.keys(lastRawJson).length ? [lastRawJson] : []);
+      document.getElementById('btn-next-page').style.display = nextPageInfo ? 'inline-flex' : 'none';
+      document.getElementById('btn-copy-json').disabled = !lastRawJson;
+      document.getElementById('btn-export-csv').disabled = !lastRows.length;
+      DV.setTitle(`FetchXML — ${lastRows.length} rows (${label})`);
+      renderActiveView();
+    }
+
+    function renderActiveView() {
+      const container = document.getElementById('results-body');
+      const filter = document.getElementById('res-filter').value.trim().toLowerCase();
+      if (activeView === 'code') { renderCodeSnippets(container); return; }
+      if (!lastRawJson) { container.innerHTML = DV.ui.empty('No results yet. Execute a FetchXML query to inspect data.'); return; }
+      if (activeView === 'json') {
+        document.getElementById('res-count-badge').textContent = `${lastRows.length} rows`;
+        container.innerHTML = `<pre class="dv-code" style="border:none;border-radius:0;padding:12px 14px;">${DV.esc(JSON.stringify(lastRawJson, null, 2))}</pre>`;
+        return;
+      }
+
+      const filteredRows = !filter ? lastRows : lastRows.filter(r => JSON.stringify(r).toLowerCase().includes(filter));
+      document.getElementById('res-count-badge').textContent = `${filteredRows.length} rows${nextPageInfo ? ' (more)' : ''}`;
+      if (!filteredRows.length) { container.innerHTML = DV.ui.empty('Query succeeded with 0 matching rows.'); return; }
+
+      const cols = [...new Set(filteredRows.flatMap(r => Object.keys(r).filter(k => !k.startsWith('@odata.') && !k.includes('@OData.Community.') && !k.includes('@Microsoft.Dynamics.CRM.'))))];
+      if (!cols.length) {
+        container.innerHTML = `<pre class="dv-code" style="border:none;padding:12px 14px;">${DV.esc(JSON.stringify(lastRawJson, null, 2))}</pre>`;
+        return;
+      }
+
+      let html = '<table class="dv-table"><thead><tr><th>#</th>' + cols.map(c => `<th>${DV.esc(c)}</th>`).join('') + '</tr></thead><tbody>';
+      filteredRows.forEach((row, idx) => {
+        html += `<tr><td style="color:var(--text-muted);">${idx + 1}</td>`;
+        for (const c of cols) {
+          const raw = row[c], fmt = row[`${c}@OData.Community.Display.V1.FormattedValue`];
+          const rawStr = raw === null || raw === undefined ? '' : typeof raw === 'object' ? JSON.stringify(raw) : String(raw);
+          html += (fmt !== undefined && String(fmt) !== rawStr)
+            ? `<td title="${DV.esc(fmt)} (${DV.esc(rawStr)})">${DV.esc(fmt)}<span class="fx-raw-sub">${DV.esc(rawStr)}</span></td>`
+            : `<td title="${DV.esc(rawStr)}">${raw === null || raw === undefined ? '<span style="color:var(--text-muted)">null</span>' : DV.esc(rawStr)}</td>`;
+        }
+        html += '</tr>';
+      });
+      container.innerHTML = html + '</tbody></table>';
+    }
+
+    function renderCodeSnippets(container) {
+      const baseUrl = `${context.environmentUrl}/api/data/v${context.apiVersion}`;
+      const xml = document.getElementById('fetchxml-input').value.trim();
+      const entity = new DOMParser().parseFromString(xml, 'text/xml').querySelector('entity')?.getAttribute('name') || 'account';
+      const entitySet = entityMap.get(entity.toLowerCase())?.entitySetName || (entity + 's');
+      const snippet = `// 1. JavaScript Fetch API\nconst fetchXml = ${JSON.stringify(xml)};\nconst res = await fetch(\`${baseUrl}/${entitySet}?fetchXml=\${encodeURIComponent(fetchXml)}\`, {\n  headers: { "OData-MaxVersion": "4.0", "OData-Version": "4.0", "Accept": "application/json", "Prefer": "odata.include-annotations=\\"*\\"" }\n});\nconst data = await res.json();\n\n// 2. Xrm.WebApi (Form / Web Resource JS)\nconst result = await Xrm.WebApi.retrieveMultipleRecords("${entity}", "?fetchXml=" + encodeURIComponent(fetchXml));\n\n// 3. C# (Dataverse ServiceClient)\nvar fetchXmlCs = ${JSON.stringify(xml)};\nvar ec = serviceClient.RetrieveMultiple(new FetchExpression(fetchXmlCs));`;
+      container.innerHTML = `<pre class="dv-code" style="border:none;padding:12px 14px;">${DV.esc(snippet)}</pre>`;
+    }
+
+    function addHistory(label, data) {
+      history = history.filter(h => h.data !== data);
+      history.unshift({ mode: 'fetchxml', label, data, ts: new Date().toLocaleTimeString() });
+      if (history.length > 20) history.pop();
+      store.set('history', history);
+      renderHistoryDropdown();
+    }
+
+    function renderHistoryDropdown() {
+      const sel = document.getElementById('history-select');
+      sel.innerHTML = `<option value="">History (${history.length})</option>` +
+        history.map((h, i) => `<option value="${i}">${DV.esc(h.label)} (${DV.esc(h.ts)})</option>`).join('');
+    }
+
+    document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => {
+      activeView = btn.dataset.view;
+      document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b === btn));
+      renderActiveView();
+    }));
+
+    document.getElementById('preset-select').addEventListener('change', e => {
+      const k = e.target.value; if (!k) return;
+      document.getElementById('fetchxml-input').value = FETCHXML_PRESETS[k];
+      e.target.value = '';
+    });
+
+    document.getElementById('history-select').addEventListener('change', e => {
+      if (e.target.value === '') return;
+      const item = history[Number(e.target.value)]; if (!item) return;
+      document.getElementById('fetchxml-input').value = item.data;
+      e.target.value = '';
+    });
+
+    document.getElementById('btn-format').addEventListener('click', () => {
+      const el = document.getElementById('fetchxml-input');
+      const doc = new DOMParser().parseFromString(el.value.trim(), 'text/xml');
+      if (doc.querySelector('parsererror')) { DV.notify('Invalid XML cannot be formatted', 'warning'); return; }
+      let formatted = '', indent = '';
+      new XMLSerializer().serializeToString(doc).split(/>\s*</).forEach(node => {
+        if (node.match(/^\/\w/)) indent = indent.substring(2);
+        formatted += indent + '<' + node + '>\r\n';
+        if (node.match(/^<?\w[^>]*[^\/]$/) && !node.startsWith('?')) indent += '  ';
+      });
+      el.value = formatted.substring(1, formatted.length - 3);
+    });
+
+    document.getElementById('btn-save').addEventListener('click', () => {
+      store.set('lastFetchXml', document.getElementById('fetchxml-input').value);
+      DV.notify('FetchXML saved to local tool storage', 'success');
+    });
+
+    document.getElementById('btn-run').addEventListener('click', () => executeQuery(false));
+    document.getElementById('btn-next-page').addEventListener('click', () => executeQuery(true));
+    document.getElementById('res-filter').addEventListener('input', renderActiveView);
+    document.getElementById('btn-copy-json').addEventListener('click', () => lastRawJson && DV.copyText(JSON.stringify(lastRawJson, null, 2), 'JSON copied to clipboard'));
+    document.getElementById('btn-export-csv').addEventListener('click', () => {
+      if (!lastRows.length) return;
+      const cols = [...new Set(lastRows.flatMap(r => Object.keys(r).filter(k => !k.startsWith('@odata.') && !k.includes('@OData.'))))];
+      DV.exportCsv(`dataverse_fetchxml_${new Date().toISOString().slice(0, 10)}.csv`, cols, lastRows.map(r => cols.map(c => r[`${c}@OData.Community.Display.V1.FormattedValue`] ?? r[c])));
+    });
+    document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); executeQuery(false); } });
+  </script>
+</body>
+</html>

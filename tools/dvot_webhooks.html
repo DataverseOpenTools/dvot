@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Webhook &amp; Service Endpoint Inspector</title>
+
+  <script type="application/json" id="dvopentools-manifest">
+  {
+    "id":             "webhook-inspector",
+    "name":           "Webhook Inspector",
+    "version":        "1.1.0",
+    "description":    "Inspect Dataverse Service Endpoints and Webhooks, linked SDK Message Processing Steps, recent Async delivery failures, and build sample RemoteExecutionContext payloads.",
+    "icon":           "🪝",
+    "category":       "Extensibility",
+    "author":         "Ashish Vishwakarma",
+    "minHostVersion": "2025.11.1"
+  }
+  </script>
+</head>
+<body class="dv-app">
+
+  <div class="dv-split">
+    <aside class="dv-pane-left" style="width:320px;">
+      <div class="dv-toolbar">
+        <input type="text" id="ep-search" placeholder="Filter endpoints…" style="flex:1;">
+        <button class="dv-btn" id="btn-refresh" title="Reload endpoints">↻</button>
+      </div>
+      <div class="dv-scroll" id="ep-list">
+        <div class="dv-empty">Loading serviceendpoints…</div>
+      </div>
+    </aside>
+
+    <main class="dv-pane-right">
+      <div class="dv-toolbar">
+        <div>
+          <strong id="sel-ep-name" style="font-size:14px;">Select a Webhook / Service Endpoint</strong>
+          <div id="sel-ep-sub" style="font-size:11px;color:var(--text-sec);font-family:monospace;">Secret auth keys are never retrieved or exposed.</div>
+        </div>
+      </div>
+      <div class="dv-scroll dv-pad" id="detail-body">
+        <div class="dv-empty">Select an endpoint on the left to inspect its registered URL, SDK Message Processing Steps, recent async delivery failures, and generate test payloads.</div>
+      </div>
+    </main>
+  </div>
+
+  <footer class="dv-footer">
+    <span class="dv-pill" id="tel-pill">Ready</span>
+    <span id="tel-msg">Webhook &amp; Service Endpoint Inspector</span>
+    <div class="dv-spacer"></div>
+    <span>External test POSTs are subject to target endpoint CORS rules</span>
+  </footer>
+
+  <script>
+    'use strict';
+
+    const HOST_ORIGIN = window.location.origin;
+    const CONTRACTS = { 1: 'OneWay', 2: 'Queue', 3: 'REST', 4: 'TwoWay', 5: 'Topic', 6: 'QueuePersistent', 7: 'EventHub', 8: 'Webhook', 9: 'EventGrid' };
+    const AUTH_TYPES = { 0: 'Anonymous / None', 1: 'ACS', 2: 'SASKey', 3: 'SASToken', 4: 'WebhookKey', 5: 'HttpHeader', 6: 'HttpQueryString', 7: 'ConnectionString', 8: 'AccessKey', 9: 'ManagedIdentity' };
+    let context = null, endpoints = [], selectedEp = null;
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') { context = e.data.payload; loadEndpoints(); }
+    });
+
+    async function loadEndpoints() {
+      try {
+        const res = await DV.fetch('/serviceendpoints?$select=serviceendpointid,name,url,contract,authtype,namespaceaddress,path,description,messageformat&$orderby=name asc');
+        endpoints = res.value || [];
+        DV.setTitle(`Webhooks (${endpoints.length})`);
+        renderList();
+      } catch (err) {
+        document.getElementById('ep-list').innerHTML = DV.ui.error(err.message);
+        DV.notify(err.message, 'error');
+      }
+    }
+
+    function renderList() {
+      const q = document.getElementById('ep-search').value.trim().toLowerCase();
+      const filtered = endpoints.filter(e => !q || `${e.name} ${e.url || ''} ${CONTRACTS[e.contract] || ''}`.toLowerCase().includes(q));
+      const list = document.getElementById('ep-list');
+      if (!filtered.length) { list.innerHTML = DV.ui.empty('No service endpoints registered.'); return; }
+      list.innerHTML = filtered.map(e => `
+        <div class="dv-list-item${selectedEp?.serviceendpointid === e.serviceendpointid ? ' active' : ''}" data-id="${DV.esc(e.serviceendpointid)}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <strong>${DV.esc(e.name)}</strong>
+            ${DV.ui.badge(CONTRACTS[e.contract] || `C${e.contract}`, 'info')}
+          </div>
+          <div style="font-size:11px;color:var(--text-sec);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:monospace;">${DV.esc(e.url || e.namespaceaddress || '—')}</div>
+        </div>
+      `).join('');
+      list.querySelectorAll('.dv-list-item').forEach(el => el.addEventListener('click', () => selectEndpoint(el.dataset.id)));
+    }
+
+    async function selectEndpoint(id) {
+      selectedEp = endpoints.find(e => e.serviceendpointid === id);
+      if (!selectedEp) return;
+      renderList();
+      document.getElementById('sel-ep-name').textContent = selectedEp.name;
+      document.getElementById('sel-ep-sub').textContent = `${CONTRACTS[selectedEp.contract] || 'Endpoint'} | ${selectedEp.url || selectedEp.namespaceaddress || '—'}`;
+      const body = document.getElementById('detail-body');
+      body.innerHTML = DV.ui.empty('Loading SDK steps and delivery logs…');
+
+      const [stepsRes, failedJobsRes] = await Promise.allSettled([
+        DV.fetch(`/serviceendpoints(${id})/serviceendpoint_sdkmessageprocessingstep?$select=sdkmessageprocessingstepid,name,stage,mode,rank,filteringattributes,statecode,statuscode&$expand=sdkmessageid($select=name),sdkmessagefilterid($select=primaryobjecttypecode)`),
+        DV.fetch(`/asyncoperations?$select=asyncoperationid,name,statuscode,statecode,message,createdon&$filter=${encodeURIComponent(`_regardingobjectid_value eq ${id} or (operationtype eq 1 and statuscode eq 31)`)}&$orderby=createdon desc&$top=20`)
+      ]);
+
+      const steps = stepsRes.status === 'fulfilled' ? (stepsRes.value.value || []) : [];
+      const jobs = failedJobsRes.status === 'fulfilled' ? (failedJobsRes.value.value || []) : [];
+      const firstStep = steps[0];
+
+      body.innerHTML = `
+        <div class="dv-card">
+          <div class="dv-card-hdr"><span>Endpoint Configuration</span>${DV.ui.badge(AUTH_TYPES[selectedEp.authtype] || `Auth ${selectedEp.authtype}`, 'info')}</div>
+          <div class="dv-card-body" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;">
+            <div><strong>URL:</strong> <code>${DV.esc(selectedEp.url || '—')}</code></div>
+            <div><strong>Namespace / Path:</strong> <code>${DV.esc(selectedEp.namespaceaddress || '—')} / ${DV.esc(selectedEp.path || '')}</code></div>
+            <div><strong>Format:</strong> ${DV.esc(selectedEp['messageformat@OData.Community.Display.V1.FormattedValue'] || selectedEp.messageformat || 'JSON')}</div>
+            <div><strong>Description:</strong> ${DV.esc(selectedEp.description || '—')}</div>
+          </div>
+        </div>
+        <div class="dv-card">
+          <div class="dv-card-hdr">Registered SDK Trigger Steps (${steps.length})</div>
+          <div class="dv-card-body" style="padding:0;">${steps.length ? `<table class="dv-table"><thead><tr><th>Step Name</th><th>Message</th><th>Entity</th><th>Stage / Mode</th><th>Filtering Attrs</th><th>State</th></tr></thead><tbody>
+            ${steps.map(s => `<tr><td><strong>${DV.esc(s.name)}</strong></td><td><code>${DV.esc(s.sdkmessageid?.name || '—')}</code></td><td><code>${DV.esc(s.sdkmessagefilterid?.primaryobjecttypecode || 'none')}</code></td><td>Stage ${s.stage} · ${s.mode === 1 ? 'Async' : 'Sync'}</td><td><code>${DV.esc(s.filteringattributes || '(all)')}</code></td><td>${DV.ui.badge(s.statecode === 0 ? 'Enabled' : 'Disabled', s.statecode === 0 ? 'ok' : 'warn')}</td></tr>`).join('')}
+          </tbody></table>` : '<div style="padding:12px;color:var(--text-sec);">No SDK message processing steps linked to this endpoint.</div>'}</div>
+        </div>
+        <div class="dv-card">
+          <div class="dv-card-hdr">
+            <span>Sample Dataverse RemoteExecutionContext Payload</span>
+            <div style="display:flex;gap:6px;">
+              <button class="dv-btn dv-btn-sm" id="btn-copy-payload">📋 Copy JSON</button>
+              ${selectedEp.url ? '<button class="dv-btn dv-btn-primary dv-btn-sm" id="btn-test-post">🚀 Test POST (Browser)</button>' : ''}
+            </div>
+          </div>
+          <div class="dv-card-body">
+            <textarea id="sample-payload" rows="10" style="width:100%;font-family:monospace;background:var(--code-bg);">${DV.esc(JSON.stringify(buildSampleContext(firstStep), null, 2))}</textarea>
+            <div id="test-post-result" style="margin-top:8px;font-size:12px;"></div>
+          </div>
+        </div>
+        <div class="dv-card">
+          <div class="dv-card-hdr">Recent Failed Async / Webhook Jobs (${jobs.length})</div>
+          <div class="dv-card-body" style="padding:0;">${jobs.length ? `<table class="dv-table"><thead><tr><th>Time</th><th>Job Name</th><th>Status</th><th>Message</th></tr></thead><tbody>
+            ${jobs.map(j => `<tr><td>${j.createdon ? new Date(j.createdon).toLocaleString() : '—'}</td><td>${DV.esc(j.name || 'Async Job')}</td><td>${DV.ui.badge(j['statuscode@OData.Community.Display.V1.FormattedValue'] || j.statuscode, 'err')}</td><td style="white-space:normal;max-width:420px;">${DV.esc(j.message || '—')}</td></tr>`).join('')}
+          </tbody></table>` : '<div style="padding:12px;color:var(--text-sec);">No recent failed async jobs found.</div>'}</div>
+        </div>`;
+
+      document.getElementById('btn-copy-payload')?.addEventListener('click', () => DV.copyText(document.getElementById('sample-payload').value, 'Payload JSON copied'));
+      document.getElementById('btn-test-post')?.addEventListener('click', async () => {
+        const out = document.getElementById('test-post-result');
+        out.textContent = 'Sending test POST…';
+        try {
+          const res = await fetch(selectedEp.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: document.getElementById('sample-payload').value });
+          const txt = await res.text().catch(() => '');
+          out.innerHTML = `${DV.ui.badge(`${res.status} ${res.statusText}`, res.ok ? 'ok' : 'err')} <code>${DV.esc(txt.slice(0, 300))}</code>`;
+        } catch (err) {
+          out.innerHTML = `${DV.ui.badge('Blocked / Network Error', 'warn')} ${DV.esc(err.message)} — <em>Browsers block cross-origin POSTs unless the target webhook server returns CORS headers. Use "Copy JSON" for Postman/curl.</em>`;
+        }
+      });
+    }
+
+    function buildSampleContext(step) {
+      return {
+        BusinessUnitId: '00000000-0000-0000-0000-000000000000',
+        CorrelationId: '11111111-1111-1111-1111-111111111111',
+        Depth: 1,
+        InitiatingUserId: context?.userId || '00000000-0000-0000-0000-000000000000',
+        InputParameters: [{ key: 'Target', value: { Id: '22222222-2222-2222-2222-222222222222', LogicalName: step?.sdkmessagefilterid?.primaryobjecttypecode || 'account', Attributes: [{ key: 'name', value: 'Sample Test Record' }] } }],
+        MessageName: step?.sdkmessageid?.name || 'Update',
+        Mode: step?.mode ?? 1,
+        OrganizationId: context?.organizationId || '00000000-0000-0000-0000-000000000000',
+        PrimaryEntityName: step?.sdkmessagefilterid?.primaryobjecttypecode || 'account',
+        Stage: step?.stage ?? 40
+      };
+    }
+
+    document.getElementById('ep-search').addEventListener('input', renderList);
+    document.getElementById('btn-refresh').addEventListener('click', loadEndpoints);
+  </script>
+</body>
+</html>

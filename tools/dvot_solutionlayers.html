@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Solution Layers &amp; Dependency Inspector</title>
+
+  <script type="application/json" id="dvopentools-manifest">
+  {
+    "id":             "solution-layers",
+    "name":           "Solution Layers",
+    "version":        "1.1.0",
+    "description":    "Inspect managed vs Active unmanaged solution component layers (msdyn_componentlayer) and diagnose delete blockers via RetrieveDependenciesForDelete.",
+    "icon":           "📦",
+    "category":       "Solutions",
+    "author":         "Ashish Vishwakarma",
+    "minHostVersion": "2025.11.1"
+  }
+  </script>
+
+  <style>
+    .sl-layer { border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; background: var(--bg-card); display: flex; flex-direction: column; gap: 6px; }
+    .sl-layer.active-unmanaged { border-color: var(--warn-color); background: var(--warn-bg); }
+  </style>
+</head>
+<body class="dv-app">
+
+  <div class="dv-toolbar">
+    <select id="solution-select" style="min-width:240px;"><option value="">Loading Solutions…</option></select>
+    <select id="comp-type-filter"><option value="ALL">All Component Types</option></select>
+    <div class="dv-spacer"></div>
+    <span style="font-size:11px;color:var(--text-sec);">Direct Lookup:</span>
+    <select id="direct-type">
+      <option value="Workflow:29">Workflow / Cloud Flow (29)</option>
+      <option value="WebResource:61">Web Resource (61)</option>
+      <option value="Entity:1">Entity (1)</option>
+      <option value="SystemForm:60">System Form (60)</option>
+      <option value="SavedQuery:26">View / SavedQuery (26)</option>
+      <option value="AppModule:80">Model-Driven App (80)</option>
+      <option value="CanvasApp:300">Canvas App (300)</option>
+      <option value="EnvironmentVariableDefinition:380">Env Variable Def (380)</option>
+    </select>
+    <input type="text" id="direct-id" placeholder="Component GUID…" style="width:225px;font-family:monospace;">
+    <button class="dv-btn dv-btn-primary" id="btn-direct-check">Inspect GUID</button>
+  </div>
+
+  <div class="dv-split">
+    <aside class="dv-pane-left" style="width:350px;">
+      <div class="dv-toolbar" style="flex-direction:column;align-items:stretch;gap:6px;">
+        <input type="text" id="comp-search" placeholder="Filter components in solution…">
+        <span id="comp-count" style="font-size:11px;color:var(--text-sec);">Select a solution</span>
+      </div>
+      <div class="dv-scroll" id="comp-list">
+        <div class="dv-empty">Choose a solution above to browse its components.</div>
+      </div>
+    </aside>
+
+    <main class="dv-pane-right">
+      <div class="dv-toolbar">
+        <div>
+          <strong id="sel-comp-name" style="font-size:14px;">Component Layer &amp; Dependency Stack</strong>
+          <div id="sel-comp-sub" style="font-size:11px;color:var(--text-sec);font-family:monospace;">Select a component on the left or inspect a GUID directly</div>
+        </div>
+      </div>
+      <div class="dv-scroll dv-pad" id="detail-body">
+        <div class="dv-empty">Select a solution and component to inspect ordered <code>msdyn_componentlayers</code> and dependency blockers.</div>
+      </div>
+    </main>
+  </div>
+
+  <footer class="dv-footer">
+    <span class="dv-pill" id="tel-pill">Ready</span>
+    <span id="tel-msg">Solution Layers &amp; Dependencies</span>
+    <div class="dv-spacer"></div>
+    <span>Highlights Active unmanaged overrides</span>
+  </footer>
+
+  <script>
+    'use strict';
+
+    const HOST_ORIGIN = window.location.origin;
+    let currentComponents = [], selectedComp = null;
+
+    const COMPONENT_TYPES = {
+      1: { label: 'Entity', layerName: 'Entity' }, 2: { label: 'Attribute (Column)', layerName: 'Attribute' },
+      9: { label: 'OptionSet', layerName: 'OptionSet' }, 10: { label: 'Relationship', layerName: 'Relationship' },
+      20: { label: 'Security Role', layerName: 'Role' }, 24: { label: 'Form (Legacy)', layerName: 'SystemForm' },
+      26: { label: 'Saved Query (View)', layerName: 'SavedQuery' }, 29: { label: 'Workflow / Cloud Flow', layerName: 'Workflow' },
+      59: { label: 'Chart', layerName: 'SavedQueryVisualization' }, 60: { label: 'System Form', layerName: 'SystemForm' },
+      61: { label: 'Web Resource', layerName: 'WebResource' }, 62: { label: 'Site Map', layerName: 'SiteMap' },
+      80: { label: 'Model-Driven App', layerName: 'AppModule' }, 91: { label: 'Plugin Assembly', layerName: 'PluginAssembly' },
+      92: { label: 'SDK Processing Step', layerName: 'SDKMessageProcessingStep' }, 300: { label: 'Canvas App', layerName: 'CanvasApp' },
+      371: { label: 'Connection Reference', layerName: 'connectionreference' },
+      380: { label: 'Environment Variable Def', layerName: 'EnvironmentVariableDefinition' },
+      381: { label: 'Environment Variable Val', layerName: 'EnvironmentVariableValue' }
+    };
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') loadSolutions();
+    });
+
+    async function loadSolutions() {
+      try {
+        const res = await DV.fetch('/solutions?$select=solutionid,uniquename,friendlyname,version,ismanaged&$filter=isvisible eq true&$orderby=friendlyname asc');
+        document.getElementById('solution-select').innerHTML = '<option value="">Select a Solution…</option>' +
+          (res.value || []).map(s => `<option value="${DV.esc(s.solutionid)}">${DV.esc(s.friendlyname)} (${DV.esc(s.uniquename)} v${DV.esc(s.version)}) [${s.ismanaged ? 'Managed' : 'Unmanaged'}]</option>`).join('');
+      } catch (err) { DV.notify(err.message, 'error'); }
+    }
+
+    async function loadSolutionComponents(solutionId) {
+      if (!solutionId) return;
+      document.getElementById('comp-list').innerHTML = DV.ui.empty('Loading solution components…');
+      try {
+        const res = await DV.fetch(`/solutioncomponents?$select=solutioncomponentid,objectid,componenttype&$filter=_solutionid_value eq ${solutionId}&$top=500`);
+        currentComponents = (res.value || []).map(c => {
+          const meta = COMPONENT_TYPES[c.componenttype] || { label: `Type ${c.componenttype}`, layerName: '' };
+          return {
+            objectId: c.objectid, componentType: c.componenttype,
+            typeLabel: c['componenttype@OData.Community.Display.V1.FormattedValue'] || meta.label,
+            layerName: meta.layerName, displayName: `${meta.label}: ${c.objectid}`
+          };
+        });
+        await resolveComponentNames(currentComponents);
+        const seen = [...new Set(currentComponents.map(c => `${c.componentType}|${c.typeLabel}`))];
+        document.getElementById('comp-type-filter').innerHTML = '<option value="ALL">All Component Types</option>' +
+          seen.map(t => { const [code, lbl] = t.split('|'); return `<option value="${code}">${DV.esc(lbl)} (${code})</option>`; }).join('');
+        renderComponentList();
+      } catch (err) {
+        document.getElementById('comp-list').innerHTML = DV.ui.error(err.message);
+        DV.notify(err.message, 'error');
+      }
+    }
+
+    async function resolveComponentNames(list) {
+      const has = t => list.some(c => c.componentType === t);
+      const mapSet = (type, path, idKey, nameKey) => !has(type) ? Promise.resolve() : DV.fetch(path).then(d => {
+        const m = new Map((d.value || []).map(x => [x[idKey], x[nameKey]]));
+        list.filter(c => c.componentType === type).forEach(c => { if (m.has(c.objectId)) c.displayName = m.get(c.objectId); });
+      }).catch(() => {});
+      await Promise.allSettled([
+        mapSet(29, '/workflows?$select=workflowid,name&$top=500', 'workflowid', 'name'),
+        mapSet(61, '/webresourceset?$select=webresourceid,name&$top=500', 'webresourceid', 'name'),
+        mapSet(80, '/appmodules?$select=appmoduleid,name&$top=200', 'appmoduleid', 'name'),
+        mapSet(380, '/environmentvariabledefinitions?$select=environmentvariabledefinitionid,schemaname&$top=200', 'environmentvariabledefinitionid', 'schemaname'),
+        mapSet(1, '/EntityDefinitions?$select=MetadataId,LogicalName', 'MetadataId', 'LogicalName')
+      ]);
+    }
+
+    function renderComponentList() {
+      const q = document.getElementById('comp-search').value.trim().toLowerCase(), tf = document.getElementById('comp-type-filter').value;
+      const filtered = currentComponents.filter(c => (tf === 'ALL' || String(c.componentType) === tf) && (!q || `${c.displayName} ${c.typeLabel} ${c.objectId}`.toLowerCase().includes(q)));
+      document.getElementById('comp-count').textContent = `${filtered.length} / ${currentComponents.length} components`;
+      const container = document.getElementById('comp-list');
+      container.innerHTML = filtered.map(c => `
+        <div class="dv-list-item${selectedComp?.objectId === c.objectId ? ' active' : ''}" data-oid="${DV.esc(c.objectId)}" data-ctype="${c.componentType}">
+          <div style="font-weight:600;word-break:break-word;">${DV.esc(c.displayName)}</div>
+          <div style="font-size:11px;color:var(--text-sec);">${DV.esc(c.typeLabel)} · <code>${DV.esc(c.objectId)}</code></div>
+        </div>
+      `).join('') || DV.ui.empty('No matching components.');
+      container.querySelectorAll('.dv-list-item').forEach(el => el.addEventListener('click', () => {
+        const item = currentComponents.find(x => x.objectId === el.dataset.oid && String(x.componentType) === el.dataset.ctype);
+        if (item) inspectComponent(item);
+      }));
+    }
+
+    async function inspectComponent(comp) {
+      selectedComp = comp;
+      renderComponentList();
+      document.getElementById('sel-comp-name').textContent = comp.displayName;
+      document.getElementById('sel-comp-sub').textContent = `ObjectId: ${comp.objectId} | ComponentType: ${comp.componentType} (${comp.layerName || comp.typeLabel})`;
+      DV.setTitle(`Layers — ${comp.displayName.slice(0, 18)}`);
+
+      const body = document.getElementById('detail-body');
+      body.innerHTML = DV.ui.empty('Querying msdyn_componentlayers and dependency graph…');
+      const layerTypeName = comp.layerName || COMPONENT_TYPES[comp.componentType]?.layerName || '';
+      const cleanId = comp.objectId.replace(/[{}]/g, '').toLowerCase();
+
+      const [layerRes, delRes, childRes] = await Promise.allSettled([
+        layerTypeName
+          ? DV.fetch(`/msdyn_componentlayers?$filter=${encodeURIComponent(`msdyn_componentid eq '${cleanId}' and msdyn_solutioncomponentname eq '${layerTypeName}'`)}&$select=msdyn_componentlayerid,msdyn_name,msdyn_solutionname,msdyn_order,msdyn_publishername,msdyn_changes`)
+          : Promise.reject(new Error('Component type mapping unavailable for virtual table filter; showing dependency graph below.')),
+        DV.fetch(`/RetrieveDependenciesForDelete(ObjectId=${cleanId},ComponentType=${comp.componentType})`),
+        DV.fetch(`/RetrieveDependentComponents(ObjectId=${cleanId},ComponentType=${comp.componentType})`)
+      ]);
+
+      let html = '<div><h3 style="font-size:13px;margin-bottom:8px;">Ordered Layer Stack (Top = Effective Winner)</h3>';
+      if (layerRes.status === 'fulfilled') {
+        const layers = (layerRes.value.value || []).sort((a, b) => (b.msdyn_order ?? 0) - (a.msdyn_order ?? 0));
+        html += !layers.length ? '<div class="sl-layer">No layer records returned for this component.</div>'
+          : '<div style="display:flex;flex-direction:column;gap:8px;">' + layers.map((l, idx) => {
+              const isActive = (l.msdyn_solutionname || '').toLowerCase() === 'active';
+              return `<div class="sl-layer ${isActive ? 'active-unmanaged' : ''}">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <strong>#${l.msdyn_order ?? idx + 1} · ${DV.esc(l.msdyn_solutionname || 'Unknown')}</strong>
+                  <div>${idx === 0 ? DV.ui.badge('Effective Top Layer', 'info') + ' ' : ''}${isActive ? DV.ui.badge('⚠ Active Unmanaged Override', 'warn') : DV.ui.badge('Managed / Base', 'ok')}</div>
+                </div>
+                <div style="font-size:11px;color:var(--text-sec);">Publisher: ${DV.esc(l.msdyn_publishername || '—')} | Name: ${DV.esc(l.msdyn_name || '—')}</div>
+                ${l.msdyn_changes ? `<pre class="dv-code" style="max-height:150px;">${DV.esc(l.msdyn_changes)}</pre>` : ''}
+              </div>`;
+            }).join('') + '</div>';
+      } else {
+        html += `<div class="sl-layer" style="color:var(--warn-color);">${DV.esc(layerRes.reason.message)}</div>`;
+      }
+      html += '</div>';
+
+      const blockers = delRes.status === 'fulfilled' ? (delRes.value.value || []) : [];
+      const dependents = childRes.status === 'fulfilled' ? (childRes.value.value || []) : [];
+      const depTable = (rows, emptyMsg) => !rows.length ? `<div class="sl-layer" style="color:var(--text-sec);">${emptyMsg}</div>`
+        : `<table class="dv-table"><thead><tr><th>Dependent Component</th><th>Type</th><th>Required Component</th><th>Type</th></tr></thead><tbody>
+            ${rows.map(r => `<tr><td><code>${DV.esc(r.dependentcomponentobjectid || '—')}</code></td><td>${DV.esc(COMPONENT_TYPES[r.dependentcomponenttype]?.label || r.dependentcomponenttype || '—')}</td><td><code>${DV.esc(r.requiredcomponentobjectid || '—')}</code></td><td>${DV.esc(COMPONENT_TYPES[r.requiredcomponenttype]?.label || r.requiredcomponenttype || '—')}</td></tr>`).join('')}
+          </tbody></table>`;
+
+      html += `<div><h3 style="font-size:13px;margin-bottom:8px;">Delete Blockers — RetrieveDependenciesForDelete (${blockers.length})</h3>${depTable(blockers, 'No dependencies blocking deletion.')}</div>`;
+      html += `<div><h3 style="font-size:13px;margin-bottom:8px;">Dependent Components — RetrieveDependentComponents (${dependents.length})</h3>${depTable(dependents, 'No downstream components depend on this item.')}</div>`;
+      body.innerHTML = html;
+    }
+
+    document.getElementById('solution-select').addEventListener('change', e => loadSolutionComponents(e.target.value));
+    document.getElementById('comp-search').addEventListener('input', renderComponentList);
+    document.getElementById('comp-type-filter').addEventListener('change', renderComponentList);
+    document.getElementById('btn-direct-check').addEventListener('click', () => {
+      const id = document.getElementById('direct-id').value.trim().replace(/[{}]/g, '');
+      if (!id) { DV.notify('Enter a Component GUID first.', 'warning'); return; }
+      const [layerName, code] = document.getElementById('direct-type').value.split(':');
+      inspectComponent({ objectId: id, componentType: Number(code), layerName, typeLabel: layerName, displayName: `${layerName} (${id.slice(0, 8)}…)` });
+    });
+  </script>
+</body>
+</html>
