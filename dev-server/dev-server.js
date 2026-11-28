@@ -365,6 +365,7 @@ function writeSiteMeta(manifestItems) {
   const devServerDefs = [
     { path: 'dev-server/dev-server.ps1', archivePath: 'dev-server/dev-server.ps1', group: 'ps' },
     { path: 'dev-server/DvOpenTools.Proxy.csproj', archivePath: 'dev-server/DvOpenTools.Proxy.csproj', group: 'dotnet' },
+    { path: 'dev-server/Properties/launchSettings.json', archivePath: 'dev-server/Properties/launchSettings.json', group: 'dotnet' },
     { path: 'dev-server/Program.cs', archivePath: 'dev-server/Program.cs', group: 'dotnet' },
     { path: 'dev-server/dev-server.js', archivePath: 'dev-server/dev-server.js', group: 'node' },
     { path: 'dev-server/dev-server.config.example.json', archivePath: 'dev-server/dev-server.config.example.json', group: 'cfg' },

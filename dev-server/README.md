@@ -74,7 +74,7 @@ To use a config file, create `dev-server.config.json` in the repo root or inside
       "url": "https://yourorg-uat.crm.dynamics.com",
       "auth": "az",
       "bearerToken": "",
-      "minSecurityPolicy": "STANDARD"
+      "minSecurityPolicy": "SAFE"
     },
     "prod": {
       "url": "https://yourorg-prod.crm.dynamics.com",
@@ -93,6 +93,8 @@ dotnet run --project dev-server -- --env uat   # switches to "uat" profile
 dotnet run --project dev-server -- --env prod  # STRICT read-only guard on "prod"
 .\dev-server\dev-server.ps1 -Env prod          # PowerShell equivalent
 ```
+
+> **Visual Studio tip:** [Properties/launchSettings.json](Properties/launchSettings.json) exposes `Default (defaultEnvironment)`, `Profile: dev`, `Profile: uat`, `Profile: prod (Strict Read-Only)`, and `Local Only (UI Only)` directly in the Visual Studio Run dropdown (and via `dotnet run --project dev-server --launch-profile "Profile: prod (Strict Read-Only)"`).
 
 ### JSON Parameter Reference
 Every field is optional:

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "Default (defaultEnvironment)": {
+      "commandName": "Project"
+    },
+    "Profile: dev": {
+      "commandName": "Project",
+      "commandLineArgs": "--env dev"
+    },
+    "Profile: uat": {
+      "commandName": "Project",
+      "commandLineArgs": "--env uat"
+    },
+    "Profile: prod (Strict Read-Only)": {
+      "commandName": "Project",
+      "commandLineArgs": "--env prod"
+    },
+    "Local Only (UI Only)": {
+      "commandName": "Project",
+      "commandLineArgs": "--local-only"
+    }
+  }
+}

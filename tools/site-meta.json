@@ -15,6 +15,12 @@
       "sizeBytes": 325
     },
     {
+      "path": "dev-server/Properties/launchSettings.json",
+      "archivePath": "dev-server/Properties/launchSettings.json",
+      "group": "dotnet",
+      "sizeBytes": 588
+    },
+    {
       "path": "dev-server/Program.cs",
       "archivePath": "dev-server/Program.cs",
       "group": "dotnet",
@@ -24,7 +30,7 @@
       "path": "dev-server/dev-server.js",
       "archivePath": "dev-server/dev-server.js",
       "group": "node",
-      "sizeBytes": 36210
+      "sizeBytes": 36344
     },
     {
       "path": "dev-server/dev-server.config.example.json",
@@ -36,7 +42,7 @@
       "path": "dev-server/README.md",
       "archivePath": "dev-server/README.md",
       "group": "doc",
-      "sizeBytes": 10009
+      "sizeBytes": 10371
     }
   ]
 }
