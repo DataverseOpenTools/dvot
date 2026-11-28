@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Dataverse Open Tools — Zero-Dependency Local Development Server & Dataverse Auth Proxy
+ * Dataverse Open Tools — Local Development Server & Dataverse Auth Proxy
  *
  * Serves dvot_host.html and local dvot_*.html files on http://127.0.0.1:8787
  * and proxies /api/data/* requests server-side to Dataverse using a locally acquired

@@ -1,6 +1,6 @@
 # Dataverse Open Tools (`dvot`)
 
-Zero-dependency, single-file HTML developer workbench and tool suite for **Microsoft Dataverse & Power Platform**.
+Zero-trust, single-file HTML developer workbench and tool suite for **Microsoft Dataverse & Power Platform**.
 
 - **Public Website & Tool Docs:** https://dataverseopentools.github.io/
 - **Hosted Workbench:** https://dataverseopentools.github.io/dvot/
@@ -13,7 +13,7 @@ Zero-dependency, single-file HTML developer workbench and tool suite for **Micro
 | :--- | :--- |
 | `dvot_host.html` | Unified tabbed host workbench (`DV` SDK, shared CSS theme tokens, Security Gateway, Central Network Console). |
 | `tools/` | Self-contained `dvot_*.html` tools, `dvot_template.html` starter, `manifest.json`, and `site-meta.json`. |
-| `dev-server/` | Zero-dependency local dev servers & Dataverse OAuth auth proxies (PowerShell, C# .NET 8+, Node.js). |
+| `dev-server/` | Local dev servers & Dataverse OAuth auth proxies (PowerShell, C# .NET 8+, Node.js) with origin & read-only trust controls. |
 | `tests/verify.js` | Automated syntax, manifest, CSS variable, `DV.*` SDK, handshake, and host parity checks. |
 | `DV-Open-Tools-Developer-Guide.md` | Full specification & SDK reference for building new tools. |
 

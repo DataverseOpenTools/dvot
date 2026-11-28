@@ -24,7 +24,7 @@
       "path": "dev-server/dev-server.js",
       "archivePath": "dev-server/dev-server.js",
       "group": "node",
-      "sizeBytes": 36226
+      "sizeBytes": 36210
     },
     {
       "path": "dev-server/dev-server.config.example.json",
