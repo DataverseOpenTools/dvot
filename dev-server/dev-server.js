@@ -60,6 +60,25 @@ function findNamedEnvironment(envsObj, rawName) {
   return null;
 }
 
+function normalizeSecurityPolicy(raw) {
+  const s = String(raw || '').trim().toUpperCase();
+  if (s === 'AUDIT' || s === 'SAFE' || s === 'STRICT') return s;
+  return '';
+}
+
+function parseOriginsList(val) {
+  if (!val) return [];
+  const items = Array.isArray(val) ? val : String(val).split(',');
+  return items.map(x => String(x || '').trim()).filter(Boolean);
+}
+
+function parseBoolEnv(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === '1' || s === 'true' || s === 'yes') return true;
+  if (s === '0' || s === 'false' || s === 'no') return false;
+  return null;
+}
+
 function parseArgs(argv) {
   const cli = {
     configPath: (process.env.DV_CONFIG || '').trim(),
@@ -68,6 +87,9 @@ function parseArgs(argv) {
     auth: '',
     logMode: '',
     localOnly: null,
+    readOnly: null,
+    policy: '',
+    allowOrigins: [],
     buildManifest: false,
     buildBundle: false,
     bundleOut: '',
@@ -78,6 +100,7 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') cli.help = true;
     else if (arg === '--local-only') cli.localOnly = true;
+    else if (arg === '--read-only') cli.readOnly = true;
     else if (arg === '--build-manifest') cli.buildManifest = true;
     else if (arg === '--build-bundle') {
       cli.buildBundle = true;
@@ -92,6 +115,10 @@ function parseArgs(argv) {
     else if (arg.startsWith('--port=')) cli.port = parseInt(arg.slice(7), 10) || null;
     else if (arg === '--auth' && argv[i + 1]) cli.auth = argv[++i].toLowerCase();
     else if (arg.startsWith('--auth=')) cli.auth = arg.slice(7).toLowerCase();
+    else if (arg === '--policy' && argv[i + 1]) cli.policy = argv[++i].trim().toLowerCase();
+    else if (arg.startsWith('--policy=')) cli.policy = arg.slice(9).trim().toLowerCase();
+    else if (arg === '--allow-origin' && argv[i + 1]) cli.allowOrigins.push(...parseOriginsList(argv[++i]));
+    else if (arg.startsWith('--allow-origin=')) cli.allowOrigins.push(...parseOriginsList(arg.slice(15)));
     else if (arg === '--verbose' || arg === '-v') cli.logMode = 'all';
     else if (arg === '--quiet' || arg === '-q') cli.logMode = 'quiet';
     else if (arg === '--log' && argv[i + 1]) cli.logMode = argv[++i].toLowerCase();
@@ -105,6 +132,9 @@ function parseArgs(argv) {
   const envVarPort = parseInt(process.env.PORT || '', 10) || null;
   const envVarAuth = (process.env.DV_AUTH_MODE || '').trim().toLowerCase();
   const envVarLog = (process.env.DV_LOG_MODE || '').trim().toLowerCase();
+  const envVarReadOnly = parseBoolEnv(process.env.DV_READ_ONLY);
+  const envVarPolicy = (process.env.DV_SECURITY_POLICY || '').trim().toLowerCase();
+  const envVarOrigins = parseOriginsList(process.env.DV_ALLOW_ORIGINS);
 
   let activeEnvName = '';
   let profile = null;
@@ -132,16 +162,38 @@ function parseArgs(argv) {
     .trim()
     .replace(/^Bearer\s+/i, '');
 
+  const port = cli.port || envVarPort || (profile && parseInt(profile.port, 10)) || parseInt(cfg.port, 10) || 8787;
+  const rawPolicy = cli.policy || envVarPolicy || (profile && (profile.minSecurityPolicy || profile.policy)) || (cfg.minSecurityPolicy || cfg.policy || '');
+  const policyIsReadOnly = /^(read-?only)$/i.test(String(rawPolicy).trim());
+  let readOnly = cli.readOnly !== null
+    ? cli.readOnly
+    : (envVarReadOnly !== null ? envVarReadOnly : Boolean(profile?.readOnly ?? cfg.readOnly ?? false));
+  if (policyIsReadOnly) readOnly = true;
+
+  let minSecurityPolicy = normalizeSecurityPolicy(rawPolicy);
+  if (readOnly && (!minSecurityPolicy || minSecurityPolicy === 'AUDIT')) {
+    minSecurityPolicy = 'SAFE';
+  }
+
+  const cfgOrigins = parseOriginsList(profile?.allowedOrigins ?? cfg.allowedOrigins);
+  const defaultOrigins = [`http://127.0.0.1:${port}`, `http://localhost:${port}`, 'https://dataverseopentools.github.io'];
+  const allowedOrigins = cli.allowOrigins.length
+    ? cli.allowOrigins
+    : (envVarOrigins.length ? envVarOrigins : (cfgOrigins.length ? cfgOrigins : defaultOrigins));
+
   return {
     configFile: loadedCfg ? path.relative(ROOT_DIR, loadedCfg.path) : '',
     configFullPath: loadedCfg ? loadedCfg.path : '',
     activeEnvName,
     configToken: rawCfgToken,
     envUrl: rawResolvedEnv ? normalizeEnvUrl(rawResolvedEnv) : '',
-    port: cli.port || envVarPort || (profile && parseInt(profile.port, 10)) || parseInt(cfg.port, 10) || 8787,
+    port,
     auth: cli.auth || envVarAuth || (profile && String(profile.auth || '').toLowerCase()) || String(cfg.auth || 'auto').toLowerCase(),
     logMode: cli.logMode || envVarLog || (profile && String(profile.logMode || '').toLowerCase()) || String(cfg.logMode || 'api').toLowerCase(),
     localOnly: cli.localOnly !== null ? cli.localOnly : Boolean(profile?.localOnly ?? cfg.localOnly ?? false),
+    readOnly,
+    minSecurityPolicy,
+    allowedOrigins,
     buildManifest: cli.buildManifest,
     buildBundle: cli.buildBundle,
     bundleOut: cli.bundleOut,
@@ -435,8 +487,22 @@ function mimeTypeFor(filePath) {
   return 'application/octet-stream';
 }
 
-function applyCorsHeaders(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+function isOriginAllowed(origin, allowedOrigins = []) {
+  if (!origin) return true;
+  if (allowedOrigins.includes('*')) return true;
+  const norm = String(origin).trim().toLowerCase();
+  return allowedOrigins.some(a => String(a || '').trim().toLowerCase() === norm);
+}
+
+function applyCorsHeaders(req, res, opts) {
+  const origin = req.headers['origin'];
+  const allowed = opts?.allowedOrigins || [];
+  if (allowed.includes('*')) {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  } else if (origin && isOriginAllowed(origin, allowed)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', req.headers['access-control-request-headers'] || 'Content-Type, Accept, OData-MaxVersion, OData-Version, Prefer, If-Match, If-None-Match, MSCRMCallerID, CallerObjectId');
   res.setHeader('Access-Control-Expose-Headers', '*');
@@ -570,7 +636,15 @@ function createDevServer(opts) {
     const logDone = (status, category = 'static', note = '') =>
       logHttpRequest(opts, req.method, req.url || '/', status, Date.now() - startMs, category, note);
 
-    applyCorsHeaders(req, res);
+    applyCorsHeaders(req, res, opts);
+
+    const origin = req.headers['origin'];
+    if (origin && !isOriginAllowed(origin, opts.allowedOrigins)) {
+      res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: { message: `Origin '${origin}' is not in local dev-server allowedOrigins.` } }));
+      logDone(403, 'error', 'blocked origin');
+      return;
+    }
 
     if (req.method === 'OPTIONS') {
       res.writeHead(204);
@@ -589,6 +663,10 @@ function createDevServer(opts) {
       res.end(JSON.stringify({
         ok: true,
         localOnly: !!opts.localOnly,
+        readOnly: !!opts.readOnly,
+        minSecurityPolicy: opts.minSecurityPolicy || '',
+        activeProfile: opts.activeEnvName || '',
+        allowedOrigins: opts.allowedOrigins || [],
         targetUrl: opts.envUrl || '',
         targetHost,
         localToolsCount: listLocalToolWebResources().length
@@ -617,6 +695,12 @@ function createDevServer(opts) {
         return;
       }
       if (!opts.localOnly && opts.envUrl) {
+        if (opts.readOnly && req.method !== 'GET' && req.method !== 'HEAD') {
+          res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: { message: 'Blocked by local dev-server read-only policy (only GET/HEAD requests are allowed).' } }));
+          logDone(403, 'api', 'read-only');
+          return;
+        }
         const chunks = [];
         req.on('data', c => chunks.push(c));
         req.on('end', () => proxyToDataverse(req, res, opts, Buffer.concat(chunks), false, logDone));
@@ -626,6 +710,12 @@ function createDevServer(opts) {
 
     // 3. /api/data/* -> Proxy to Dataverse with server-side Bearer token (or local-only discovery fallback)
     if (reqUrl.startsWith('/api/data/')) {
+      if (opts.readOnly && req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: { message: 'Blocked by local dev-server read-only policy (only GET/HEAD requests are allowed).' } }));
+        logDone(403, 'api', 'read-only');
+        return;
+      }
       const chunks = [];
       req.on('data', c => chunks.push(c));
       req.on('end', () => {
@@ -671,6 +761,9 @@ Options:
   --config <path>   Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
   --port <num>      Local HTTP port (default: 8787)
   --auth <mode>     Token source: auto (default), config (JSON token), pac (\`pac auth token\`), az (\`az account get-access-token\`), or env (DV_TOKEN)
+  --policy <mode>   Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
+  --read-only       Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
+  --allow-origin    Allowed browser Origin(s), comma-separated or repeatable (default: localhost, 127.0.0.1, dataverseopentools.github.io)
   --log <mode>      Request logging: api (default, /api/data/* only), all (--verbose), or quiet (--quiet)
   --verbose         Log all requests including static files, /WebResources/*, and OPTIONS
   --quiet           Only log 5xx / proxy errors
@@ -720,8 +813,14 @@ Options:
 
   const server = createDevServer(opts);
   server.listen(opts.port, '127.0.0.1', () => {
+    const trustSummary = [
+      opts.readOnly ? 'READ-ONLY (writes blocked)' : 'Read/Write',
+      opts.minSecurityPolicy ? `Floor: ${opts.minSecurityPolicy}` : 'Floor: UI-controlled',
+      `Origins: ${opts.allowedOrigins.join(', ')}`
+    ].join(' · ');
     console.log(`\n⚡ DV Open Tools Local Server running at: http://127.0.0.1:${opts.port}/dvot_host.html`);
     console.log(`   Mode: ${opts.localOnly ? 'Local UI only (no Dataverse proxy)' : `Proxying /api/data/* -> ${opts.envUrl}`}`);
+    console.log(`   Trust: ${trustSummary}`);
     console.log(`   Request log: ${opts.logMode} · Local tools auto-discovered: ${listLocalToolWebResources().length}\n`);
   });
 }

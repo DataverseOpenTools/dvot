@@ -93,18 +93,19 @@ if (indexHtml) {
 }
 console.log(`PASS: ${manifest.length}/${manifest.length} manifest, site-meta${indexHtml ? ', and index.html' : ''} exact byte parity`);
 
-// 5. Dev-server MSCRMCallerID / CallerObjectId header forwarding presence
+// 5. Dev-server header forwarding & trust/origin enforcement presence
 for (const f of ['dev-server/dev-server.js', 'dev-server/Program.cs', 'dev-server/dev-server.ps1']) {
   const txt = fs.readFileSync(path.join(ROOT, f), 'utf8');
   assert(txt.includes('MSCRMCallerID') && txt.includes('CallerObjectId'), `${f} missing impersonation header forwarding`);
+  assert(txt.includes('minSecurityPolicy') && txt.includes('allowedOrigins') && /readOnly|ReadOnly/i.test(txt), `${f} missing server-side trust/origin controls`);
 }
-console.log('PASS: All 3 dev-servers include MSCRMCallerID and CallerObjectId');
+console.log('PASS: All 3 dev-servers include MSCRMCallerID, CallerObjectId, and trust/origin controls');
 
 // 6. Boot & CONTEXT_INIT smoke test across newest 9 tools
 class FakeEl {
   constructor(id = '') {
     this.id = id; this.value = ''; this.checked = false; this.disabled = false;
-    this.textContent = ''; this.innerHTML = ''; this.style = {}; this.dataset = {}; this.listeners = {};
+    this.textContent = ''; this.innerHTML = ''; this.style = {}; this.dataset = {}; this.listeners = {}; this.options = [];
     this.classList = { add() {}, remove() {}, toggle() {}, contains() { return false; } };
   }
   addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); }
@@ -249,6 +250,70 @@ const recentTools = [
     for (const id of [t1, t2, t3, f1, f2]) closeTab(id);
     assert.strictEqual(S.tabs.length, 0);
     assert.strictEqual(document.title, 'DV Open Tools');
+
+    // Policy floor clamping & Read-Only client guard
+    assert.strictEqual(clampPolicyToFloor('AUDIT', 'SAFE'), 'SAFE');
+    assert.strictEqual(clampPolicyToFloor('SAFE', 'STRICT'), 'STRICT');
+    assert.strictEqual(clampPolicyToFloor('STRICT', 'SAFE'), 'STRICT');
+    S.proxyReadOnly = true;
+    const roBlocked = await evaluateSecurityGateway({ tabId: 'ro1', reqId: 'r1', method: 'POST', displayPath: '/accounts', url: 'https://org/accounts' });
+    assert.strictEqual(roBlocked, false);
+    S.proxyReadOnly = false;
   })()`, hostCtx);
-  console.log('PASS: Host multi-tab & browser document.title sync checks');
+  console.log('PASS: Host multi-tab, browser document.title sync, and policy floor checks');
+
+  // 8. Dev-server.js CLI/JSON trust parsing & HTTP enforcement checks
+  const ds = require(path.join(ROOT, 'dev-server', 'dev-server.js'));
+  const parsedRo = ds.parseArgs(['--config', path.join(ROOT, 'dev-server', 'dev-server.config.example.json'), '--env', 'prod']);
+  assert.strictEqual(parsedRo.readOnly, true);
+  assert.strictEqual(parsedRo.minSecurityPolicy, 'STRICT');
+  assert(parsedRo.allowedOrigins.includes('https://dataverseopentools.github.io'));
+
+  const parsedCli = ds.parseArgs(['--config', path.join(ROOT, 'dev-server', 'dev-server.config.example.json'), '--env', 'dev', '--read-only', '--policy', 'strict', '--allow-origin', 'https://custom.example']);
+  assert.strictEqual(parsedCli.readOnly, true);
+  assert.strictEqual(parsedCli.minSecurityPolicy, 'STRICT');
+  assert.deepStrictEqual(parsedCli.allowedOrigins, ['https://custom.example']);
+
+  const http = require('http');
+  const testSrv = ds.createDevServer({
+    envUrl: 'https://org.crm.dynamics.com',
+    port: 0,
+    auth: 'auto',
+    logMode: 'quiet',
+    localOnly: false,
+    readOnly: true,
+    minSecurityPolicy: 'STRICT',
+    activeEnvName: 'prod',
+    allowedOrigins: ['https://dataverseopentools.github.io']
+  });
+  await new Promise((resolve, reject) => testSrv.listen(0, '127.0.0.1', err => (err ? reject(err) : resolve())));
+  const addr = testSrv.address();
+  const reqHttp = (method, p, hdrs = {}) => new Promise((resolve, reject) => {
+    const r = http.request({ host: '127.0.0.1', port: addr.port, method, path: p, headers: hdrs }, res => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
+    });
+    r.on('error', reject);
+    r.end();
+  });
+  try {
+    const stRes = await reqHttp('GET', '/_proxy/status', { Origin: 'https://dataverseopentools.github.io' });
+    assert.strictEqual(stRes.status, 200);
+    assert.strictEqual(stRes.headers['access-control-allow-origin'], 'https://dataverseopentools.github.io');
+    const stJson = JSON.parse(stRes.body);
+    assert.strictEqual(stJson.readOnly, true);
+    assert.strictEqual(stJson.minSecurityPolicy, 'STRICT');
+
+    const badOrigin = await reqHttp('GET', '/_proxy/status', { Origin: 'https://evil.example' });
+    assert.strictEqual(badOrigin.status, 403);
+    assert.strictEqual(badOrigin.headers['access-control-allow-origin'], undefined);
+
+    const blockedWrite = await reqHttp('POST', '/api/data/v9.2/accounts', { Origin: 'https://dataverseopentools.github.io' });
+    assert.strictEqual(blockedWrite.status, 403);
+    assert(JSON.parse(blockedWrite.body).error.message.includes('read-only'));
+  } finally {
+    await new Promise(resolve => testSrv.close(resolve));
+  }
+  console.log('PASS: dev-server.js JSON/CLI trust config, origin allowlist (403), and readOnly (403) HTTP checks');
 })();

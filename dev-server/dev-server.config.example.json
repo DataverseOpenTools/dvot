@@ -4,16 +4,33 @@
   "auth": "auto",
   "logMode": "api",
   "localOnly": false,
+  "readOnly": false,
+  "minSecurityPolicy": "SAFE",
+  "allowedOrigins": [
+    "http://127.0.0.1:8787",
+    "http://localhost:8787",
+    "https://dataverseopentools.github.io"
+  ],
   "environments": {
     "dev": {
       "url": "https://yourorg-dev.crm.dynamics.com",
       "auth": "pac",
-      "token": ""
+      "token": "",
+      "minSecurityPolicy": "SAFE",
+      "readOnly": false
     },
     "uat": {
       "url": "https://yourorg-uat.crm.dynamics.com",
       "auth": "az",
-      "bearerToken": ""
+      "bearerToken": "",
+      "minSecurityPolicy": "SAFE",
+      "readOnly": false
+    },
+    "prod": {
+      "url": "https://yourorg-prod.crm.dynamics.com",
+      "auth": "pac",
+      "minSecurityPolicy": "STRICT",
+      "readOnly": true
     }
   }
 }

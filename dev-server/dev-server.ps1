@@ -22,6 +22,9 @@ param(
     [string]$LogMode = '',
     [switch]$Quiet,
     [switch]$LocalOnly,
+    [switch]$ReadOnly,
+    [string]$Policy = '',
+    [string[]]$AllowOrigin = @(),
     [switch]$BuildManifest,
     [switch]$BuildBundle,
     [string]$BundleOut = '',
@@ -39,6 +42,11 @@ if ($ExtraArgs) {
         $a = $ExtraArgs[$i]
         if ($a -in @('--help', '-h')) { $Help = $true }
         elseif ($a -eq '--local-only') { $LocalOnly = $true }
+        elseif ($a -eq '--read-only') { $ReadOnly = $true }
+        elseif ($a -eq '--policy' -and ($i + 1) -lt $ExtraArgs.Count) { $Policy = $ExtraArgs[++$i].Trim().ToLowerInvariant() }
+        elseif ($a.StartsWith('--policy=')) { $Policy = $a.Substring(9).Trim().ToLowerInvariant() }
+        elseif ($a -eq '--allow-origin' -and ($i + 1) -lt $ExtraArgs.Count) { $AllowOrigin += @($ExtraArgs[++$i] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+        elseif ($a.StartsWith('--allow-origin=')) { $AllowOrigin += @($a.Substring(15) -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
         elseif ($a -eq '--build-manifest') { $BuildManifest = $true }
         elseif ($a -eq '--build-bundle') {
             $BuildBundle = $true
@@ -72,6 +80,9 @@ Options:
   -Config <path>    Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
   -Port <num>       Local HTTP port (default: 8787)
   -Auth <mode>      Token source: auto (default), config (JSON token), pac (``pac auth token``), az (``az account get-access-token``), or env (DV_TOKEN)
+  -Policy <mode>    Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
+  -ReadOnly         Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
+  -AllowOrigin      Allowed browser Origin(s), comma-separated (default: localhost, 127.0.0.1, dataverseopentools.github.io)
   -LogMode <mode>   Request logging: api (default, /api/data/* only), all (-Verbose), or quiet (-Quiet)
   -Verbose / -Quiet Log all requests including static files (-Verbose) or errors only (-Quiet)
   -LocalOnly        Serve local HTML tools without proxying Dataverse API calls
@@ -361,8 +372,24 @@ function Get-MimeType([string]$FilePath) {
     }
 }
 
-function Apply-CorsHeaders($Req, $Res) {
-    $Res.Headers['Access-Control-Allow-Origin'] = '*'
+function Test-OriginAllowed([string]$Origin, [string[]]$AllowedOrigins) {
+    if (-not $Origin) { return $true }
+    if ($AllowedOrigins -contains '*') { return $true }
+    $norm = $Origin.Trim()
+    foreach ($a in $AllowedOrigins) {
+        if ($a -and $a.Trim().Equals($norm, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    return $false
+}
+
+function Apply-CorsHeaders($Req, $Res, [string[]]$AllowedOrigins) {
+    $origin = $Req.Headers['Origin']
+    if ($AllowedOrigins -contains '*') {
+        $Res.Headers['Access-Control-Allow-Origin'] = '*'
+    } elseif ($origin -and (Test-OriginAllowed $origin $AllowedOrigins)) {
+        $Res.Headers['Access-Control-Allow-Origin'] = $origin
+        $Res.Headers['Vary'] = 'Origin'
+    }
     $Res.Headers['Access-Control-Allow-Methods'] = 'GET, POST, PATCH, PUT, DELETE, OPTIONS'
     $reqHdrs = $Req.Headers['Access-Control-Request-Headers']
     $Res.Headers['Access-Control-Allow-Headers'] = if ($reqHdrs) { $reqHdrs } else { 'Content-Type, Accept, OData-MaxVersion, OData-Version, Prefer, If-Match, If-None-Match, MSCRMCallerID, CallerObjectId' }
@@ -616,6 +643,57 @@ if (-not $PSBoundParameters.ContainsKey('LocalOnly') -and -not $LocalOnly) {
     elseif ($null -ne $cLocal) { $LocalOnly = [bool]$cLocal }
 }
 
+function Normalize-SecurityPolicy([string]$Raw) {
+    $s = if ($Raw) { $Raw.Trim().ToUpperInvariant() } else { '' }
+    if ($s -in @('AUDIT', 'SAFE', 'STRICT')) { return $s }
+    return ''
+}
+
+function Parse-OriginsList($Val) {
+    if (-not $Val) { return @() }
+    $rawItems = if ($Val -is [System.Collections.IEnumerable] -and -not ($Val -is [string])) { @($Val) } else { @(([string]$Val) -split ',') }
+    $out = @()
+    foreach ($x in $rawItems) {
+        $s = ([string]$x).Trim()
+        if ($s) { $out += $s }
+    }
+    return $out
+}
+
+$envVarPolicy = if ($env:DV_SECURITY_POLICY) { $env:DV_SECURITY_POLICY.Trim().ToLowerInvariant() } else { '' }
+$rawPolicy = if ($Policy) { $Policy } elseif ($envVarPolicy) { $envVarPolicy } else {
+    $v = [string](Get-ObjProp $profileObj 'minSecurityPolicy')
+    if (-not $v) { $v = [string](Get-ObjProp $profileObj 'policy') }
+    if (-not $v) { $v = [string](Get-ObjProp $cfg 'minSecurityPolicy') }
+    if (-not $v) { $v = [string](Get-ObjProp $cfg 'policy') }
+    $v
+}
+
+if (-not $ReadOnly) {
+    $envRo = if ($env:DV_READ_ONLY) { $env:DV_READ_ONLY.Trim().ToLowerInvariant() } else { '' }
+    if ($envRo -in @('1', 'true', 'yes')) { $ReadOnly = $true }
+    elseif ($envRo -in @('0', 'false', 'no')) { $ReadOnly = $false }
+    else {
+        $pRo = Get-ObjProp $profileObj 'readOnly'
+        $cRo = Get-ObjProp $cfg 'readOnly'
+        if ($null -ne $pRo) { $ReadOnly = [bool]$pRo }
+        elseif ($null -ne $cRo) { $ReadOnly = [bool]$cRo }
+    }
+}
+if ($rawPolicy -match '^(?i)read-?only$') { $ReadOnly = $true }
+
+$MinSecurityPolicy = Normalize-SecurityPolicy $rawPolicy
+if ($ReadOnly -and (-not $MinSecurityPolicy -or $MinSecurityPolicy -eq 'AUDIT')) {
+    $MinSecurityPolicy = 'SAFE'
+}
+
+$cliOriginsList = Parse-OriginsList $AllowOrigin
+$envOriginsList = Parse-OriginsList $env:DV_ALLOW_ORIGINS
+$cfgOriginsList = Parse-OriginsList (Get-ObjProp $profileObj 'allowedOrigins')
+if ($cfgOriginsList.Count -eq 0) { $cfgOriginsList = Parse-OriginsList (Get-ObjProp $cfg 'allowedOrigins') }
+$defaultOrigins = @("http://127.0.0.1:$Port", "http://localhost:$Port", 'https://dataverseopentools.github.io')
+[string[]]$AllowedOrigins = if ($cliOriginsList.Count -gt 0) { $cliOriginsList } elseif ($envOriginsList.Count -gt 0) { $envOriginsList } elseif ($cfgOriginsList.Count -gt 0) { $cfgOriginsList } else { $defaultOrigins }
+
 $rawCfgTok = Get-ObjProp $profileObj 'token'
 if (-not $rawCfgTok) { $rawCfgTok = Get-ObjProp $profileObj 'bearerToken' }
 if (-not $rawCfgTok) { $rawCfgTok = Get-ObjProp $cfg 'token' }
@@ -656,8 +734,10 @@ $listener.Prefixes.Add($prefixUrl)
 $listener.Start()
 
 try {
+    $trustSummary = "$(if ($ReadOnly) { 'READ-ONLY (writes blocked)' } else { 'Read/Write' }) · $(if ($MinSecurityPolicy) { "Floor: $MinSecurityPolicy" } else { 'Floor: UI-controlled' }) · Origins: $($AllowedOrigins -join ', ')"
     Write-Host "`n⚡ DV Open Tools Local Server (PowerShell) running at: ${prefixUrl}dvot_host.html"
     Write-Host "   Mode: $(if ($LocalOnly) { 'Local UI only (no Dataverse proxy)' } else { "Proxying /api/data/* -> $Env" })"
+    Write-Host "   Trust: $trustSummary"
     Write-Host "   Request log: $LogMode · Local tools auto-discovered: $((Get-LocalToolWebResources).Count)"
     Write-Host "   Press Ctrl+C to stop.`n"
 
@@ -670,7 +750,16 @@ try {
         $logCat = 'static'
         $Script:LastProxyNote = ''
         try {
-            Apply-CorsHeaders $req $res
+            Apply-CorsHeaders $req $res $AllowedOrigins
+            $originHdr = $req.Headers['Origin']
+            if ($originHdr -and -not (Test-OriginAllowed $originHdr $AllowedOrigins)) {
+                $logCat = 'error'
+                $Script:LastProxyNote = 'blocked origin'
+                $errJson = (@{ error = @{ message = "Origin '$originHdr' is not in local dev-server allowedOrigins." } } | ConvertTo-Json -Compress)
+                Write-ResponseBytes $res 403 'application/json; charset=utf-8' ([System.Text.Encoding]::UTF8.GetBytes($errJson))
+                continue
+            }
+
             if ($req.HttpMethod -ieq 'OPTIONS') {
                 $res.StatusCode = 204
                 $res.Close()
@@ -683,11 +772,15 @@ try {
                 $targetHost = ''
                 if ($Env) { try { $targetHost = ([System.Uri]$Env).Host } catch {} }
                 $statusJson = (@{
-                    ok              = $true
-                    localOnly       = [bool]$LocalOnly
-                    targetUrl       = if ($Env) { $Env } else { '' }
-                    targetHost      = $targetHost
-                    localToolsCount = (Get-LocalToolWebResources).Count
+                    ok                = $true
+                    localOnly         = [bool]$LocalOnly
+                    readOnly          = [bool]$ReadOnly
+                    minSecurityPolicy = $MinSecurityPolicy
+                    activeProfile     = $activeEnvName
+                    allowedOrigins    = @($AllowedOrigins)
+                    targetUrl         = if ($Env) { $Env } else { '' }
+                    targetHost        = $targetHost
+                    localToolsCount   = (Get-LocalToolWebResources).Count
                 } | ConvertTo-Json -Compress)
                 Write-ResponseBytes $res 200 'application/json; charset=utf-8' ([System.Text.Encoding]::UTF8.GetBytes($statusJson)) 'no-store'
                 continue
@@ -712,6 +805,12 @@ try {
 
                 if (-not $LocalOnly -and $Env) {
                     $logCat = 'api'
+                    if ($ReadOnly -and $req.HttpMethod -ine 'GET' -and $req.HttpMethod -ine 'HEAD') {
+                        $Script:LastProxyNote = 'read-only'
+                        $errJson = (@{ error = @{ message = 'Blocked by local dev-server read-only policy (only GET/HEAD requests are allowed).' } } | ConvertTo-Json -Compress)
+                        Write-ResponseBytes $res 403 'application/json; charset=utf-8' ([System.Text.Encoding]::UTF8.GetBytes($errJson))
+                        continue
+                    }
                     $bodyBytes = Read-RequestBody $req
                     Invoke-DataverseProxy $req $res $rawUrl $Env $Auth $bodyBytes $false
                     continue
@@ -720,6 +819,12 @@ try {
 
             if ($reqPath.StartsWith('/api/data/', [System.StringComparison]::Ordinal)) {
                 $logCat = 'api'
+                if ($ReadOnly -and $req.HttpMethod -ine 'GET' -and $req.HttpMethod -ine 'HEAD') {
+                    $Script:LastProxyNote = 'read-only'
+                    $errJson = (@{ error = @{ message = 'Blocked by local dev-server read-only policy (only GET/HEAD requests are allowed).' } } | ConvertTo-Json -Compress)
+                    Write-ResponseBytes $res 403 'application/json; charset=utf-8' ([System.Text.Encoding]::UTF8.GetBytes($errJson))
+                    continue
+                }
                 $bodyBytes = Read-RequestBody $req
                 if ($LocalOnly -or -not $Env) {
                     $Script:LastProxyNote = 'local-only'

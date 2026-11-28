@@ -767,6 +767,7 @@
           <option value="AUDIT">🟢 Audit Only (Permissive — Auto-execute all calls)</option>
           <option value="STRICT">🔴 Zero Trust (Strict — Prompt to approve every API call)</option>
         </select>
+        <div class="form-hint" id="cfg-security-proxy-lock" style="display:none;color:var(--accent);font-weight:600;margin-top:4px;"></div>
         <div class="form-hint">Protects sensitive environments. Safe Mode pauses mutating operations for manual review before execution.</div>
       </div>
       <div class="form-row">
@@ -1105,6 +1106,9 @@
       isExternalMode: IS_EXTERNAL_MODE,
       proxyTargetHost: '',
       proxyTargetUrl: '',
+      proxyReadOnly: false,
+      proxyMinPolicy: '',
+      proxyActiveProfile: '',
       externalHtmlCache: new Map(),
       bundleHtmlCache: new Map(),
       fileHtmlCache: new Map(),
@@ -1232,6 +1236,14 @@
       return r.json();
     }
 
+    const POLICY_RANK = { AUDIT: 0, SAFE: 1, STRICT: 2 };
+    function clampPolicyToFloor(policy, floor) {
+      const p = ['AUDIT', 'SAFE', 'STRICT'].includes(policy) ? policy : 'SAFE';
+      const f = ['AUDIT', 'SAFE', 'STRICT'].includes(floor) ? floor : '';
+      if (!f) return p;
+      return POLICY_RANK[p] < POLICY_RANK[f] ? f : p;
+    }
+
     /* ─── Context init ───────────────────────────────────────── */
     async function buildContext(opts = {}) {
       const { bypassAuthGate = false } = opts;
@@ -1240,12 +1252,24 @@
         if (!base) throw new Error('Local Proxy URL is not configured.');
         S.proxyTargetHost = '';
         S.proxyTargetUrl = '';
+        S.proxyReadOnly = false;
+        S.proxyMinPolicy = '';
+        S.proxyActiveProfile = '';
         try {
           const stRes = await fetch(`${base}/_proxy/status`, { cache: 'no-store' });
           if (stRes.ok) {
             const st = await stRes.json();
             S.proxyTargetHost = st.targetHost || '';
             S.proxyTargetUrl = st.targetUrl || '';
+            S.proxyReadOnly = Boolean(st.readOnly);
+            const stPol = String(st.minSecurityPolicy || '').toUpperCase();
+            S.proxyMinPolicy = ['AUDIT', 'SAFE', 'STRICT'].includes(stPol) ? stPol : '';
+            S.proxyActiveProfile = st.activeProfile || '';
+            const enforced = clampPolicyToFloor(S.cfg.securityPolicy, S.proxyMinPolicy);
+            if (enforced !== S.cfg.securityPolicy) {
+              S.cfg.securityPolicy = enforced;
+              if (enforced === 'STRICT') S.alwaysAllowedTabs.clear();
+            }
           }
         } catch {}
       }
@@ -1337,8 +1361,14 @@
 
       // Show policy
       const polLabels = { AUDIT: '🛡️ Audit', SAFE: '🛡️ Safe Mode', STRICT: '🛡️ Zero Trust' };
-      document.getElementById('st-policy').textContent = polLabels[S.cfg.securityPolicy] || '🛡️ Safe Mode';
-      document.getElementById('st-policy').title       = `Security Policy: ${S.cfg.securityPolicy} (click to change in settings)`;
+      const baseLbl = polLabels[S.cfg.securityPolicy] || '🛡️ Safe Mode';
+      const lockBits = [];
+      if (S.proxyReadOnly) lockBits.push('Read-Only');
+      if (S.proxyMinPolicy) lockBits.push(`Proxy ≥ ${S.proxyMinPolicy}`);
+      document.getElementById('st-policy').textContent = S.proxyReadOnly ? `${baseLbl} · 🔒 Read-Only` : (S.proxyMinPolicy ? `${baseLbl} · 🔒` : baseLbl);
+      document.getElementById('st-policy').title       = lockBits.length
+        ? `Security Policy: ${S.cfg.securityPolicy} (${lockBits.join(', ')}) — click to inspect`
+        : `Security Policy: ${S.cfg.securityPolicy} (click to change in settings)`;
     }
 
     /* ─── Tool discovery ─────────────────────────────────────── */
@@ -2275,6 +2305,17 @@
       const toolIcon = tab?.icon || '🔧';
       const methUpper = String(method || 'GET').toUpperCase();
 
+      if (S.proxyReadOnly && methUpper !== 'GET' && methUpper !== 'HEAD') {
+        recordNetworkLog({
+          id: reqId, tabId, toolName, toolIcon, method: methUpper,
+          path: displayPath, url, status: 403,
+          statusText: 'Blocked (Proxy Read-Only)', latency: 0,
+          headers: {}, body, policy: 'READ-ONLY', timestamp: new Date()
+        });
+        toast(`Blocked ${methUpper} ${displayPath}: local proxy is running in Read-Only mode.`, 'error', 4500);
+        return false;
+      }
+
       if (S.alwaysAllowedTabs.has(tabId)) return true;
       const needsApproval = S.cfg.securityPolicy === 'STRICT' ||
         (S.cfg.securityPolicy === 'SAFE' && methUpper !== 'GET' && methUpper !== 'HEAD');
@@ -2976,6 +3017,10 @@
     function clearProxyUrl() {
       S.cfg.proxyUrl = '';
       S.proxyTargetHost = '';
+      S.proxyTargetUrl = '';
+      S.proxyReadOnly = false;
+      S.proxyMinPolicy = '';
+      S.proxyActiveProfile = '';
       S.authExpired = false;
       S.authErrorMsg = '';
       S.externalHtmlCache.clear();
@@ -3002,15 +3047,35 @@
       document.getElementById('cfg-api').value      = S.cfg.apiVersion;
       document.getElementById('cfg-tabs').value     = S.cfg.tabLimit;
       document.getElementById('cfg-theme').value    = S.cfg.theme;
-      document.getElementById('cfg-security').value = S.cfg.securityPolicy || 'SAFE';
+      const secSel = document.getElementById('cfg-security');
+      const enforced = clampPolicyToFloor(S.cfg.securityPolicy || 'SAFE', S.proxyMinPolicy);
+      secSel.value = enforced;
+      for (const opt of secSel.options) {
+        opt.disabled = Boolean(S.proxyMinPolicy) && (POLICY_RANK[opt.value] < POLICY_RANK[S.proxyMinPolicy]);
+      }
+      const lockEl = document.getElementById('cfg-security-proxy-lock');
+      if (lockEl) {
+        if (S.proxyMinPolicy || S.proxyReadOnly) {
+          const bits = [];
+          if (S.proxyMinPolicy) bits.push(`minimum policy: ${S.proxyMinPolicy}`);
+          if (S.proxyReadOnly) bits.push('Read-Only (writes blocked at proxy)');
+          lockEl.textContent = `🔒 Enforced by local dev-server (${bits.join(' · ')})`;
+          lockEl.style.display = 'block';
+        } else {
+          lockEl.style.display = 'none';
+        }
+      }
       const extRow = document.getElementById('ext-settings-row');
       const extSum = document.getElementById('ext-settings-summary');
       if (extRow) extRow.style.display = S.isExternalMode ? 'block' : 'none';
       if (extSum) {
         const pUrl = getApiBaseUrl();
-        extSum.textContent = pUrl
-          ? `${pUrl}${S.proxyTargetHost ? ' → ' + S.proxyTargetHost : ''}`
-          : 'Not configured';
+        const extra = [
+          S.proxyTargetHost ? `→ ${S.proxyTargetHost}` : '',
+          S.proxyActiveProfile ? `(profile: ${S.proxyActiveProfile})` : '',
+          S.proxyReadOnly ? '[Read-Only]' : ''
+        ].filter(Boolean).join(' ');
+        extSum.textContent = pUrl ? `${pUrl}${extra ? ' ' + extra : ''}` : 'Not configured';
       }
       document.getElementById('settings-modal').classList.add('open');
     }
@@ -3020,7 +3085,8 @@
       const api    = document.getElementById('cfg-api').value;
       const tabs   = Math.min(10, Math.max(1, parseInt(document.getElementById('cfg-tabs').value) || 5));
       const theme  = document.getElementById('cfg-theme').value;
-      const sec    = document.getElementById('cfg-security').value || 'SAFE';
+      const rawSec = document.getElementById('cfg-security').value || 'SAFE';
+      const sec    = clampPolicyToFloor(rawSec, S.proxyMinPolicy);
 
       const changed = prefix !== S.cfg.prefix || api !== S.cfg.apiVersion;
       const policyChanged = sec !== S.cfg.securityPolicy;

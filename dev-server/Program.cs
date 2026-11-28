@@ -51,6 +51,9 @@ internal static class Program
         public string Auth { get; set; } = "auto";
         public string LogMode { get; set; } = "api";
         public bool LocalOnly { get; set; }
+        public bool ReadOnly { get; set; }
+        public string MinSecurityPolicy { get; set; } = "";
+        public List<string> AllowedOrigins { get; set; } = new();
         public bool BuildManifest { get; set; }
         public bool BuildBundle { get; set; }
         public string BundleOut { get; set; } = "";
@@ -126,6 +129,9 @@ internal static class Program
         Console.WriteLine($"⚡ DV Open Tools Local Server (.NET) running at: {prefix}dvot_host.html");
         Console.WriteLine($"   Workspace root: {rootDir}");
         Console.WriteLine($"   Mode: {(opts.LocalOnly ? "Local UI only (no Dataverse proxy)" : $"Proxying /api/data/* -> {opts.EnvUrl}")}");
+        var floorDesc = string.IsNullOrEmpty(opts.MinSecurityPolicy) ? "Floor: UI-controlled" : $"Floor: {opts.MinSecurityPolicy}";
+        var rwDesc = opts.ReadOnly ? "READ-ONLY (writes blocked)" : "Read/Write";
+        Console.WriteLine($"   Trust: {rwDesc} · {floorDesc} · Origins: {string.Join(", ", opts.AllowedOrigins)}");
         Console.WriteLine($"   Request log: {opts.LogMode} · Local tools auto-discovered: {ListLocalToolWebResources(rootDir, toolsDir).Count}");
         Console.WriteLine("   Press Ctrl+C to stop.");
         Console.WriteLine();
@@ -177,6 +183,9 @@ Options:
   --config <path>   Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
   --port <num>      Local HTTP port (default: 8787)
   --auth <mode>     Token source: auto (default), config (JSON token), pac (`pac auth token`), az (`az account get-access-token`), or env (DV_TOKEN)
+  --policy <mode>   Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
+  --read-only       Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
+  --allow-origin    Allowed browser Origin(s), comma-separated or repeatable (default: localhost, 127.0.0.1, dataverseopentools.github.io)
   --log <mode>      Request logging: api (default, /api/data/* only), all (--verbose), or quiet (--quiet)
   --verbose         Log all requests including static files, /WebResources/*, and OPTIONS
   --quiet           Only log 5xx / proxy errors
@@ -259,6 +268,28 @@ Options:
         return null;
     }
 
+    private static string NormalizeSecurityPolicy(string? raw)
+    {
+        var s = (raw ?? "").Trim().ToUpperInvariant();
+        return s is "AUDIT" or "SAFE" or "STRICT" ? s : "";
+    }
+
+    private static List<string> ParseOriginsList(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return new List<string>();
+        return raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(x => !string.IsNullOrEmpty(x))
+            .ToList();
+    }
+
+    private static bool? ParseBoolEnv(string? raw)
+    {
+        var s = (raw ?? "").Trim().ToLowerInvariant();
+        if (s is "1" or "true" or "yes") return true;
+        if (s is "0" or "false" or "no") return false;
+        return null;
+    }
+
     private static ProxyOptions ParseArgs(string[] args, string rootDir)
     {
         var configPath = (Environment.GetEnvironmentVariable("DV_CONFIG") ?? "").Trim();
@@ -267,6 +298,9 @@ Options:
         var cliAuth = "";
         var cliLog = "";
         bool? cliLocalOnly = null;
+        bool? cliReadOnly = null;
+        var cliPolicy = "";
+        var cliOrigins = new List<string>();
         var buildManifest = false;
         var buildBundle = false;
         var bundleOut = "";
@@ -277,6 +311,7 @@ Options:
             var arg = args[i];
             if (arg is "--help" or "-h") help = true;
             else if (arg == "--local-only") cliLocalOnly = true;
+            else if (arg == "--read-only") cliReadOnly = true;
             else if (arg == "--build-manifest") buildManifest = true;
             else if (arg == "--build-bundle")
             {
@@ -292,6 +327,10 @@ Options:
             else if (arg.StartsWith("--port=")) cliPort = int.TryParse(arg[7..], out var pv2) && pv2 > 0 ? pv2 : null;
             else if (arg == "--auth" && i + 1 < args.Length) cliAuth = args[++i].Trim().ToLowerInvariant();
             else if (arg.StartsWith("--auth=")) cliAuth = arg[7..].Trim().ToLowerInvariant();
+            else if (arg == "--policy" && i + 1 < args.Length) cliPolicy = args[++i].Trim().ToLowerInvariant();
+            else if (arg.StartsWith("--policy=", StringComparison.Ordinal)) cliPolicy = arg[9..].Trim().ToLowerInvariant();
+            else if (arg == "--allow-origin" && i + 1 < args.Length) cliOrigins.AddRange(ParseOriginsList(args[++i]));
+            else if (arg.StartsWith("--allow-origin=", StringComparison.Ordinal)) cliOrigins.AddRange(ParseOriginsList(arg[15..]));
             else if (arg is "--verbose" or "-v") cliLog = "all";
             else if (arg is "--quiet" or "-q") cliLog = "quiet";
             else if (arg == "--log" && i + 1 < args.Length) cliLog = args[++i].Trim().ToLowerInvariant();
@@ -305,6 +344,9 @@ Options:
         var envVarPort = int.TryParse(Environment.GetEnvironmentVariable("PORT"), out var ep) && ep > 0 ? ep : (int?)null;
         var envVarAuth = (Environment.GetEnvironmentVariable("DV_AUTH_MODE") ?? "").Trim().ToLowerInvariant();
         var envVarLog = (Environment.GetEnvironmentVariable("DV_LOG_MODE") ?? "").Trim().ToLowerInvariant();
+        var envVarReadOnly = ParseBoolEnv(Environment.GetEnvironmentVariable("DV_READ_ONLY"));
+        var envVarPolicy = (Environment.GetEnvironmentVariable("DV_SECURITY_POLICY") ?? "").Trim().ToLowerInvariant();
+        var envVarOrigins = ParseOriginsList(Environment.GetEnvironmentVariable("DV_ALLOW_ORIGINS"));
 
         var activeEnvName = "";
         JsonObject? profile = null;
@@ -334,6 +376,17 @@ Options:
         static string Str(JsonObject? obj, string key) => obj?[key]?.GetValueKind() == JsonValueKind.String ? obj[key]!.GetValue<string>() : "";
         static int? Num(JsonObject? obj, string key) => obj?[key] is JsonValue jv && jv.TryGetValue<int>(out var n) && n > 0 ? n : null;
         static bool? Bool(JsonObject? obj, string key) => obj?[key] is JsonValue jv && jv.TryGetValue<bool>(out var b) ? b : null;
+        static List<string> OriginsFromJson(JsonObject? obj, string key)
+        {
+            if (obj?[key] is JsonArray arr)
+            {
+                return arr.Select(x => x?.GetValueKind() == JsonValueKind.String ? x.GetValue<string>().Trim() : "")
+                    .Where(x => !string.IsNullOrEmpty(x)).ToList();
+            }
+            if (obj?[key]?.GetValueKind() == JsonValueKind.String)
+                return ParseOriginsList(obj[key]!.GetValue<string>());
+            return new List<string>();
+        }
 
         var rawResolvedUrl = profile is not null
             ? (Str(profile, "url") is { Length: > 0 } u ? u : (Str(profile, "envUrl") is { Length: > 0 } eu ? eu : Str(profile, "env")))
@@ -345,6 +398,26 @@ Options:
             : (Str(profile, "bearerToken") is { Length: > 0 } pbt ? pbt
             : (Str(cfg, "token") is { Length: > 0 } ct ? ct : Str(cfg, "bearerToken")));
 
+        var resolvedPort = cliPort ?? envVarPort ?? Num(profile, "port") ?? Num(cfg, "port") ?? 8787;
+        var rawPolicy = !string.IsNullOrEmpty(cliPolicy) ? cliPolicy
+            : (!string.IsNullOrEmpty(envVarPolicy) ? envVarPolicy
+            : (Str(profile, "minSecurityPolicy") is { Length: > 0 } pmp ? pmp
+            : (Str(profile, "policy") is { Length: > 0 } pp ? pp
+            : (Str(cfg, "minSecurityPolicy") is { Length: > 0 } cmp ? cmp : Str(cfg, "policy")))));
+
+        var policyIsReadOnly = Regex.IsMatch(rawPolicy.Trim(), @"^read-?only$", RegexOptions.IgnoreCase);
+        var readOnly = cliReadOnly ?? envVarReadOnly ?? Bool(profile, "readOnly") ?? Bool(cfg, "readOnly") ?? false;
+        if (policyIsReadOnly) readOnly = true;
+
+        var minSecurityPolicy = NormalizeSecurityPolicy(rawPolicy);
+        if (readOnly && (string.IsNullOrEmpty(minSecurityPolicy) || minSecurityPolicy == "AUDIT"))
+            minSecurityPolicy = "SAFE";
+
+        var cfgOrigins = OriginsFromJson(profile, "allowedOrigins");
+        if (cfgOrigins.Count == 0) cfgOrigins = OriginsFromJson(cfg, "allowedOrigins");
+        var defaultOrigins = new List<string> { $"http://127.0.0.1:{resolvedPort}", $"http://localhost:{resolvedPort}", "https://dataverseopentools.github.io" };
+        var allowedOrigins = cliOrigins.Count > 0 ? cliOrigins : (envVarOrigins.Count > 0 ? envVarOrigins : (cfgOrigins.Count > 0 ? cfgOrigins : defaultOrigins));
+
         return new ProxyOptions
         {
             ConfigFile = loadedCfg is not null ? Path.GetRelativePath(rootDir, loadedCfg.Value.Path) : "",
@@ -352,10 +425,13 @@ Options:
             ActiveEnvName = activeEnvName,
             ConfigToken = CleanBearer(rawCfgToken),
             EnvUrl = NormalizeEnvUrl(rawResolvedUrl),
-            Port = cliPort ?? envVarPort ?? Num(profile, "port") ?? Num(cfg, "port") ?? 8787,
+            Port = resolvedPort,
             Auth = !string.IsNullOrEmpty(cliAuth) ? cliAuth : (!string.IsNullOrEmpty(envVarAuth) ? envVarAuth : (!string.IsNullOrEmpty(cfgAuth) ? cfgAuth.Trim().ToLowerInvariant() : "auto")),
             LogMode = !string.IsNullOrEmpty(cliLog) ? cliLog : (!string.IsNullOrEmpty(envVarLog) ? envVarLog : (!string.IsNullOrEmpty(cfgLog) ? cfgLog.Trim().ToLowerInvariant() : "api")),
             LocalOnly = cliLocalOnly ?? Bool(profile, "localOnly") ?? Bool(cfg, "localOnly") ?? false,
+            ReadOnly = readOnly,
+            MinSecurityPolicy = minSecurityPolicy,
+            AllowedOrigins = allowedOrigins,
             BuildManifest = buildManifest,
             BuildBundle = buildBundle,
             BundleOut = bundleOut,
@@ -712,9 +788,26 @@ Options:
         _ => "application/octet-stream"
     };
 
-    private static void ApplyCorsHeaders(HttpListenerRequest req, HttpListenerResponse res)
+    private static bool IsOriginAllowed(string? origin, List<string> allowedOrigins)
     {
-        res.Headers["Access-Control-Allow-Origin"] = "*";
+        if (string.IsNullOrEmpty(origin)) return true;
+        if (allowedOrigins.Contains("*")) return true;
+        var norm = origin.Trim();
+        return allowedOrigins.Any(a => string.Equals(a.Trim(), norm, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static void ApplyCorsHeaders(HttpListenerRequest req, HttpListenerResponse res, ProxyOptions opts)
+    {
+        var origin = req.Headers["Origin"];
+        if (opts.AllowedOrigins.Contains("*"))
+        {
+            res.Headers["Access-Control-Allow-Origin"] = "*";
+        }
+        else if (!string.IsNullOrEmpty(origin) && IsOriginAllowed(origin, opts.AllowedOrigins))
+        {
+            res.Headers["Access-Control-Allow-Origin"] = origin;
+            res.Headers["Vary"] = "Origin";
+        }
         res.Headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, PUT, DELETE, OPTIONS";
         res.Headers["Access-Control-Allow-Headers"] = req.Headers["Access-Control-Request-Headers"]
             ?? "Content-Type, Accept, OData-MaxVersion, OData-Version, Prefer, If-Match, If-None-Match, MSCRMCallerID, CallerObjectId";
@@ -766,7 +859,17 @@ Options:
         var note = "";
         try
         {
-            ApplyCorsHeaders(req, res);
+            ApplyCorsHeaders(req, res, opts);
+
+            var origin = req.Headers["Origin"];
+            if (!string.IsNullOrEmpty(origin) && !IsOriginAllowed(origin, opts.AllowedOrigins))
+            {
+                category = "error";
+                note = "blocked origin";
+                var errJson = JsonSerializer.Serialize(new { error = new { message = $"Origin '{origin}' is not in local dev-server allowedOrigins." } });
+                await WriteBytesAsync(res, 403, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(errJson));
+                return;
+            }
 
             if (string.Equals(req.HttpMethod, "OPTIONS", StringComparison.OrdinalIgnoreCase))
             {
@@ -784,6 +887,10 @@ Options:
                 {
                     ok = true,
                     localOnly = opts.LocalOnly,
+                    readOnly = opts.ReadOnly,
+                    minSecurityPolicy = opts.MinSecurityPolicy ?? "",
+                    activeProfile = opts.ActiveEnvName ?? "",
+                    allowedOrigins = opts.AllowedOrigins,
                     targetUrl = opts.EnvUrl ?? "",
                     targetHost,
                     localToolsCount = ListLocalToolWebResources(rootDir, toolsDir).Count
@@ -813,6 +920,13 @@ Options:
                 if (!opts.LocalOnly && !string.IsNullOrEmpty(opts.EnvUrl))
                 {
                     category = "api";
+                    if (opts.ReadOnly && !string.Equals(req.HttpMethod, "GET", StringComparison.OrdinalIgnoreCase) && !string.Equals(req.HttpMethod, "HEAD", StringComparison.OrdinalIgnoreCase))
+                    {
+                        note = "read-only";
+                        var errJson = JsonSerializer.Serialize(new { error = new { message = "Blocked by local dev-server read-only policy (only GET/HEAD requests are allowed)." } });
+                        await WriteBytesAsync(res, 403, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(errJson));
+                        return;
+                    }
                     var body = await ReadRequestBodyAsync(req);
                     note = await ProxyToDataverseAsync(req, res, rawUrl, rootDir, toolsDir, opts, body, retried: false);
                     return;
@@ -822,6 +936,13 @@ Options:
             if (reqPath.StartsWith("/api/data/", StringComparison.Ordinal))
             {
                 category = "api";
+                if (opts.ReadOnly && !string.Equals(req.HttpMethod, "GET", StringComparison.OrdinalIgnoreCase) && !string.Equals(req.HttpMethod, "HEAD", StringComparison.OrdinalIgnoreCase))
+                {
+                    note = "read-only";
+                    var errJson = JsonSerializer.Serialize(new { error = new { message = "Blocked by local dev-server read-only policy (only GET/HEAD requests are allowed)." } });
+                    await WriteBytesAsync(res, 403, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(errJson));
+                    return;
+                }
                 var body = await ReadRequestBodyAsync(req);
                 if (opts.LocalOnly || string.IsNullOrEmpty(opts.EnvUrl))
                 {
