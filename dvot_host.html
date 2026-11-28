@@ -321,17 +321,18 @@
     .tab.active { background: var(--tab-active-bg); color: var(--text-primary); border-top: 2px solid var(--accent); }
     .tab-icon { font-size: 13px; flex-shrink: 0; }
     .tab-name { overflow: hidden; text-overflow: ellipsis; flex: 1; }
-    .tab-close, .tab-reload, .tab-dup {
+    .tab-close, .tab-reload, .tab-dup, .tab-help {
       flex-shrink: 0; width: 18px; height: 18px;
       border-radius: 3px; border: none; background: none;
       cursor: pointer; color: var(--text-secondary);
       font-size: 14px; display: flex; align-items: center; justify-content: center;
       line-height: 1; padding: 0;
     }
-    .tab-reload, .tab-dup { font-size: 12px; opacity: 0; transition: opacity .1s; }
+    .tab-reload, .tab-dup, .tab-help { font-size: 12px; opacity: 0; transition: opacity .1s; }
     .tab:hover .tab-reload, .tab.active .tab-reload,
-    .tab:hover .tab-dup, .tab.active .tab-dup { opacity: .85; }
-    .tab-close:hover, .tab-reload:hover, .tab-dup:hover { background: rgba(0,0,0,0.12); color: var(--text-primary); opacity: 1; }
+    .tab:hover .tab-dup, .tab.active .tab-dup,
+    .tab:hover .tab-help, .tab.active .tab-help { opacity: .85; }
+    .tab-close:hover, .tab-reload:hover, .tab-dup:hover, .tab-help:hover { background: rgba(0,0,0,0.12); color: var(--text-primary); opacity: 1; }
 
     /* Command Palette & Drag-Drop */
     .cmd-modal {
@@ -1083,6 +1084,7 @@
     const IS_EXTERNAL_MODE = HOST_RUNTIME !== 'powerplatform';
     const SAFE_POST_ORIGIN = (location.origin && location.origin !== 'null') ? location.origin : '*';
     const BASE_PAGE_TITLE = 'DV Open Tools';
+    const DOCS_BASE_URL = 'https://dataverseopentools.github.io';
 
     function normalizeProxyUrl(raw) {
       let s = (raw || '').trim();
@@ -1782,6 +1784,15 @@
       renderTabs(); renderSidebar(); persistTabs();
     }
 
+    function openTabHelp(tabId) {
+      const tab = S.tabs.find(t => t.tabId === tabId);
+      const isBuiltIn = tab && S.tools.some(t => t.id === tab.toolId) && !String(tab.toolId || '').startsWith('file_');
+      const url = isBuiltIn
+        ? `${DOCS_BASE_URL}/tools/${encodeURIComponent(tab.toolId)}/`
+        : `${DOCS_BASE_URL}/guides/`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+
     function renderTabs() {
       const bar  = document.getElementById('tab-bar');
       const addBtn = document.getElementById('tab-add');
@@ -1792,15 +1803,17 @@
         el.dataset.tabId = tab.tabId;
         el.innerHTML = `<span class="tab-icon">${tab.icon}</span>
           <span class="tab-name" title="${esc(tab.name)}">${esc(tab.name)}</span>
+          <button class="tab-help" data-tid="${tab.tabId}" title="Open User Guide">?</button>
           <button class="tab-dup" data-tid="${tab.tabId}" title="Open another tab">⧉</button>
           <button class="tab-reload" data-tid="${tab.tabId}" title="Reload Tool">↻</button>
           <button class="tab-close" data-tid="${tab.tabId}" title="Close  Ctrl+W">×</button>`;
         el.addEventListener('click', e => {
-          if (!e.target.closest('.tab-close, .tab-reload, .tab-dup')) activate(tab.tabId);
+          if (!e.target.closest('.tab-close, .tab-reload, .tab-dup, .tab-help')) activate(tab.tabId);
         });
         el.addEventListener('auxclick', e => { if (e.button === 1) { e.preventDefault(); closeTab(tab.tabId); } });
         bar.insertBefore(el, addBtn);
       }
+      bar.querySelectorAll('.tab-help').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); openTabHelp(b.dataset.tid); }));
       bar.querySelectorAll('.tab-dup').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); duplicateTab(b.dataset.tid); }));
       bar.querySelectorAll('.tab-reload').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); reloadTab(b.dataset.tid); }));
       bar.querySelectorAll('.tab-close').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); closeTab(b.dataset.tid); }));
