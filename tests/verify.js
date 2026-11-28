@@ -123,7 +123,8 @@ const recentTools = [
   'tools/dvot_customapi.html',
   'tools/dvot_solutioninspector.html',
   'tools/dvot_appsitemap.html',
-  'tools/dvot_dataimporter.html'
+  'tools/dvot_dataimporter.html',
+  'tools/dvot_flowstatediff.html'
 ];
 
 (async () => {
@@ -316,4 +317,44 @@ const recentTools = [
     await new Promise(resolve => testSrv.close(resolve));
   }
   console.log('PASS: dev-server.js JSON/CLI trust config, origin allowlist (403), and readOnly (403) HTTP checks');
+
+  // 9. Flow State Diff 3-pass matcher unit test
+  const diffToolHtml = fs.readFileSync(path.join(ROOT, 'tools/dvot_flowstatediff.html'), 'utf8');
+  const diffScript = diffToolHtml.match(/<script(?![^>]*type="application\/json")[^>]*>([\s\S]*?)<\/script>/i)[1];
+  const diffEls = new Map();
+  const diffCtx = {
+    console, Math, Date, Map, Set, Promise, FileReader: function() {},
+    Blob: function() {}, URL: { createObjectURL() { return ''; }, revokeObjectURL() {} },
+    location: { origin: 'https://org.crm.dynamics.com' },
+    document: {
+      getElementById: id => (diffEls.has(id) ? diffEls.get(id) : (diffEls.set(id, new FakeEl(id)), diffEls.get(id))),
+      createElement: () => new FakeEl(),
+      querySelectorAll: () => [],
+      addEventListener() {}
+    },
+    DV: {
+      esc: s => String(s ?? ''),
+      notify() {}, copyText: async () => {}, exportCsv() {}, exportJson() {}, setTitle() {},
+      store: () => ({ get: (_, d = null) => d, set() {} }),
+      fetchAll: async () => [], async fetch() { return { value: [] }; }
+    }
+  };
+  diffCtx.window = diffCtx;
+  diffCtx.parent = { postMessage() {} };
+  diffCtx.addEventListener = () => {};
+  vm.createContext(diffCtx);
+  vm.runInContext(diffScript, diffCtx);
+  diffCtx.loadSampleDiff();
+  const res = vm.runInContext('diffRows', diffCtx);
+  assert.strictEqual(res.filter(r => r.isRegression).length, 2, 'Expected 2 Turned Off regressions (direct + replaced same-name)');
+  assert(res.some(r => r.replaced && r.isRegression && r.before.name === 'Case Escalation Notifier'), 'Replaced same-name regression detected');
+  assert(res.some(r => r.renamed && r.after.name === 'Notify Account Manager (v2)'), 'Renamed flow matched by workflowid');
+  assert(res.some(r => r.primary === 'TURNED_ON' && r.after.name === 'Nightly Invoice Cleanup'), 'Activation detected');
+  assert(res.some(r => r.primary === 'ADDED' && r.after.name === 'Quote PDF Generator'), 'Added flow detected');
+  assert(res.some(r => r.primary === 'REMOVED' && r.before.name === 'Legacy Lead Assignment'), 'Removed flow detected');
+  assert(res.some(r => r.primary === 'UNCHANGED' && r.after.name === 'Opportunity Approval Flow'), 'Unchanged flow matched');
+  const norm = diffCtx.normalizeImportedSnapshot({ value: [{ workflowid: '{AAA}', name: 'Test', statecode: 1 }] }, 'odata.json');
+  assert.strictEqual(norm.flows[0].workflowid, 'aaa');
+  assert.strictEqual(norm.flows[0].statecode, 1);
+  console.log('PASS: Flow State Diff 3-pass semantic diff (On->Off, Renamed, Replaced Same-Name, Added, Removed)');
 })();

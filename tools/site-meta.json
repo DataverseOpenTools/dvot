@@ -1,6 +1,6 @@
 {
   "hostSizeBytes": 166991,
-  "toolCount": 39,
+  "toolCount": 40,
   "devServerFiles": [
     {
       "path": "dev-server/dev-server.ps1",

@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flow State Diff</title>
+
+  <script type="application/json" id="dvopentools-manifest">
+  {
+    "id":             "flow-state-diff",
+    "name":           "Flow State Diff",
+    "version":        "1.0.0",
+    "description":    "Snapshot Cloud Flow states before deployment and run a 3-pass semantic diff (Turned Off, Turned On, Renamed, Replaced Same-Name, Added, Removed) against live Dataverse or timestamped JSON backups.",
+    "icon":           "⚖️",
+    "category":       "Flow",
+    "author":         "Ashish Vishwakarma",
+    "minHostVersion": "2025.11.1"
+  }
+  </script>
+
+  <style>
+    .slot-grid {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 10px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-alt);
+      align-items: stretch;
+    }
+    .slot-card {
+      background: var(--bg-card);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color .15s, background .15s;
+    }
+    .slot-card.loaded { border-style: solid; }
+    .slot-card.drag-over { border-color: var(--primary); background: var(--primary-subtle); }
+    .slot-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .slot-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--text-sec); }
+    .slot-meta { font-size: 12px; color: var(--text); display: flex; flex-direction: column; gap: 2px; min-height: 34px; }
+    .slot-sub { font-size: 11px; color: var(--text-sec); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .slot-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .swap-col { display: flex; align-items: center; justify-content: center; }
+
+    .kpi-strip {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      align-items: center;
+    }
+    .kpi-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-alt);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+    .kpi-pill:hover { border-color: var(--primary); }
+    .kpi-pill.active { background: var(--primary-subtle); border-color: var(--primary); color: var(--primary); }
+    .kpi-pill.danger { border-color: var(--err-color); color: var(--err-color); }
+    .kpi-pill.danger.active { background: var(--err-bg); }
+    .kpi-pill.warn { border-color: var(--warn-color); color: var(--warn-color); }
+    .kpi-pill.warn.active { background: var(--warn-bg); }
+
+    .diff-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .b-off { background: var(--err-bg); color: var(--err-color); }
+    .b-on { background: var(--warn-bg); color: var(--warn-color); }
+    .b-rep { background: var(--primary-subtle); color: var(--primary); }
+    .b-ren { background: var(--code-bg); color: var(--text); border: 1px solid var(--border); }
+    .b-add { background: var(--ok-bg); color: var(--ok-color); }
+    .b-rem { background: var(--err-bg); color: var(--err-color); opacity: .9; }
+    .b-same { background: var(--bg-alt); color: var(--text-sec); }
+
+    .st-pill {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .st-on { background: var(--ok-bg); color: var(--ok-color); }
+    .st-off { background: var(--err-bg); color: var(--err-color); }
+    .st-susp { background: var(--warn-bg); color: var(--warn-color); }
+    .st-none { color: var(--text-muted); }
+
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+    .muted { color: var(--text-sec); font-size: 11px; }
+    .row-click { cursor: pointer; }
+    .row-click:hover td { background: var(--bg-hover); }
+    .row-danger td:first-child { box-shadow: inset 3px 0 0 var(--err-color); }
+    .row-warn td:first-child { box-shadow: inset 3px 0 0 var(--warn-color); }
+
+    .detail-backdrop {
+      position: fixed;
+      inset: 0;
+      background: var(--modal-overlay);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .detail-backdrop.open { display: flex; }
+    .detail-modal {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-md);
+      width: min(860px, 100%);
+      max-height: 86vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .detail-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-alt);
+      gap: 10px;
+    }
+    .detail-body { padding: 14px 16px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+    .compare-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .compare-box {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      background: var(--bg-alt);
+      font-size: 12px;
+    }
+    .kv-row { display: grid; grid-template-columns: 120px 1fr; gap: 6px; padding: 3px 0; border-bottom: 1px solid var(--border-subtle); }
+    .kv-row:last-child { border-bottom: none; }
+
+    @media (max-width: 820px) {
+      .slot-grid { grid-template-columns: 1fr; }
+      .swap-col { display: none; }
+      .compare-cols { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body class="dv-app">
+
+  <div class="dv-toolbar">
+    <select id="f-solution" title="Scope live capture &amp; diff view by Solution" style="max-width:220px;">
+      <option value="ALL">All Cloud Flows</option>
+    </select>
+    <input type="text" id="f-search" placeholder="Filter flow name, GUID, solution, owner…" style="width:240px;">
+    <select id="f-managed">
+      <option value="ALL">Managed + Unmanaged</option>
+      <option value="MANAGED">Managed Only</option>
+      <option value="UNMANAGED">Unmanaged Only</option>
+    </select>
+    <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;user-select:none;">
+      <input type="checkbox" id="chk-unchanged"> Show unchanged
+    </label>
+    <div class="dv-spacer"></div>
+    <button class="dv-btn dv-btn-primary" id="btn-live-backup" disabled title="Fetch current Cloud Flow states via OData Web API and download a timestamped JSON backup">📸 Snapshot &amp; Download</button>
+    <button class="dv-btn" id="btn-sample" title="Load synthetic Before/After deployment example offline">🧪 Sample Diff</button>
+    <button class="dv-btn" id="btn-copy-md" disabled>📋 Summary MD</button>
+    <button class="dv-btn" id="btn-export-csv" disabled>📥 CSV</button>
+    <button class="dv-btn" id="btn-export-json" disabled>📥 Diff JSON</button>
+  </div>
+
+  <!-- Before / After Snapshot Slots -->
+  <div class="slot-grid">
+    <div class="slot-card" id="slot-a">
+      <div class="slot-head">
+        <span class="slot-label">Before (Baseline)</span>
+        <span class="dv-pill" id="pill-a">Empty</span>
+        <div class="dv-spacer"></div>
+        <button class="dv-btn" id="btn-live-a" disabled title="Capture current live org into Before slot">📡 Capture Live</button>
+        <button class="dv-btn" id="btn-dl-a" disabled title="Download Before snapshot JSON">💾 Save JSON</button>
+        <button class="dv-btn" id="btn-load-a">📂 Load JSON</button>
+      </div>
+      <div class="slot-meta" id="meta-a">
+        <span>Drop a pre-deployment backup <code>.json</code> here, or click <strong>Capture Live</strong> before deploying.</span>
+      </div>
+      <input type="file" id="file-a" accept=".json,application/json" style="display:none;">
+    </div>
+
+    <div class="swap-col">
+      <button class="dv-btn" id="btn-swap" title="Swap Before and After snapshots">⇄</button>
+    </div>
+
+    <div class="slot-card" id="slot-b">
+      <div class="slot-head">
+        <span class="slot-label">After (Target / Post-Deploy)</span>
+        <span class="dv-pill" id="pill-b">Empty</span>
+        <div class="dv-spacer"></div>
+        <button class="dv-btn dv-btn-primary" id="btn-live-b" disabled title="Fetch current live org into After slot &amp; compare">📡 Fetch Live &amp; Compare</button>
+        <button class="dv-btn" id="btn-dl-b" disabled title="Download After snapshot JSON">💾 Save JSON</button>
+        <button class="dv-btn" id="btn-load-b">📂 Load JSON</button>
+      </div>
+      <div class="slot-meta" id="meta-b">
+        <span>After deployment finishes, click <strong>Fetch Live &amp; Compare</strong> — or drop a second backup <code>.json</code>.</span>
+      </div>
+      <input type="file" id="file-b" accept=".json,application/json" style="display:none;">
+    </div>
+  </div>
+
+  <!-- KPI / Filter Pills -->
+  <div class="kpi-strip" id="kpi-strip">
+    <button type="button" class="kpi-pill active" data-cat="CHANGES">All Changes: <strong id="cnt-changes">0</strong></button>
+    <button type="button" class="kpi-pill danger" data-cat="TURNED_OFF">🚨 Turned Off (On → Off): <strong id="cnt-off">0</strong></button>
+    <button type="button" class="kpi-pill warn" data-cat="TURNED_ON">⚠️ Turned On (Off → On): <strong id="cnt-on">0</strong></button>
+    <button type="button" class="kpi-pill" data-cat="REPLACED">🔄 Replaced (Same Name): <strong id="cnt-rep">0</strong></button>
+    <button type="button" class="kpi-pill" data-cat="RENAMED">🏷️ Renamed: <strong id="cnt-ren">0</strong></button>
+    <button type="button" class="kpi-pill" data-cat="ADDED">➕ Added: <strong id="cnt-add">0</strong></button>
+    <button type="button" class="kpi-pill" data-cat="REMOVED">➖ Removed: <strong id="cnt-rem">0</strong></button>
+    <button type="button" class="kpi-pill" data-cat="UNCHANGED">✅ Unchanged: <strong id="cnt-same">0</strong></button>
+    <div class="dv-spacer"></div>
+    <span class="muted" id="scope-banner">Audit-Only Mode · Cloud Flows (<code>category=5, type=1</code>)</span>
+  </div>
+
+  <!-- Results Table -->
+  <div class="dv-scroll">
+    <table class="dv-table">
+      <thead>
+        <tr>
+          <th style="width:170px;">Diff Classification</th>
+          <th>Flow Name (Before → After)</th>
+          <th style="width:130px;">Before State</th>
+          <th style="width:130px;">After State</th>
+          <th style="width:170px;">Match / Identity</th>
+          <th style="width:170px;">Solutions</th>
+          <th style="width:140px;">Owner</th>
+        </tr>
+      </thead>
+      <tbody id="diff-tbody">
+        <tr><td colspan="7" style="text-align:center;padding:34px;color:var(--text-sec);">Load or capture a <strong>Before</strong> and <strong>After</strong> Cloud Flow snapshot (or click <strong>🧪 Sample Diff</strong>) to inspect state regressions, renames, and same-name replacements.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Flow Pair Inspector Modal -->
+  <div class="detail-backdrop" id="detail-modal">
+    <div class="detail-modal">
+      <div class="detail-hdr">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <span id="detail-badge"></span>
+          <strong id="detail-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Flow Diff Details</strong>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="dv-btn" id="detail-copy-json">📋 Copy Pair JSON</button>
+          <button class="dv-btn" id="detail-close">✕ Close</button>
+        </div>
+      </div>
+      <div class="detail-body" id="detail-body"></div>
+    </div>
+  </div>
+
+  <footer class="dv-footer">
+    <span class="dv-pill" id="tel-pill">Ready</span>
+    <span id="tel-msg">Deployment Flow State Diff · Read-only OData snapshot &amp; 3-pass comparer</span>
+  </footer>
+
+  <script>
+    'use strict';
+
+    const HOST_ORIGIN = window.location.origin;
+    const SCHEMA_ID = 'dvot-flow-state-backup/v1';
+    const PREFER_HDR = { headers: { Prefer: 'odata.include-annotations="OData.Community.Display.V1.FormattedValue"' } };
+
+    let context = null;
+    let store = null;
+    let solutionsCache = [];
+    let snapA = null;
+    let snapB = null;
+    let diffRows = [];
+    let activeCatFilter = 'CHANGES';
+    let selectedDetailRow = null;
+
+    const $ = id => document.getElementById(id);
+
+    function toHost(type, payload = {}) {
+      window.parent?.postMessage({ source: 'dvopentools-tool', type, payload }, HOST_ORIGIN);
+    }
+
+    toHost('TOOL_READY');
+
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') {
+        context = e.data.payload || {};
+        store = window.DV?.store('flow-state-diff');
+        enableOnlineButtons(true);
+        loadSolutionsList().catch(() => {});
+        restoreLastBaseline();
+      }
+    });
+
+    function enableOnlineButtons(enabled) {
+      $('btn-live-backup').disabled = !enabled;
+      $('btn-live-a').disabled = !enabled;
+      $('btn-live-b').disabled = !enabled;
+    }
+
+    function esc(v) {
+      return window.DV ? DV.esc(v) : String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function normId(id) {
+      return String(id || '').replace(/[{}]/g, '').trim().toLowerCase();
+    }
+
+    function normName(name) {
+      return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    }
+
+    function stateMeta(statecode, label) {
+      const n = Number(statecode);
+      if (n === 1) return { code: 1, text: label || 'Activated', short: 'On (Activated)', cls: 'st-on' };
+      if (n === 0) return { code: 0, text: label || 'Draft', short: 'Off (Draft)', cls: 'st-off' };
+      if (n === 2) return { code: 2, text: label || 'Suspended', short: 'Suspended', cls: 'st-susp' };
+      return { code: isNaN(n) ? -1 : n, text: label || 'Unknown', short: label || 'Unknown', cls: 'st-susp' };
+    }
+
+    function formatStamp(iso) {
+      if (!iso) return '—';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return String(iso);
+      return d.toLocaleString();
+    }
+
+    function fileStamp(iso) {
+      const d = iso ? new Date(iso) : new Date();
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
+    }
+
+    function slugify(s, fallback = 'all') {
+      const out = String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+      return out || fallback;
+    }
+
+    function getEnvHostLabel() {
+      try {
+        if (context?.environmentUrl) return new URL(context.environmentUrl).hostname;
+      } catch {}
+      return 'dataverse';
+    }
+
+    function buildBackupFilename(snap) {
+      const host = slugify(snap.environmentHost || getEnvHostLabel(), 'dataverse');
+      const scope = snap.scope?.type === 'SOLUTION' ? slugify(snap.scope.uniqueName || snap.scope.name, 'solution') : 'all-flows';
+      return `flow-states_${host}_${scope}_${fileStamp(snap.capturedAt)}.json`;
+    }
+
+    async function loadSolutionsList() {
+      if (!window.DV) return;
+      const list = await DV.fetchAll('/solutions?$select=solutionid,friendlyname,uniquename,ismanaged,isvisible&$filter=isvisible eq true&$orderby=friendlyname asc', {}, 10);
+      solutionsCache = list.map(s => ({
+        id: normId(s.solutionid),
+        name: s.friendlyname || s.uniquename || 'Solution',
+        uniqueName: s.uniquename || '',
+        ismanaged: Boolean(s.ismanaged)
+      }));
+      refreshSolutionDropdown();
+    }
+
+    function refreshSolutionDropdown() {
+      const sel = $('f-solution');
+      const prev = sel.value || 'ALL';
+      const map = new Map();
+      for (const s of solutionsCache) map.set(s.id, s);
+      for (const snap of [snapA, snapB]) {
+        for (const f of snap?.flows || []) {
+          for (const s of f.solutions || []) {
+            const id = normId(s.id);
+            if (id && !map.has(id)) map.set(id, { id, name: s.name || s.uniqueName || id, uniqueName: s.uniqueName || '' });
+          }
+        }
+      }
+      const sorted = [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+      sel.innerHTML = '<option value="ALL">All Cloud Flows</option>' +
+        sorted.map(s => `<option value="${esc(s.id)}">${esc(s.name)}${s.uniqueName ? ` (${esc(s.uniqueName)})` : ''}</option>`).join('');
+      if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+    }
+
+    async function captureLiveSnapshot() {
+      if (!window.DV) throw new Error('Host context not ready');
+      const solId = $('f-solution').value || 'ALL';
+      const selectedSol = solId !== 'ALL' ? solutionsCache.find(s => s.id === solId) : null;
+
+      const [flowsRaw, compRaw, solsRaw] = await Promise.all([
+        DV.fetchAll(
+          '/workflows?$select=workflowid,workflowidunique,name,statecode,statuscode,ismanaged,type,category,_ownerid_value,modifiedon,createdon&$filter=category eq 5 and type eq 1&$orderby=name asc',
+          PREFER_HDR,
+          30
+        ),
+        DV.fetchAll('/solutioncomponents?$select=_solutionid_value,objectid&$filter=componenttype eq 29', {}, 30),
+        solutionsCache.length
+          ? Promise.resolve(null)
+          : DV.fetchAll('/solutions?$select=solutionid,friendlyname,uniquename,ismanaged,isvisible&$filter=isvisible eq true&$orderby=friendlyname asc', {}, 10)
+      ]);
+
+      if (solsRaw) {
+        solutionsCache = solsRaw.map(s => ({
+          id: normId(s.solutionid),
+          name: s.friendlyname || s.uniquename || 'Solution',
+          uniqueName: s.uniquename || '',
+          ismanaged: Boolean(s.ismanaged)
+        }));
+      }
+
+      const solById = new Map(solutionsCache.map(s => [s.id, s]));
+      const wfToSolutions = new Map();
+      for (const c of compRaw) {
+        const wfId = normId(c.objectid);
+        const sId = normId(c._solutionid_value);
+        if (!wfId || !sId) continue;
+        const sObj = solById.get(sId);
+        if (!sObj) continue;
+        const arr = wfToSolutions.get(wfId) || [];
+        if (!arr.some(x => x.id === sId)) arr.push({ id: sId, name: sObj.name, uniqueName: sObj.uniqueName });
+        wfToSolutions.set(wfId, arr);
+      }
+
+      let flows = flowsRaw.map(w => {
+        const wfId = normId(w.workflowid);
+        const st = stateMeta(w.statecode, w['statecode@OData.Community.Display.V1.FormattedValue']);
+        return {
+          workflowid: wfId,
+          workflowidunique: normId(w.workflowidunique),
+          name: w.name || '(Unnamed Flow)',
+          statecode: st.code,
+          stateLabel: st.text,
+          statuscode: w.statuscode ?? null,
+          statusLabel: w['statuscode@OData.Community.Display.V1.FormattedValue'] || '',
+          ismanaged: Boolean(w.ismanaged),
+          owner: w['_ownerid_value@OData.Community.Display.V1.FormattedValue'] || w._ownerid_value || '—',
+          modifiedon: w.modifiedon || '',
+          createdon: w.createdon || '',
+          solutions: wfToSolutions.get(wfId) || []
+        };
+      });
+
+      if (solId !== 'ALL') {
+        flows = flows.filter(f => f.solutions.some(s => s.id === solId));
+      }
+
+      const envHost = getEnvHostLabel();
+      return {
+        schema: SCHEMA_ID,
+        sourceType: 'live',
+        fileName: '',
+        capturedAt: new Date().toISOString(),
+        environmentUrl: context?.environmentUrl || '',
+        environmentHost: envHost,
+        scope: solId === 'ALL'
+          ? { type: 'ALL', id: '', name: 'All Cloud Flows', uniqueName: 'all-flows' }
+          : { type: 'SOLUTION', id: solId, name: selectedSol?.name || solId, uniqueName: selectedSol?.uniqueName || solId },
+        count: flows.length,
+        flows
+      };
+    }
+
+    function normalizeImportedSnapshot(raw, fileName = '') {
+      let arr = [];
+      let meta = {};
+      if (Array.isArray(raw)) {
+        arr = raw;
+      } else if (raw && Array.isArray(raw.flows)) {
+        arr = raw.flows;
+        meta = raw;
+      } else if (raw && Array.isArray(raw.value)) {
+        // Also gracefully accept raw Dataverse OData /workflows JSON response!
+        arr = raw.value;
+        meta = raw;
+      } else {
+        throw new Error('JSON must contain a "flows" array (tool backup) or "value" array (Dataverse OData response).');
+      }
+
+      const flows = arr.map(item => {
+        const wfId = normId(item.workflowid || item.id);
+        const stCode = typeof item.statecode === 'number' ? item.statecode : Number(item.statecode ?? -1);
+        const stLabel = item.stateLabel || item['statecode@OData.Community.Display.V1.FormattedValue'] || '';
+        const st = stateMeta(stCode, stLabel);
+        const sols = Array.isArray(item.solutions)
+          ? item.solutions.map(s => ({ id: normId(s.id || s.solutionid), name: s.name || s.friendlyname || '', uniqueName: s.uniqueName || s.uniquename || '' }))
+          : [];
+        return {
+          workflowid: wfId,
+          workflowidunique: normId(item.workflowidunique),
+          name: item.name || '(Unnamed Flow)',
+          statecode: st.code,
+          stateLabel: st.text,
+          statuscode: item.statuscode ?? null,
+          statusLabel: item.statusLabel || item['statuscode@OData.Community.Display.V1.FormattedValue'] || '',
+          ismanaged: Boolean(item.ismanaged),
+          owner: item.owner || item['_ownerid_value@OData.Community.Display.V1.FormattedValue'] || item._ownerid_value || '—',
+          modifiedon: item.modifiedon || '',
+          createdon: item.createdon || '',
+          solutions: sols
+        };
+      });
+
+      return {
+        schema: meta.schema || SCHEMA_ID,
+        sourceType: 'file',
+        fileName: fileName || meta.fileName || 'backup.json',
+        capturedAt: meta.capturedAt || '',
+        environmentUrl: meta.environmentUrl || '',
+        environmentHost: meta.environmentHost || '',
+        scope: meta.scope || { type: 'ALL', id: '', name: 'Imported Backup', uniqueName: 'backup' },
+        count: flows.length,
+        flows
+      };
+    }
+
+    function exportSnapshotJson(snap) {
+      const payload = {
+        schema: SCHEMA_ID,
+        capturedAt: snap.capturedAt,
+        environmentUrl: snap.environmentUrl,
+        environmentHost: snap.environmentHost,
+        scope: snap.scope,
+        count: snap.flows.length,
+        flows: snap.flows
+      };
+      const filename = snap.fileName || buildBackupFilename(snap);
+      if (window.DV?.exportJson) {
+        DV.exportJson(filename, payload);
+      } else {
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = filename; a.click();
+        URL.revokeObjectURL(url);
+      }
+      return filename;
+    }
+
+    function restoreLastBaseline() {
+      try {
+        const saved = store?.get('lastBaseline', null);
+        if (saved && Array.isArray(saved.flows) && !snapA) {
+          snapA = saved;
+          snapA.sourceType = 'cached';
+          renderSlot('a', snapA);
+        }
+      } catch {}
+    }
+
+    function persistBaseline(snap) {
+      try {
+        if (snap && snap.flows.length <= 2000) store?.set('lastBaseline', snap);
+      } catch {}
+    }
+
+    function renderSlot(slot, snap) {
+      const card = $(`slot-${slot}`);
+      const pill = $(`pill-${slot}`);
+      const meta = $(`meta-${slot}`);
+      const dlBtn = $(`btn-dl-${slot}`);
+      if (!snap) {
+        card.classList.remove('loaded');
+        pill.textContent = 'Empty';
+        dlBtn.disabled = true;
+        meta.innerHTML = slot === 'a'
+          ? '<span>Drop a pre-deployment backup <code>.json</code> here, or click <strong>Capture Live</strong> before deploying.</span>'
+          : '<span>After deployment finishes, click <strong>Fetch Live &amp; Compare</strong> — or drop a second backup <code>.json</code>.</span>';
+        return;
+      }
+      card.classList.add('loaded');
+      dlBtn.disabled = false;
+      const onCount = snap.flows.filter(f => f.statecode === 1).length;
+      const offCount = snap.flows.length - onCount;
+      pill.textContent = `${snap.flows.length} flows (${onCount} On / ${offCount} Off)`;
+      const srcLabel = snap.sourceType === 'live'
+        ? `Live: ${snap.environmentHost || 'Connected Org'}`
+        : snap.sourceType === 'cached'
+          ? `Cached Baseline: ${snap.fileName || snap.environmentHost || 'Org'}`
+          : snap.fileName || 'Sample Snapshot';
+      meta.innerHTML = `
+        <strong>${esc(srcLabel)}</strong>
+        <span class="slot-sub">Captured: ${esc(formatStamp(snap.capturedAt))} · Scope: ${esc(snap.scope?.name || 'All Cloud Flows')}</span>
+      `;
+    }
+
+    function computeFlowDiff(beforeSnap, afterSnap) {
+      const rows = [];
+      const afterFlows = afterSnap.flows || [];
+      const beforeFlows = beforeSnap.flows || [];
+
+      const byWfId = new Map();
+      const byUniqueId = new Map();
+      afterFlows.forEach((f, idx) => {
+        if (f.workflowid && !byWfId.has(f.workflowid)) byWfId.set(f.workflowid, idx);
+        if (f.workflowidunique && !byUniqueId.has(f.workflowidunique)) byUniqueId.set(f.workflowidunique, idx);
+      });
+
+      const usedBefore = new Set();
+      const usedAfter = new Set();
+
+      // Pass 1: Exact GUID match (workflowid first, then workflowidunique)
+      beforeFlows.forEach((b, bIdx) => {
+        let aIdx = b.workflowid && byWfId.has(b.workflowid) ? byWfId.get(b.workflowid) : undefined;
+        let matchedBy = 'workflowid';
+        if (aIdx === undefined || usedAfter.has(aIdx)) {
+          if (b.workflowidunique && byUniqueId.has(b.workflowidunique)) {
+            aIdx = byUniqueId.get(b.workflowidunique);
+            matchedBy = 'workflowidunique';
+          } else {
+            aIdx = undefined;
+          }
+        }
+        if (aIdx === undefined || usedAfter.has(aIdx)) return;
+
+        usedBefore.add(bIdx);
+        usedAfter.add(aIdx);
+        const a = afterFlows[aIdx];
+
+        const isRegression = b.statecode === 1 && a.statecode !== 1;
+        const isActivation = b.statecode !== 1 && a.statecode === 1;
+        const stateChanged = b.statecode !== a.statecode;
+        const nameChanged = (b.name || '').trim() !== (a.name || '').trim();
+
+        let primary = 'UNCHANGED';
+        if (isRegression) primary = 'TURNED_OFF';
+        else if (isActivation) primary = 'TURNED_ON';
+        else if (stateChanged) primary = 'STATE_OTHER';
+        else if (nameChanged) primary = 'RENAMED';
+
+        rows.push({
+          id: `${b.workflowid || bIdx}->${a.workflowid || aIdx}`,
+          primary,
+          matchType: matchedBy,
+          renamed: nameChanged,
+          replaced: false,
+          isRegression,
+          isActivation,
+          stateChanged,
+          before: b,
+          after: a,
+          sortName: (a.name || b.name || '').toLowerCase()
+        });
+      });
+
+      // Pass 2: Replaced flow with the SAME normalized name (unmatched Before + unmatched After)
+      const unmatchedAfterByName = new Map();
+      afterFlows.forEach((a, idx) => {
+        if (usedAfter.has(idx)) return;
+        const key = normName(a.name);
+        if (!key) return;
+        const q = unmatchedAfterByName.get(key) || [];
+        q.push(idx);
+        unmatchedAfterByName.set(key, q);
+      });
+
+      beforeFlows.forEach((b, bIdx) => {
+        if (usedBefore.has(bIdx)) return;
+        const key = normName(b.name);
+        const queue = unmatchedAfterByName.get(key);
+        if (!queue || !queue.length) return;
+        const aIdx = queue.shift();
+        usedBefore.add(bIdx);
+        usedAfter.add(aIdx);
+        const a = afterFlows[aIdx];
+
+        const isRegression = b.statecode === 1 && a.statecode !== 1;
+        const isActivation = b.statecode !== 1 && a.statecode === 1;
+        const stateChanged = b.statecode !== a.statecode;
+        const nameChanged = (b.name || '').trim() !== (a.name || '').trim();
+
+        rows.push({
+          id: `rep:${b.workflowid || bIdx}->${a.workflowid || aIdx}`,
+          primary: 'REPLACED',
+          matchType: 'same-name (new GUID)',
+          renamed: nameChanged,
+          replaced: true,
+          isRegression,
+          isActivation,
+          stateChanged,
+          before: b,
+          after: a,
+          sortName: (a.name || b.name || '').toLowerCase()
+        });
+      });
+
+      // Pass 3: Pure Removed & Added
+      beforeFlows.forEach((b, bIdx) => {
+        if (usedBefore.has(bIdx)) return;
+        rows.push({
+          id: `rem:${b.workflowid || bIdx}`,
+          primary: 'REMOVED',
+          matchType: 'before only',
+          renamed: false,
+          replaced: false,
+          isRegression: false,
+          isActivation: false,
+          stateChanged: false,
+          before: b,
+          after: null,
+          sortName: (b.name || '').toLowerCase()
+        });
+      });
+
+      afterFlows.forEach((a, aIdx) => {
+        if (usedAfter.has(aIdx)) return;
+        rows.push({
+          id: `add:${a.workflowid || aIdx}`,
+          primary: 'ADDED',
+          matchType: 'after only',
+          renamed: false,
+          replaced: false,
+          isRegression: false,
+          isActivation: false,
+          stateChanged: false,
+          before: null,
+          after: a,
+          sortName: (a.name || '').toLowerCase()
+        });
+      });
+
+      const weight = r => {
+        if (r.isRegression) return 0;
+        if (r.primary === 'REPLACED') return 1;
+        if (r.isActivation || r.primary === 'STATE_OTHER') return 2;
+        if (r.renamed) return 3;
+        if (r.primary === 'REMOVED') return 4;
+        if (r.primary === 'ADDED') return 5;
+        return 9;
+      };
+      rows.sort((x, y) => weight(x) - weight(y) || x.sortName.localeCompare(y.sortName));
+      return rows;
+    }
+
+    function runCompare() {
+      refreshSolutionDropdown();
+      if (!snapA || !snapB) {
+        diffRows = [];
+        updateActionButtons();
+        updateCounters([]);
+        return;
+      }
+      diffRows = computeFlowDiff(snapA, snapB);
+      updateActionButtons();
+      renderDiffTable();
+      const regressions = diffRows.filter(r => r.isRegression).length;
+      const changes = diffRows.filter(r => r.primary !== 'UNCHANGED').length;
+      if (window.DV) {
+        DV.setTitle(regressions ? `Flow Diff (🚨 ${regressions} Off)` : `Flow Diff (${changes} changes)`);
+        if (regressions) DV.notify(`Warning: ${regressions} flow(s) turned OFF since baseline!`, 'warn');
+        else DV.notify(`Compared ${snapA.flows.length} vs ${snapB.flows.length} flows (${changes} changes)`, 'success');
+      }
+    }
+
+    function updateActionButtons() {
+      const ready = Boolean(snapA && snapB);
+      $('btn-copy-md').disabled = !ready;
+      $('btn-export-csv').disabled = !ready;
+      $('btn-export-json').disabled = !ready;
+    }
+
+    function rowMatchesScopeAndSearch(r) {
+      const solFilter = $('f-solution').value || 'ALL';
+      const manFilter = $('f-managed').value || 'ALL';
+      const q = $('f-search').value.trim().toLowerCase();
+
+      const allSols = [...(r.before?.solutions || []), ...(r.after?.solutions || [])];
+      if (solFilter !== 'ALL' && !allSols.some(s => normId(s.id) === solFilter)) return false;
+
+      const isManaged = r.after ? r.after.ismanaged : r.before?.ismanaged;
+      if (manFilter === 'MANAGED' && !isManaged) return false;
+      if (manFilter === 'UNMANAGED' && isManaged) return false;
+
+      if (!q) return true;
+      const hay = [
+        r.before?.name, r.after?.name,
+        r.before?.workflowid, r.after?.workflowid,
+        r.before?.owner, r.after?.owner,
+        ...allSols.map(s => `${s.name} ${s.uniqueName}`)
+      ].join(' ').toLowerCase();
+      return hay.includes(q);
+    }
+
+    function updateCounters(baseRows) {
+      $('cnt-changes').textContent = baseRows.filter(r => r.primary !== 'UNCHANGED').length;
+      $('cnt-off').textContent = baseRows.filter(r => r.isRegression).length;
+      $('cnt-on').textContent = baseRows.filter(r => r.isActivation).length;
+      $('cnt-rep').textContent = baseRows.filter(r => r.replaced).length;
+      $('cnt-ren').textContent = baseRows.filter(r => r.renamed).length;
+      $('cnt-add').textContent = baseRows.filter(r => r.primary === 'ADDED').length;
+      $('cnt-rem').textContent = baseRows.filter(r => r.primary === 'REMOVED').length;
+      $('cnt-same').textContent = baseRows.filter(r => r.primary === 'UNCHANGED').length;
+
+      document.querySelectorAll('#kpi-strip .kpi-pill').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.cat === activeCatFilter);
+      });
+    }
+
+    function getVisibleRows() {
+      const scoped = diffRows.filter(rowMatchesScopeAndSearch);
+      updateCounters(scoped);
+      const showUnchanged = $('chk-unchanged').checked;
+
+      return scoped.filter(r => {
+        if (activeCatFilter === 'CHANGES') return showUnchanged ? true : r.primary !== 'UNCHANGED';
+        if (activeCatFilter === 'TURNED_OFF') return r.isRegression;
+        if (activeCatFilter === 'TURNED_ON') return r.isActivation;
+        if (activeCatFilter === 'REPLACED') return r.replaced;
+        if (activeCatFilter === 'RENAMED') return r.renamed;
+        if (activeCatFilter === 'ADDED') return r.primary === 'ADDED';
+        if (activeCatFilter === 'REMOVED') return r.primary === 'REMOVED';
+        if (activeCatFilter === 'UNCHANGED') return r.primary === 'UNCHANGED';
+        return true;
+      });
+    }
+
+    function renderBadges(r) {
+      const out = [];
+      if (r.isRegression) out.push('<span class="diff-badge b-off">🚨 Turned Off</span>');
+      else if (r.isActivation) out.push('<span class="diff-badge b-on">⚠️ Turned On</span>');
+      else if (r.primary === 'STATE_OTHER') out.push('<span class="diff-badge b-on">State Changed</span>');
+
+      if (r.replaced) out.push('<span class="diff-badge b-rep">🔄 Replaced (Same Name)</span>');
+      if (r.renamed) out.push('<span class="diff-badge b-ren">🏷️ Renamed</span>');
+      if (r.primary === 'ADDED') out.push('<span class="diff-badge b-add">➕ Added</span>');
+      if (r.primary === 'REMOVED') out.push('<span class="diff-badge b-rem">➖ Removed</span>');
+      if (r.primary === 'UNCHANGED') out.push('<span class="diff-badge b-same">✅ Unchanged</span>');
+      return out.join(' ');
+    }
+
+    function renderStatePill(f) {
+      if (!f) return '<span class="st-none">—</span>';
+      const m = stateMeta(f.statecode, f.stateLabel);
+      return `<span class="st-pill ${m.cls}">${esc(m.short)}</span>`;
+    }
+
+    function renderDiffTable() {
+      const tbody = $('diff-tbody');
+      if (!snapA || !snapB) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:34px;color:var(--text-sec);">Load or capture a <strong>Before</strong> and <strong>After</strong> Cloud Flow snapshot (or click <strong>🧪 Sample Diff</strong>) to compare states.</td></tr>';
+        return;
+      }
+      const rows = getVisibleRows();
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:30px;color:var(--text-sec);">No matching flow differences for the current filter. Toggle <strong>Show unchanged</strong> to view matching flows.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = rows.map(r => {
+        const nameCell = r.renamed
+          ? `<div class="muted" style="text-decoration:line-through;">${esc(r.before?.name)}</div><div><strong>${esc(r.after?.name)}</strong></div>`
+          : `<strong>${esc(r.after?.name || r.before?.name)}</strong>`;
+
+        const idCell = r.replaced
+          ? `<div class="mono muted" title="Old GUID">${esc(r.before?.workflowid)}</div><div class="mono" title="New GUID">↳ ${esc(r.after?.workflowid)}</div>`
+          : `<div class="mono" title="Workflow ID">${esc(r.after?.workflowid || r.before?.workflowid)}</div><div class="muted">${esc(r.matchType)}</div>`;
+
+        const solsMap = new Map();
+        for (const s of [...(r.before?.solutions || []), ...(r.after?.solutions || [])]) {
+          if (s.name || s.uniqueName) solsMap.set(s.id || s.name, s.name || s.uniqueName);
+        }
+        const solsText = solsMap.size ? [...solsMap.values()].join(', ') : 'Default / Unassigned';
+        const owner = r.after?.owner || r.before?.owner || '—';
+        const rowCls = r.isRegression ? 'row-click row-danger' : (r.isActivation || r.replaced ? 'row-click row-warn' : 'row-click');
+
+        return `<tr class="${rowCls}" data-row-id="${esc(r.id)}">
+          <td>${renderBadges(r)}</td>
+          <td>${nameCell}</td>
+          <td>${renderStatePill(r.before)}</td>
+          <td>${renderStatePill(r.after)}</td>
+          <td>${idCell}</td>
+          <td class="muted">${esc(solsText)}</td>
+          <td class="muted">${esc(owner)}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    function openDetailModal(rowId) {
+      const r = diffRows.find(x => x.id === rowId);
+      if (!r) return;
+      selectedDetailRow = r;
+      $('detail-badge').innerHTML = renderBadges(r);
+      $('detail-title').textContent = r.after?.name || r.before?.name || 'Flow Details';
+
+      const renderSide = (title, f) => {
+        if (!f) {
+          return `<div class="compare-box"><strong>${esc(title)}</strong><p class="muted" style="margin-top:8px;">Not present in this snapshot.</p></div>`;
+        }
+        const m = stateMeta(f.statecode, f.stateLabel);
+        const sols = f.solutions?.length ? f.solutions.map(s => s.name || s.uniqueName).join(', ') : 'Default / None';
+        return `<div class="compare-box">
+          <strong>${esc(title)}</strong>
+          <div style="margin-top:8px;">
+            <div class="kv-row"><span class="muted">Name</span><span><strong>${esc(f.name)}</strong></span></div>
+            <div class="kv-row"><span class="muted">State</span><span><span class="st-pill ${m.cls}">${esc(m.short)}</span> (${esc(f.statecode)})</span></div>
+            <div class="kv-row"><span class="muted">Status Reason</span><span>${esc(f.statusLabel || f.statuscode || '—')}</span></div>
+            <div class="kv-row"><span class="muted">workflowid</span><span class="mono">${esc(f.workflowid)}</span></div>
+            <div class="kv-row"><span class="muted">workflowidunique</span><span class="mono">${esc(f.workflowidunique || '—')}</span></div>
+            <div class="kv-row"><span class="muted">Managed</span><span>${f.ismanaged ? 'Yes (Managed)' : 'No (Unmanaged)'}</span></div>
+            <div class="kv-row"><span class="muted">Owner</span><span>${esc(f.owner || '—')}</span></div>
+            <div class="kv-row"><span class="muted">Modified On</span><span>${esc(formatStamp(f.modifiedon))}</span></div>
+            <div class="kv-row"><span class="muted">Solutions</span><span>${esc(sols)}</span></div>
+          </div>
+        </div>`;
+      };
+
+      $('detail-body').innerHTML = `
+        <div class="muted">Match Strategy: <strong>${esc(r.matchType)}</strong>${r.replaced ? ' — Old flow removed and a new GUID created with the same name.' : ''}${r.renamed ? ' — Same Workflow ID kept across rename.' : ''}</div>
+        <div class="compare-cols">
+          ${renderSide('Before (Baseline)', r.before)}
+          ${renderSide('After (Target)', r.after)}
+        </div>
+      `;
+      $('detail-modal').classList.add('open');
+    }
+
+    function readJsonFile(file, slot) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || ''));
+          const snap = normalizeImportedSnapshot(parsed, file.name);
+          if (slot === 'a') snapA = snap;
+          else snapB = snap;
+          renderSlot(slot, snap);
+          runCompare();
+        } catch (err) {
+          window.DV?.notify(`Invalid backup JSON (${file.name}): ${err.message}`, 'error');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function wireDropSlot(slot) {
+      const card = $(`slot-${slot}`);
+      const input = $(`file-${slot}`);
+      $(`btn-load-${slot}`).addEventListener('click', () => { input.value = ''; input.click(); });
+      input.addEventListener('change', e => readJsonFile(e.target.files?.[0], slot));
+      card.addEventListener('dragover', e => { e.preventDefault(); card.classList.add('drag-over'); });
+      card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
+      card.addEventListener('drop', e => {
+        e.preventDefault();
+        card.classList.remove('drag-over');
+        const f = e.dataTransfer?.files?.[0];
+        if (f) readJsonFile(f, slot);
+      });
+    }
+
+    function buildSummaryMarkdown() {
+      const visible = diffRows.filter(rowMatchesScopeAndSearch);
+      const lines = [
+        `# Deployment Cloud Flow State Diff`,
+        `- **Before:** ${snapA?.fileName || snapA?.environmentHost || 'Live'} (${formatStamp(snapA?.capturedAt)}) — ${snapA?.flows.length || 0} flows`,
+        `- **After:** ${snapB?.fileName || snapB?.environmentHost || 'Live'} (${formatStamp(snapB?.capturedAt)}) — ${snapB?.flows.length || 0} flows`,
+        `- **Regressions (Turned Off):** ${visible.filter(r => r.isRegression).length}`,
+        `- **Turned On:** ${visible.filter(r => r.isActivation).length}`,
+        `- **Replaced (Same Name):** ${visible.filter(r => r.replaced).length}`,
+        `- **Renamed:** ${visible.filter(r => r.renamed).length}`,
+        `- **Added / Removed:** ${visible.filter(r => r.primary === 'ADDED').length} / ${visible.filter(r => r.primary === 'REMOVED').length}`,
+        '',
+        '| Classification | Before Name | After Name | Before State | After State | Match |',
+        '|---|---|---|---|---|---|'
+      ];
+      for (const r of visible.filter(x => x.primary !== 'UNCHANGED')) {
+        const bSt = r.before ? stateMeta(r.before.statecode, r.before.stateLabel).short : '—';
+        const aSt = r.after ? stateMeta(r.after.statecode, r.after.stateLabel).short : '—';
+        const flags = [
+          r.isRegression ? 'Turned Off' : (r.isActivation ? 'Turned On' : ''),
+          r.replaced ? 'Replaced' : '',
+          r.renamed ? 'Renamed' : '',
+          r.primary === 'ADDED' ? 'Added' : (r.primary === 'REMOVED' ? 'Removed' : '')
+        ].filter(Boolean).join(' + ') || r.primary;
+        lines.push(`| ${flags} | ${r.before?.name || '—'} | ${r.after?.name || '—'} | ${bSt} | ${aSt} | ${r.matchType} |`);
+      }
+      return lines.join('\n');
+    }
+
+    function loadSampleDiff() {
+      const now = Date.now();
+      const sols = [{ id: '11111111-1111-1111-1111-111111111111', name: 'Sales Core Automation', uniqueName: 'SalesCoreAuto' }];
+      snapA = {
+        schema: SCHEMA_ID,
+        sourceType: 'file',
+        fileName: 'flow-states_prod_salescoreauto_before.json',
+        capturedAt: new Date(now - 3600_000).toISOString(),
+        environmentHost: 'prod-org.crm.dynamics.com',
+        scope: { type: 'SOLUTION', id: sols[0].id, name: 'Sales Core Automation', uniqueName: 'SalesCoreAuto' },
+        flows: [
+          { workflowid: 'aaaa0001-0000-0000-0000-000000000001', workflowidunique: 'bbbb0001-0000-0000-0000-000000000001', name: 'Sync Order to ERP', statecode: 1, stateLabel: 'Activated', statuscode: 2, statusLabel: 'Activated', ismanaged: true, owner: 'Deployment SPN', modifiedon: new Date(now - 86400_000).toISOString(), solutions: sols },
+          { workflowid: 'aaaa0002-0000-0000-0000-000000000002', workflowidunique: 'bbbb0002-0000-0000-0000-000000000002', name: 'Case Escalation Notifier', statecode: 1, stateLabel: 'Activated', statuscode: 2, statusLabel: 'Activated', ismanaged: true, owner: 'Deployment SPN', modifiedon: new Date(now - 86400_000).toISOString(), solutions: sols },
+          { workflowid: 'aaaa0003-0000-0000-0000-000000000003', workflowidunique: 'bbbb0003-0000-0000-0000-000000000003', name: 'Notify Account Manager (Old Name)', statecode: 1, stateLabel: 'Activated', statuscode: 2, statusLabel: 'Activated', ismanaged: true, owner: 'Deployment SPN', modifiedon: new Date(now - 86400_000).toISOString(), solutions: sols },
+          { workflowid: 'aaaa0004-0000-0000-0000-000000000004', workflowidunique: 'bbbb0004-0000-0000-0000-000000000004', name: 'Nightly Invoice Cleanup', statecode: 0, stateLabel: 'Draft', statuscode: 1, statusLabel: 'Draft', ismanaged: true, owner: 'Deployment SPN', modifiedon: new Date(now - 86400_000).toISOString(), solutions: sols },
+          { workflowid: 'aaaa0005-0000-0000-0000-000000000005', workflowidunique: 'bbbb0005-0000-0000-0000-000000000005', name: 'Legacy Lead Assignment', statecode: 0, stateLabel: 'Draft', statuscode: 1, statusLabel: 'Draft', ismanaged: true, owner: 'Deployment SPN', modifiedon: new Date(now - 86400_000).toISOString(), solutions: sols },
+          { workflowid: 'aaaa0006-0000-0000-0000-000000000006', workflowidunique: 'bbbb0006-0000-0000-0000-000000000006', name: 'Opportunity Approval Flow', statecode: 1, stateLabel: 'Activated', statuscode: 2, statusLabel: 'Activated', ismanaged: true, owner: 'Deployment SPN', modifiedon: new Date(now - 86400_000).toISOString(), solutions: sols }
+        ]
+      };
+      snapB = {
+        schema: SCHEMA_ID,
+        sourceType: 'file',
+        fileName: 'flow-states_prod_salescoreauto_after.json',
+        capturedAt: new Date(now).toISOString(),
+        environmentHost: 'prod-org.crm.dynamics.com',
+        scope: { type: 'SOLUTION', id: sols[0].id, name: 'Sales Core Automation', uniqueName: 'SalesCoreAuto' },
+        flows: [
+          { workflowid: 'aaaa0001-0000-0000-0000-000000000001', workflowidunique: 'bbbb0001-0000-0000-0000-000000000001', name: 'Sync Order to ERP', statecode: 0, stateLabel: 'Draft', statuscode: 1, statusLabel: 'Draft', ismanaged: true, owner: 'Deployment SPN', modifiedon: new Date(now - 300_000).toISOString(), solutions: sols },
+          { workflowid: 'cccc9999-0000-0000-0000-000000009999', workflowidunique: 'dddd9999-0000-0000-0000-000000009999', name: 'Case Escalation Notifier', statecode: 0, stateLabel: 'Draft', statuscode: 1, statusLabel: 'Draft', ismanaged: true, owner: 'Deployment SPN', modifiedon: new Date(now - 300_000).toISOString(), solutions: sols },
+          { workflowid: 'aaaa0003-0000-0000-0000-000000000003', workflowidunique: 'bbbb0003-0000-0000-0000-000000000003', name: 'Notify Account Manager (v2)', statecode: 1, stateLabel: 'Activated', statuscode: 2, statusLabel: 'Activated', ismanaged: true, owner: 'Deployment SPN', modifiedon: new Date(now - 300_000).toISOString(), solutions: sols },
+          { workflowid: 'aaaa0004-0000-0000-0000-000000000004', workflowidunique: 'bbbb0004-0000-0000-0000-000000000004', name: 'Nightly Invoice Cleanup', statecode: 1, stateLabel: 'Activated', statuscode: 2, statusLabel: 'Activated', ismanaged: true, owner: 'Deployment SPN', modifiedon: new Date(now - 300_000).toISOString(), solutions: sols },
+          { workflowid: 'aaaa0007-0000-0000-0000-000000000007', workflowidunique: 'bbbb0007-0000-0000-0000-000000000007', name: 'Quote PDF Generator', statecode: 1, stateLabel: 'Activated', statuscode: 2, statusLabel: 'Activated', ismanaged: true, owner: 'Deployment SPN', modifiedon: new Date(now - 300_000).toISOString(), solutions: sols },
+          { workflowid: 'aaaa0006-0000-0000-0000-000000000006', workflowidunique: 'bbbb0006-0000-0000-0000-000000000006', name: 'Opportunity Approval Flow', statecode: 1, stateLabel: 'Activated', statuscode: 2, statusLabel: 'Activated', ismanaged: true, owner: 'Deployment SPN', modifiedon: new Date(now - 86400_000).toISOString(), solutions: sols }
+        ]
+      };
+      activeCatFilter = 'CHANGES';
+      renderSlot('a', snapA);
+      renderSlot('b', snapB);
+      runCompare();
+    }
+
+    // Events
+    wireDropSlot('a');
+    wireDropSlot('b');
+
+    $('btn-live-backup').addEventListener('click', async () => {
+      const btn = $('btn-live-backup');
+      btn.disabled = true;
+      try {
+        const snap = await captureLiveSnapshot();
+        snap.fileName = buildBackupFilename(snap);
+        snapA = snap;
+        persistBaseline(snap);
+        renderSlot('a', snap);
+        const savedName = exportSnapshotJson(snap);
+        DV.notify(`Downloaded backup ${savedName} (${snap.flows.length} flows) & set as Before baseline`, 'success');
+        if (snapB) runCompare();
+      } catch (err) {
+        DV.notify(err.message, 'error');
+      } finally {
+        btn.disabled = !context;
+      }
+    });
+
+    $('btn-live-a').addEventListener('click', async () => {
+      const btn = $('btn-live-a');
+      btn.disabled = true;
+      try {
+        const snap = await captureLiveSnapshot();
+        snapA = snap;
+        persistBaseline(snap);
+        renderSlot('a', snap);
+        DV.notify(`Captured ${snap.flows.length} flows into Before slot`, 'success');
+        if (snapB) runCompare();
+      } catch (err) {
+        DV.notify(err.message, 'error');
+      } finally {
+        btn.disabled = !context;
+      }
+    });
+
+    $('btn-live-b').addEventListener('click', async () => {
+      const btn = $('btn-live-b');
+      btn.disabled = true;
+      try {
+        const snap = await captureLiveSnapshot();
+        snapB = snap;
+        renderSlot('b', snap);
+        if (!snapA) {
+          DV.notify(`Captured ${snap.flows.length} flows into After slot — load or capture a Before backup to compare.`, 'info');
+        } else {
+          runCompare();
+        }
+      } catch (err) {
+        DV.notify(err.message, 'error');
+      } finally {
+        btn.disabled = !context;
+      }
+    });
+
+    $('btn-dl-a').addEventListener('click', () => {
+      if (!snapA) return;
+      const fn = exportSnapshotJson(snapA);
+      DV.notify(`Saved ${fn}`, 'success');
+    });
+
+    $('btn-dl-b').addEventListener('click', () => {
+      if (!snapB) return;
+      const fn = exportSnapshotJson(snapB);
+      DV.notify(`Saved ${fn}`, 'success');
+    });
+
+    $('btn-swap').addEventListener('click', () => {
+      const tmp = snapA; snapA = snapB; snapB = tmp;
+      renderSlot('a', snapA);
+      renderSlot('b', snapB);
+      runCompare();
+    });
+
+    $('btn-sample').addEventListener('click', loadSampleDiff);
+    $('f-solution').addEventListener('change', () => renderDiffTable());
+    $('f-managed').addEventListener('change', () => renderDiffTable());
+    $('f-search').addEventListener('input', () => renderDiffTable());
+    $('chk-unchanged').addEventListener('change', () => renderDiffTable());
+
+    document.querySelectorAll('#kpi-strip .kpi-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeCatFilter = btn.dataset.cat;
+        renderDiffTable();
+      });
+    });
+
+    $('diff-tbody').addEventListener('click', e => {
+      const tr = e.target.closest('tr[data-row-id]');
+      if (tr) openDetailModal(tr.dataset.rowId);
+    });
+
+    $('detail-close').addEventListener('click', () => $('detail-modal').classList.remove('open'));
+    $('detail-modal').addEventListener('click', e => {
+      if (e.target === $('detail-modal')) $('detail-modal').classList.remove('open');
+    });
+    $('detail-copy-json').addEventListener('click', () => {
+      if (selectedDetailRow) DV.copyText(JSON.stringify(selectedDetailRow, null, 2), 'Pair JSON copied');
+    });
+
+    $('btn-copy-md').addEventListener('click', () => {
+      if (!snapA || !snapB) return;
+      DV.copyText(buildSummaryMarkdown(), 'Deployment diff Markdown copied');
+    });
+
+    $('btn-export-csv').addEventListener('click', () => {
+      const rows = getVisibleRows();
+      if (!rows.length) return;
+      DV.exportCsv(
+        `flow-state-diff_${fileStamp()}.csv`,
+        ['Classification', 'TurnedOffRegression', 'Renamed', 'ReplacedSameName', 'MatchType', 'BeforeName', 'AfterName', 'BeforeState', 'AfterState', 'BeforeWorkflowId', 'AfterWorkflowId', 'Solutions', 'Owner'],
+        rows.map(r => [
+          r.primary,
+          r.isRegression ? 'YES' : 'NO',
+          r.renamed ? 'YES' : 'NO',
+          r.replaced ? 'YES' : 'NO',
+          r.matchType,
+          r.before?.name || '',
+          r.after?.name || '',
+          r.before ? stateMeta(r.before.statecode, r.before.stateLabel).short : '',
+          r.after ? stateMeta(r.after.statecode, r.after.stateLabel).short : '',
+          r.before?.workflowid || '',
+          r.after?.workflowid || '',
+          [...new Set([...(r.before?.solutions || []), ...(r.after?.solutions || [])].map(s => s.name || s.uniqueName))].join('; '),
+          r.after?.owner || r.before?.owner || ''
+        ])
+      );
+    });
+
+    $('btn-export-json').addEventListener('click', () => {
+      if (!snapA || !snapB) return;
+      DV.exportJson(`flow-state-diff_${fileStamp()}.json`, {
+        comparedAt: new Date().toISOString(),
+        before: { fileName: snapA.fileName, capturedAt: snapA.capturedAt, environmentHost: snapA.environmentHost, scope: snapA.scope, count: snapA.flows.length },
+        after: { fileName: snapB.fileName, capturedAt: snapB.capturedAt, environmentHost: snapB.environmentHost, scope: snapB.scope, count: snapB.flows.length },
+        summary: {
+          turnedOff: diffRows.filter(r => r.isRegression).length,
+          turnedOn: diffRows.filter(r => r.isActivation).length,
+          replacedSameName: diffRows.filter(r => r.replaced).length,
+          renamed: diffRows.filter(r => r.renamed).length,
+          added: diffRows.filter(r => r.primary === 'ADDED').length,
+          removed: diffRows.filter(r => r.primary === 'REMOVED').length,
+          unchanged: diffRows.filter(r => r.primary === 'UNCHANGED').length
+        },
+        rows: diffRows
+      });
+    });
+  </script>
+</body>
+</html>

@@ -264,6 +264,17 @@
     "sizeBytes": 84022
   },
   {
+    "wrName": "dvot_flowstatediff.html",
+    "id": "flow-state-diff",
+    "name": "Flow State Diff",
+    "icon": "⚖️",
+    "category": "Flow",
+    "version": "1.0.0",
+    "minHostVersion": "2025.11.1",
+    "description": "Snapshot Cloud Flow states before deployment and run a 3-pass semantic diff (Turned Off, Turned On, Renamed, Replaced Same-Name, Added, Removed) against live Dataverse or timestamped JSON backups.",
+    "sizeBytes": 54340
+  },
+  {
     "wrName": "dvot_flowschedules.html",
     "id": "flow-schedules",
     "name": "Scheduled Flows",
