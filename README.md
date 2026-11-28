@@ -1,4 +1,4 @@
-# DV Open Tools (`dvot`)
+# Dataverse Open Tools (`dvot`)
 
 Zero-dependency, single-file HTML developer workbench and tool suite for **Microsoft Dataverse & Power Platform**.
 

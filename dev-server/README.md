@@ -1,6 +1,6 @@
-# DV Open Tools — Local Dev Servers & Auth Proxies
+# Dataverse Open Tools — Local Dev Servers & Auth Proxies
 
-Run any of the three equivalent local proxies in this folder to connect **DV Open Tools** (`dvot_host.html` or GitHub Pages) to a live Dataverse environment without storing credentials or tokens in the browser.
+Run any of the three equivalent local proxies in this folder to connect **Dataverse Open Tools** (`dvot_host.html` or GitHub Pages) to a live Dataverse environment without storing credentials or tokens in the browser.
 
 All three options implement the exact same protocol on `http://127.0.0.1:8787`:
 - Serves workspace HTML files & `tools/dvot_*.html` (`Cache-Control: no-store`)

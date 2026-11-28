@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    DV Open Tools — Zero-Install PowerShell Local Dev Server & Dataverse Auth Proxy
+    Dataverse Open Tools — Zero-Install PowerShell Local Dev Server & Dataverse Auth Proxy
 .DESCRIPTION
     Serves index.html, dvot_host.html, and tools/dvot_*.html on http://127.0.0.1:8787
     and proxies /api/data/* requests to Dataverse using locally acquired OAuth Bearer tokens
@@ -70,7 +70,7 @@ if ($ExtraArgs) {
 
 if ($Help) {
     Write-Host @"
-DV Open Tools — PowerShell Local Dev Server & Auth Proxy
+Dataverse Open Tools — PowerShell Local Dev Server & Auth Proxy
 
 Usage:
   .\dev-server\dev-server.ps1 [-Env <url|profile>] [-Config dev-server.config.json] [-Port 8787] [-Auth auto|pac|az|env|config] [-Verbose|-Quiet] [-LocalOnly]
@@ -327,7 +327,7 @@ function Build-ToolsBundle([string]$OutPath = '', [string]$Prefix = 'dvot_') {
     }
     $payload = [ordered]@{
         bundleVersion = 1
-        name          = 'DV Open Tools Complete Bundle'
+        name          = 'Dataverse Open Tools Complete Bundle'
         createdAt     = [DateTimeOffset]::UtcNow.ToString('O')
         tools         = $bundleTools
     }
@@ -337,11 +337,11 @@ function Build-ToolsBundle([string]$OutPath = '', [string]$Prefix = 'dvot_') {
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>DV Open Tools — Bundled Tool Pack ($($bundleTools.Count) tools)</title>
+  <title>Dataverse Open Tools — Bundled Tool Pack ($($bundleTools.Count) tools)</title>
   <style>body{font-family:Segoe UI,system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 16px;color:#1e293b}table{width:100%;border-collapse:collapse;margin-top:16px;font-size:13px}th,td{border:1px solid #cbd5e1;padding:8px 10px;text-align:left}th{background:#f1f5f9}</style>
 </head>
 <body>
-  <h1>📦 DV Open Tools — Bundled Tool Pack ($($bundleTools.Count) tools)</h1>
+  <h1>📦 Dataverse Open Tools — Bundled Tool Pack ($($bundleTools.Count) tools)</h1>
   <p>Upload this single HTML Web Resource alongside <code>dvot_host.html</code> (name starting with <code>dvot_</code>), or import it in the Host via <strong>Load Tool from File</strong>.</p>
   <table>
     <thead><tr><th>Tool</th><th>Source File</th><th>Category</th><th>Version</th><th>Size</th></tr></thead>
@@ -735,7 +735,7 @@ $listener.Start()
 
 try {
     $trustSummary = "$(if ($ReadOnly) { 'READ-ONLY (writes blocked)' } else { 'Read/Write' }) · $(if ($MinSecurityPolicy) { "Floor: $MinSecurityPolicy" } else { 'Floor: UI-controlled' }) · Origins: $($AllowedOrigins -join ', ')"
-    Write-Host "`n⚡ DV Open Tools Local Server (PowerShell) running at: ${prefixUrl}dvot_host.html"
+    Write-Host "`n⚡ Dataverse Open Tools Local Server (PowerShell) running at: ${prefixUrl}dvot_host.html"
     Write-Host "   Mode: $(if ($LocalOnly) { 'Local UI only (no Dataverse proxy)' } else { "Proxying /api/data/* -> $Env" })"
     Write-Host "   Trust: $trustSummary"
     Write-Host "   Request log: $LogMode · Local tools auto-discovered: $((Get-LocalToolWebResources).Count)"

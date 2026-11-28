@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DV Open Tools</title>
+  <title>Dataverse Open Tools</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2316213e'/%3E%3Cstop offset='100%25' stop-color='%230078d4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Cpath d='M36 8L14 36h15l-3 20 24-28H35z' fill='%2360b4ff' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
   <style>
     /* ═══════════════════════════════════════════
@@ -614,7 +614,7 @@
       <div class="frames" id="frames">
         <div class="empty" id="empty-state">
           <div class="e-icon">⚡</div>
-          <h2>DV Open Tools</h2>
+          <h2>Dataverse Open Tools</h2>
           <p>Select a tool from the sidebar, or load a local <strong>.html</strong> tool file.</p>
           <div style="display:flex;gap:10px;pointer-events:auto;">
             <button class="btn btn-primary e-btn" id="empty-proxy-btn" style="display:none;">🔌 Set Local Proxy URL</button>
@@ -628,7 +628,7 @@
 
   <!-- ══════════════ STATUS BAR ══════════════ -->
   <footer class="status-bar">
-    <span>⚡ DV Open Tools v2025.11.1</span>
+    <span>⚡ Dataverse Open Tools v2025.11.1</span>
     <span class="s-sep">│</span>
     <span id="st-mode" title="Detected runtime environment">—</span>
     <span class="s-sep">│</span>
@@ -904,7 +904,7 @@
 
   <!-- Drag & Drop Local Tool Overlay -->
   <div class="drop-mask" id="drop-mask">
-    <div class="drop-card">📂 Drop <code>.html</code> tool file to load in DV Open Tools</div>
+    <div class="drop-card">📂 Drop <code>.html</code> tool file to load in Dataverse Open Tools</div>
   </div>
 
   <!-- ══════════════════════════════════════════════════════════
@@ -1084,7 +1084,7 @@
     const HOST_RUNTIME = detectHostRuntime();
     const IS_EXTERNAL_MODE = HOST_RUNTIME !== 'powerplatform';
     const SAFE_POST_ORIGIN = (location.origin && location.origin !== 'null') ? location.origin : '*';
-    const BASE_PAGE_TITLE = 'DV Open Tools';
+    const BASE_PAGE_TITLE = 'Dataverse Open Tools';
     const DOCS_BASE_URL = 'https://dataverseopentools.github.io';
 
     function normalizeProxyUrl(raw) {

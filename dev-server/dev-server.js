@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * DV Open Tools — Zero-Dependency Local Development Server & Dataverse Auth Proxy
+ * Dataverse Open Tools — Zero-Dependency Local Development Server & Dataverse Auth Proxy
  *
  * Serves dvot_host.html and local dvot_*.html files on http://127.0.0.1:8787
  * and proxies /api/data/* requests server-side to Dataverse using a locally acquired
@@ -443,7 +443,7 @@ function buildToolsBundle(outPath = '', prefix = 'dvot_') {
   }
   const payload = {
     bundleVersion: 1,
-    name: 'DV Open Tools Complete Bundle',
+    name: 'Dataverse Open Tools Complete Bundle',
     createdAt: new Date().toISOString(),
     tools: bundledTools
   };
@@ -455,11 +455,11 @@ function buildToolsBundle(outPath = '', prefix = 'dvot_') {
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>DV Open Tools — Bundled Tool Pack (${bundledTools.length} tools)</title>
+  <title>Dataverse Open Tools — Bundled Tool Pack (${bundledTools.length} tools)</title>
   <style>body{font-family:Segoe UI,system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 16px;color:#1e293b}table{width:100%;border-collapse:collapse;margin-top:16px;font-size:13px}th,td{border:1px solid #cbd5e1;padding:8px 10px;text-align:left}th{background:#f1f5f9}</style>
 </head>
 <body>
-  <h1>📦 DV Open Tools — Bundled Tool Pack (${bundledTools.length} tools)</h1>
+  <h1>📦 Dataverse Open Tools — Bundled Tool Pack (${bundledTools.length} tools)</h1>
   <p>Upload this single HTML Web Resource alongside <code>dvot_host.html</code> (name starting with <code>dvot_</code>), or import it in the Host via <strong>Load Tool from File</strong>.</p>
   <table>
     <thead><tr><th>Tool</th><th>Source File</th><th>Category</th><th>Version</th><th>Size</th></tr></thead>
@@ -751,7 +751,7 @@ if (require.main === module) {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
     console.log(`
-DV Open Tools — Local Dev Server & Auth Proxy
+Dataverse Open Tools — Local Dev Server & Auth Proxy
 
 Usage:
   node dev-server/dev-server.js [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|pac|az|env|config] [--local-only]
@@ -818,7 +818,7 @@ Options:
       opts.minSecurityPolicy ? `Floor: ${opts.minSecurityPolicy}` : 'Floor: UI-controlled',
       `Origins: ${opts.allowedOrigins.join(', ')}`
     ].join(' · ');
-    console.log(`\n⚡ DV Open Tools Local Server running at: http://127.0.0.1:${opts.port}/dvot_host.html`);
+    console.log(`\n⚡ Dataverse Open Tools Local Server running at: http://127.0.0.1:${opts.port}/dvot_host.html`);
     console.log(`   Mode: ${opts.localOnly ? 'Local UI only (no Dataverse proxy)' : `Proxying /api/data/* -> ${opts.envUrl}`}`);
     console.log(`   Trust: ${trustSummary}`);
     console.log(`   Request log: ${opts.logMode} · Local tools auto-discovered: ${listLocalToolWebResources().length}\n`);

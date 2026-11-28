@@ -52,7 +52,7 @@
     "version": "1.0.0",
     "minHostVersion": "2025.11.1",
     "description": "Preview records with FetchXML and execute throttled bulk PATCH, state activation/deactivation, or DELETE operations safely under Host Security Gateway.",
-    "sizeBytes": 10957
+    "sizeBytes": 10964
   },
   {
     "wrName": "dvot_dataimporter.html",

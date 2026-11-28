@@ -1,6 +1,6 @@
-# DV Open Tools — Tool Developer Guide
+# Dataverse Open Tools — Tool Developer Guide
 
-> **Audience:** Human developers and coding agents building tools for the DV Open Tools host.  
+> **Audience:** Human developers and coding agents building tools for the Dataverse Open Tools host.  
 > **Host file:** `dvot_host.html` (Power Platform web resource)  
 > **Host version:** `2025.11.0`
 
@@ -30,7 +30,7 @@
 A **tool** is a single, self-contained `.html` file that:
 
 - Is uploaded to Power Platform as a **web resource** (HTML type)
-- Is automatically discovered and shown in the DV Open Tools sidebar
+- Is automatically discovered and shown in the Dataverse Open Tools sidebar
 - Runs inside an **iframe** managed by the host
 - Receives environment context (URL, user info, API version) from the host via `postMessage`
 - Makes **Dataverse API calls directly** using same-origin `fetch` — no authentication setup required

@@ -126,7 +126,7 @@ internal static class Program
         listener.Start();
 
         Console.WriteLine();
-        Console.WriteLine($"⚡ DV Open Tools Local Server (.NET) running at: {prefix}dvot_host.html");
+        Console.WriteLine($"⚡ Dataverse Open Tools Local Server (.NET) running at: {prefix}dvot_host.html");
         Console.WriteLine($"   Workspace root: {rootDir}");
         Console.WriteLine($"   Mode: {(opts.LocalOnly ? "Local UI only (no Dataverse proxy)" : $"Proxying /api/data/* -> {opts.EnvUrl}")}");
         var floorDesc = string.IsNullOrEmpty(opts.MinSecurityPolicy) ? "Floor: UI-controlled" : $"Floor: {opts.MinSecurityPolicy}";
@@ -173,7 +173,7 @@ internal static class Program
     private static void PrintUsage()
     {
         Console.WriteLine("""
-DV Open Tools — Local C# (.NET) Dev Server & Auth Proxy
+Dataverse Open Tools — Local C# (.NET) Dev Server & Auth Proxy
 
 Usage:
   dotnet run --project dev-server -- [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|pac|az|env|config] [--local-only]
@@ -743,7 +743,7 @@ Options:
         var payload = new JsonObject
         {
             ["bundleVersion"] = 1,
-            ["name"] = "DV Open Tools Complete Bundle",
+            ["name"] = "Dataverse Open Tools Complete Bundle",
             ["createdAt"] = DateTimeOffset.UtcNow.ToString("O"),
             ["tools"] = bundleTools
         };
@@ -754,11 +754,11 @@ Options:
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>DV Open Tools — Bundled Tool Pack ({{bundleTools.Count}} tools)</title>
+  <title>Dataverse Open Tools — Bundled Tool Pack ({{bundleTools.Count}} tools)</title>
   <style>body{font-family:Segoe UI,system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 16px;color:#1e293b}table{width:100%;border-collapse:collapse;margin-top:16px;font-size:13px}th,td{border:1px solid #cbd5e1;padding:8px 10px;text-align:left}th{background:#f1f5f9}</style>
 </head>
 <body>
-  <h1>📦 DV Open Tools — Bundled Tool Pack ({{bundleTools.Count}} tools)</h1>
+  <h1>📦 Dataverse Open Tools — Bundled Tool Pack ({{bundleTools.Count}} tools)</h1>
   <p>Upload this single HTML Web Resource alongside <code>dvot_host.html</code> (name starting with <code>dvot_</code>), or import it in the Host via <strong>Load Tool from File</strong>.</p>
   <table>
     <thead><tr><th>Tool</th><th>Source File</th><th>Category</th><th>Version</th><th>Size</th></tr></thead>

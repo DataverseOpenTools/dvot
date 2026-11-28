@@ -185,7 +185,7 @@ const recentTools = [
     remove() { const i = hostFrames.indexOf(this); if (i >= 0) hostFrames.splice(i, 1); }
   }
   const hostDoc = {
-    title: 'DV Open Tools',
+    title: 'Dataverse Open Tools',
     documentElement: { dataset: {} },
     getElementById: id => (hostEls.has(id) ? hostEls.get(id) : (hostEls.set(id, new HostEl(id)), hostEls.get(id))),
     createElement: () => new HostEl(),
@@ -212,7 +212,7 @@ const recentTools = [
     S.tools = [{ id: 'sql-query', name: 'SQL Query', icon: '🗄️', category: 'Query', wrName: 'dvot_sql.html' }];
     const t1 = await openTool('sql-query');
     assert.strictEqual(S.tabs.length, 1);
-    assert.strictEqual(document.title, 'SQL Query — DV Open Tools');
+    assert.strictEqual(document.title, 'SQL Query — Dataverse Open Tools');
 
     const t1Again = await openTool('sql-query');
     assert.strictEqual(t1Again, t1);
@@ -222,34 +222,34 @@ const recentTools = [
     assert.notStrictEqual(t2, t1);
     assert.strictEqual(S.tabs.length, 2);
     assert.strictEqual(S.tabs[1].name, 'SQL Query #2');
-    assert.strictEqual(document.title, 'SQL Query #2 — DV Open Tools');
+    assert.strictEqual(document.title, 'SQL Query #2 — Dataverse Open Tools');
     assert.deepStrictEqual(S.launchPayloads[t2], { table: 'account' });
 
     const t3 = await duplicateTab(t1);
     assert.strictEqual(S.tabs.length, 3);
     assert.strictEqual(S.tabs[2].name, 'SQL Query #3');
-    assert.strictEqual(document.title, 'SQL Query #3 — DV Open Tools');
+    assert.strictEqual(document.title, 'SQL Query #3 — Dataverse Open Tools');
 
     updateTabTitle(t3, 'SQL — 5 rows');
-    assert.strictEqual(document.title, 'SQL — 5 rows — DV Open Tools');
+    assert.strictEqual(document.title, 'SQL — 5 rows — Dataverse Open Tools');
     updateTabTitle(t1, 'SQL — 99 rows');
-    assert.strictEqual(document.title, 'SQL — 5 rows — DV Open Tools');
+    assert.strictEqual(document.title, 'SQL — 5 rows — Dataverse Open Tools');
 
     activate(t1);
-    assert.strictEqual(document.title, 'SQL — 99 rows — DV Open Tools');
+    assert.strictEqual(document.title, 'SQL — 99 rows — Dataverse Open Tools');
 
     reloadTab(t1);
     assert.strictEqual(S.tabs.find(t => t.tabId === t1).name, 'SQL Query');
-    assert.strictEqual(document.title, 'SQL Query — DV Open Tools');
+    assert.strictEqual(document.title, 'SQL Query — Dataverse Open Tools');
 
     const f1 = openFileTool('<html></html>', { id: 'custom-local', name: 'Local Tool', icon: '📂' });
     const f2 = await duplicateTab(f1);
     assert.strictEqual(S.tabs.find(t => t.tabId === f2).name, 'Local Tool #2');
-    assert.strictEqual(document.title, 'Local Tool #2 — DV Open Tools');
+    assert.strictEqual(document.title, 'Local Tool #2 — Dataverse Open Tools');
 
     for (const id of [t1, t2, t3, f1, f2]) closeTab(id);
     assert.strictEqual(S.tabs.length, 0);
-    assert.strictEqual(document.title, 'DV Open Tools');
+    assert.strictEqual(document.title, 'Dataverse Open Tools');
 
     // Policy floor clamping & Read-Only client guard
     assert.strictEqual(clampPolicyToFloor('AUDIT', 'SAFE'), 'SAFE');
