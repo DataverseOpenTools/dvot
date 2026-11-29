@@ -212,9 +212,61 @@ function normalizeEnvUrl(raw) {
   try { return new URL(s).origin; } catch { return s.replace(/\/+$/, ''); }
 }
 
+function resolveVsCodePacPath() {
+  const candidates = [];
+  if (process.platform === 'win32' && process.env.APPDATA) {
+    candidates.push(path.join(process.env.APPDATA, 'Code', 'User', 'globalStorage', 'microsoft-isvexptools.powerplatform-vscode', 'pac', 'tools', 'pac.exe'));
+    candidates.push(path.join(process.env.APPDATA, 'Code - Insiders', 'User', 'globalStorage', 'microsoft-isvexptools.powerplatform-vscode', 'pac', 'tools', 'pac.exe'));
+  } else {
+    const home = process.env.HOME || '';
+    if (home) {
+      if (process.platform === 'darwin') {
+        candidates.push(path.join(home, 'Library', 'Application Support', 'Code', 'User', 'globalStorage', 'microsoft-isvexptools.powerplatform-vscode', 'pac', 'tools', 'pac'));
+      } else {
+        candidates.push(path.join(home, '.config', 'Code', 'User', 'globalStorage', 'microsoft-isvexptools.powerplatform-vscode', 'pac', 'tools', 'pac'));
+      }
+      candidates.push(path.join(home, '.dotnet', 'tools', process.platform === 'win32' ? 'pac.exe' : 'pac'));
+    }
+  }
+  return candidates.find(p => fs.existsSync(p)) || '';
+}
+
+function runCli(file, args, timeoutMs = 15000) {
+  const execOpts = { encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'pipe'] };
+  const formatErr = err => {
+    const detail = String(err?.stderr || err?.stdout || '').trim();
+    return detail ? `\`${file}\` failed: ${detail}` : (err?.message || String(err));
+  };
+  try {
+    return execFileSync(file, args, execOpts);
+  } catch (err) {
+    if (process.platform === 'win32' && (err.code === 'EINVAL' || err.code === 'ENOENT')) {
+      const cmdStr = [file, ...args.map(a => (/[\s"]/g.test(a) ? `"${String(a).replace(/"/g, '\\"')}"` : String(a)))].join(' ');
+      try {
+        return execFileSync('cmd.exe', ['/d', '/s', '/c', cmdStr], execOpts);
+      } catch (winErr) {
+        if (file === 'pac') {
+          const vsPac = resolveVsCodePacPath();
+          if (vsPac) {
+            try { return execFileSync(vsPac, args, execOpts); } catch (e2) { throw new Error(formatErr(e2)); }
+          }
+        }
+        throw new Error(formatErr(winErr));
+      }
+    }
+    if (err.code === 'ENOENT' && file === 'pac') {
+      const vsPac = resolveVsCodePacPath();
+      if (vsPac) {
+        try { return execFileSync(vsPac, args, execOpts); } catch (e2) { throw new Error(formatErr(e2)); }
+      }
+    }
+    throw new Error(formatErr(err));
+  }
+}
+
 function detectPacOrgUrl() {
   try {
-    const out = execFileSync('pac', ['org', 'who'], { encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'pipe'] });
+    const out = runCli('pac', ['org', 'who'], 8000);
     const match = out.match(/https:\/\/[a-zA-Z0-9.-]+\.(?:dynamics\.com|dynamics\.cn|microsoftdynamics\.us|appsplatform\.us)/i);
     return match ? match[0] : '';
   } catch {
@@ -222,8 +274,73 @@ function detectPacOrgUrl() {
   }
 }
 
-/* ─── Server-Side Token Acquisition ────────────────────────── */
-let cachedToken = null; // { value, source, fetchedAt }
+/* ─── Server-Side Token Acquisition & JWT Validation ───────── */
+let cachedToken = null; // { value, source, aud, fetchedAt }
+
+function extractJwtFromOutput(out) {
+  const clean = String(out || '').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
+  const eyMatches = clean.match(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g);
+  if (eyMatches && eyMatches.length) return eyMatches[eyMatches.length - 1];
+  const lines = clean.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  return [...lines].reverse().find(l => !/\s/.test(l) && l.split('.').length === 3 && l.length > 40) || '';
+}
+
+function decodeJwtPayload(token) {
+  const parts = String(token || '').trim().split('.');
+  if (parts.length !== 3) return null;
+  try {
+    let b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    return JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function normalizeAudTarget(raw) {
+  const s = String(raw || '').trim().toLowerCase().replace(/\/+$/, '');
+  if (!s) return '';
+  if (/^https?:\/\//.test(s)) {
+    try { return new URL(s).origin.toLowerCase(); } catch { return s; }
+  }
+  return s;
+}
+
+function validateJwtForDataverse(token, envUrl, sourceLabel = 'token') {
+  const claims = decodeJwtPayload(token);
+  if (!claims || typeof claims !== 'object') return { ok: true, aud: '', claims: null };
+
+  if (typeof claims.exp === 'number' && claims.exp * 1000 <= Date.now() + 15000) {
+    return {
+      ok: false,
+      aud: String(claims.aud || ''),
+      claims,
+      reason: `Token from ${sourceLabel} expired at ${new Date(claims.exp * 1000).toISOString()}. Re-authenticate (\`pac auth create --environment ${envUrl || 'https://yourorg.crm.dynamics.com'}\` or \`az login\`).`
+    };
+  }
+
+  const rawAuds = (Array.isArray(claims.aud) ? claims.aud : [claims.aud]).filter(Boolean).map(String);
+  if (envUrl && rawAuds.length > 0) {
+    const targetOrigin = normalizeAudTarget(envUrl);
+    const matchesTarget = rawAuds.some(a => {
+      const norm = normalizeAudTarget(a);
+      return norm === targetOrigin || norm === '00000007-0000-0000-c000-000000000000';
+    });
+    if (!matchesTarget) {
+      const isPowerPlatformApi = rawAuds.some(a => /powerplatform\.com|powerapps\.com|bap\.microsoft\.com|graph\.microsoft\.com/i.test(a));
+      const fixHint = isPowerPlatformApi
+        ? `Newer PAC CLI profiles return a Power Platform API token (${rawAuds.join(', ')}) from \`pac auth token\` instead of a Dataverse org token. Fix: run \`az login\` and start with \`--auth az\`, re-bind with \`pac auth create --url ${envUrl}\`, or provide a Dataverse token in \`dev-server.config.json\` / \`DV_TOKEN\`.`
+        : `Switch your active PAC profile (\`pac auth list\` / \`pac auth select\` / \`pac auth create --url ${envUrl}\`) or start with \`--auth az\`.`;
+      return {
+        ok: false,
+        aud: rawAuds.join(', '),
+        claims,
+        reason: `Token from ${sourceLabel} has audience '${rawAuds.join(', ')}' which does not match target Dataverse URL '${envUrl}'. ${fixHint}`
+      };
+    }
+  }
+  return { ok: true, aud: rawAuds.join(', '), claims };
+}
 
 function reloadConfigTokenFromDisk(opts) {
   if (!opts.configFullPath || !fs.existsSync(opts.configFullPath)) return opts.configToken || '';
@@ -243,30 +360,39 @@ function acquireToken(opts, forceRefresh = false) {
 
   const tryEnv = () => {
     const t = (process.env.DV_TOKEN || '').trim().replace(/^Bearer\s+/i, '');
-    return t ? { value: t, source: 'DV_TOKEN env' } : null;
+    if (!t) return null;
+    const chk = validateJwtForDataverse(t, envUrl, 'DV_TOKEN env');
+    if (!chk.ok) throw new Error(chk.reason);
+    return { value: t, source: 'DV_TOKEN env', aud: chk.aud };
   };
 
   const tryConfig = () => {
     const raw = forceRefresh ? reloadConfigTokenFromDisk(opts) : (opts.configToken || '');
     const t = String(raw || '').trim().replace(/^Bearer\s+/i, '');
-    return t ? { value: t, source: `${opts.configFile || 'dev-server.config.json'} token` } : null;
+    if (!t) return null;
+    const src = `${opts.configFile || 'dev-server.config.json'} token`;
+    const chk = validateJwtForDataverse(t, envUrl, src);
+    if (!chk.ok) throw new Error(chk.reason);
+    return { value: t, source: src, aud: chk.aud };
   };
 
   const tryPac = () => {
-    const out = execFileSync('pac', ['auth', 'token'], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'pipe'] });
-    const lines = out.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-    const jwt = [...lines].reverse().find(l => l.split('.').length === 3 && l.length > 40);
-    if (!jwt) throw new Error('Could not find JWT in `pac auth token` output.');
-    return { value: jwt, source: 'pac auth token' };
+    const out = runCli('pac', ['auth', 'token'], 15000);
+    const jwt = extractJwtFromOutput(out);
+    if (!jwt) throw new Error('Could not find JWT in `pac auth token` output. Run `pac auth create --url ' + (envUrl || 'https://yourorg.crm.dynamics.com') + '` or try `--auth az`.');
+    const chk = validateJwtForDataverse(jwt, envUrl, 'pac auth token');
+    if (!chk.ok) throw new Error(chk.reason);
+    return { value: jwt, source: 'pac auth token', aud: chk.aud };
   };
 
   const tryAz = () => {
     if (!envUrl) throw new Error('Environment URL is required for `az account get-access-token`.');
-    const out = execFileSync('az', ['account', 'get-access-token', '--resource', envUrl, '--query', 'accessToken', '-o', 'tsv'], {
-      encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'pipe']
-    }).trim();
-    if (!out || out.split('.').length !== 3) throw new Error('Invalid token returned by `az`.');
-    return { value: out, source: 'az account get-access-token' };
+    const out = runCli('az', ['account', 'get-access-token', '--resource', envUrl, '--query', 'accessToken', '-o', 'tsv'], 15000).trim();
+    const jwt = extractJwtFromOutput(out);
+    if (!jwt) throw new Error('Invalid token returned by `az account get-access-token`. Run `az login` first.');
+    const chk = validateJwtForDataverse(jwt, envUrl, 'az account get-access-token');
+    if (!chk.ok) throw new Error(chk.reason);
+    return { value: jwt, source: 'az account get-access-token', aud: chk.aud };
   };
 
   if (authMode === 'env') {
@@ -628,6 +754,30 @@ function proxyToDataverse(req, res, opts, reqBodyBuffer, retried = false, onLogD
     }
 
     const code = proxyRes.statusCode || 502;
+    if (code === 401) {
+      const chunks = [];
+      proxyRes.on('data', c => chunks.push(c));
+      proxyRes.on('end', () => {
+        const rawBody = Buffer.concat(chunks);
+        const respHdrs = sanitizeResponseHeaders(proxyRes.headers);
+        if (rawBody.length > 0) {
+          res.writeHead(401, respHdrs);
+          res.end(rawBody);
+        } else {
+          const wwwAuth = proxyRes.headers['www-authenticate'] ? `, www-authenticate: ${proxyRes.headers['www-authenticate']}` : '';
+          const audInfo = cachedToken?.aud ? `, aud: ${cachedToken.aud}` : '';
+          const msg = `Dataverse returned HTTP 401 Unauthorized (token source: ${cachedToken?.source || opts.auth}${audInfo}, target: ${opts.envUrl}${wwwAuth}). Run \`az login\` (or \`pac auth create --url ${opts.envUrl}\`) and click Test & Retry Connection.`;
+          const out = Buffer.from(JSON.stringify({ error: { message: msg } }), 'utf8');
+          respHdrs['content-type'] = 'application/json; charset=utf-8';
+          respHdrs['content-length'] = out.length;
+          res.writeHead(401, respHdrs);
+          res.end(out);
+        }
+        if (onLogDone) onLogDone(401, 'api', note || '401 unauthorized');
+      });
+      return;
+    }
+
     res.writeHead(code, sanitizeResponseHeaders(proxyRes.headers));
     proxyRes.pipe(res);
     if (onLogDone) onLogDone(code, 'api', note);
@@ -851,4 +1001,14 @@ Options:
   });
 }
 
-module.exports = { parseArgs, createDevServer, listLocalToolWebResources, resolveSafeLocalFile, buildToolsManifest, buildToolsBundle };
+module.exports = {
+  parseArgs,
+  createDevServer,
+  listLocalToolWebResources,
+  resolveSafeLocalFile,
+  buildToolsManifest,
+  buildToolsBundle,
+  extractJwtFromOutput,
+  decodeJwtPayload,
+  validateJwtForDataverse
+};

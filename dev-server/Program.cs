@@ -39,7 +39,7 @@ internal static class Program
         Timeout = TimeSpan.FromSeconds(120)
     };
 
-    private sealed record CachedToken(string Value, string Source, DateTimeOffset FetchedAtUtc);
+    private sealed record CachedToken(string Value, string Source, string Aud, DateTimeOffset FetchedAtUtc);
 
     private sealed class ProxyOptions
     {
@@ -467,6 +467,34 @@ Options:
             : s.TrimEnd('/');
     }
 
+    private static string ResolveVsCodePacPath()
+    {
+        var candidates = new List<string>();
+        var exeName = OperatingSystem.IsWindows() ? "pac.exe" : "pac";
+        if (OperatingSystem.IsWindows())
+        {
+            var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            if (!string.IsNullOrEmpty(appData))
+            {
+                candidates.Add(Path.Combine(appData, "Code", "User", "globalStorage", "microsoft-isvexptools.powerplatform-vscode", "pac", "tools", "pac.exe"));
+                candidates.Add(Path.Combine(appData, "Code - Insiders", "User", "globalStorage", "microsoft-isvexptools.powerplatform-vscode", "pac", "tools", "pac.exe"));
+            }
+        }
+        else
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!string.IsNullOrEmpty(home))
+            {
+                if (OperatingSystem.IsMacOS())
+                    candidates.Add(Path.Combine(home, "Library", "Application Support", "Code", "User", "globalStorage", "microsoft-isvexptools.powerplatform-vscode", "pac", "tools", "pac"));
+                else
+                    candidates.Add(Path.Combine(home, ".config", "Code", "User", "globalStorage", "microsoft-isvexptools.powerplatform-vscode", "pac", "tools", "pac"));
+                candidates.Add(Path.Combine(home, ".dotnet", "tools", exeName));
+            }
+        }
+        return candidates.FirstOrDefault(File.Exists) ?? "";
+    }
+
     private static string RunCli(string fileName, string arguments, int timeoutMs = 15000)
     {
         static (int exitCode, string stdout, string stderr) Exec(string exe, string args, int ms)
@@ -496,10 +524,31 @@ Options:
         {
             result = Exec(fileName, arguments, timeoutMs);
         }
-        catch when (OperatingSystem.IsWindows())
+        catch (Exception ex) when (fileName == "pac" || OperatingSystem.IsWindows())
         {
-            // Support .cmd/.bat shims such as az.cmd on Windows
-            result = Exec("cmd.exe", $"/d /c {fileName} {arguments}", timeoutMs);
+            if (OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    result = Exec("cmd.exe", $"/d /s /c {fileName} {arguments}", timeoutMs);
+                }
+                catch when (fileName == "pac")
+                {
+                    var vsPac = ResolveVsCodePacPath();
+                    if (string.IsNullOrEmpty(vsPac)) throw;
+                    result = Exec(vsPac, arguments, timeoutMs);
+                }
+            }
+            else if (fileName == "pac")
+            {
+                var vsPac = ResolveVsCodePacPath();
+                if (string.IsNullOrEmpty(vsPac)) throw new InvalidOperationException($"`pac` not found: {ex.Message}", ex);
+                result = Exec(vsPac, arguments, timeoutMs);
+            }
+            else
+            {
+                throw;
+            }
         }
 
         if (result.exitCode != 0)
@@ -522,6 +571,98 @@ Options:
         {
             return "";
         }
+    }
+
+    private static string ExtractJwtFromOutput(string? raw)
+    {
+        var clean = Regex.Replace(raw ?? "", @"\x1B\[[0-9;]*[A-Za-z]", "");
+        var eyMatches = Regex.Matches(clean, @"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+");
+        if (eyMatches.Count > 0) return eyMatches[^1].Value;
+        var lines = clean.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        for (var i = lines.Length - 1; i >= 0; i--)
+        {
+            var ln = lines[i];
+            if (!ln.Any(char.IsWhiteSpace) && ln.Length > 40 && ln.Split('.').Length == 3)
+                return ln;
+        }
+        return "";
+    }
+
+    private static string NormalizeAudTarget(string? raw)
+    {
+        var s = (raw ?? "").Trim().TrimEnd('/').ToLowerInvariant();
+        if (string.IsNullOrEmpty(s)) return "";
+        if (s.StartsWith("http://", StringComparison.Ordinal) || s.StartsWith("https://", StringComparison.Ordinal))
+        {
+            return Uri.TryCreate(s, UriKind.Absolute, out var u) ? u.GetLeftPart(UriPartial.Authority).ToLowerInvariant() : s;
+        }
+        return s;
+    }
+
+    private static (bool Ok, string Aud, string Reason) ValidateJwtForDataverse(string token, string envUrl, string sourceLabel)
+    {
+        var parts = (token ?? "").Trim().Split('.');
+        if (parts.Length != 3) return (true, "", "");
+        JsonObject? claims;
+        try
+        {
+            var b64 = parts[1].Replace('-', '+').Replace('_', '/');
+            b64 += (b64.Length % 4) switch { 2 => "==", 3 => "=", _ => "" };
+            var json = Encoding.UTF8.GetString(Convert.FromBase64String(b64));
+            claims = JsonNode.Parse(json) as JsonObject;
+        }
+        catch
+        {
+            return (true, "", "");
+        }
+        if (claims is null) return (true, "", "");
+
+        if (claims["exp"] is JsonValue expVal && expVal.TryGetValue<long>(out var expUnix))
+        {
+            var expTime = DateTimeOffset.FromUnixTimeSeconds(expUnix);
+            if (expTime <= DateTimeOffset.UtcNow.AddSeconds(15))
+            {
+                var expAud = claims["aud"]?.ToString() ?? "";
+                return (false, expAud, $"Token from {sourceLabel} expired at {expTime:O}. Re-authenticate (`pac auth create --environment {(string.IsNullOrEmpty(envUrl) ? "https://yourorg.crm.dynamics.com" : envUrl)}` or `az login`).");
+            }
+        }
+
+        var rawAuds = new List<string>();
+        var audNode = claims["aud"];
+        if (audNode is JsonArray arr)
+        {
+            foreach (var item in arr)
+            {
+                var s = item?.ToString();
+                if (!string.IsNullOrWhiteSpace(s)) rawAuds.Add(s);
+            }
+        }
+        else if (audNode is not null)
+        {
+            var s = audNode.ToString();
+            if (!string.IsNullOrWhiteSpace(s)) rawAuds.Add(s);
+        }
+
+        var joinedAud = string.Join(", ", rawAuds);
+        if (!string.IsNullOrEmpty(envUrl) && rawAuds.Count > 0)
+        {
+            var targetOrigin = NormalizeAudTarget(envUrl);
+            var matched = rawAuds.Any(a =>
+            {
+                var norm = NormalizeAudTarget(a);
+                return norm == targetOrigin || norm == "00000007-0000-0000-c000-000000000000";
+            });
+            if (!matched)
+            {
+                var isPp = rawAuds.Any(a => Regex.IsMatch(a, @"powerplatform\.com|powerapps\.com|bap\.microsoft\.com|graph\.microsoft\.com", RegexOptions.IgnoreCase));
+                var fixHint = isPp
+                    ? $"Newer PAC CLI profiles return a Power Platform API token ({joinedAud}) from `pac auth token` instead of a Dataverse org token. Fix: run `az login` and start with `--auth az`, re-bind with `pac auth create --url {envUrl}`, or provide a Dataverse token in `dev-server.config.json` / `DV_TOKEN`."
+                    : $"Switch your active PAC profile (`pac auth list` / `pac auth select` / `pac auth create --url {envUrl}`) or start with `--auth az`.";
+                return (false, joinedAud, $"Token from {sourceLabel} has audience '{joinedAud}' which does not match target Dataverse URL '{envUrl}'. {fixHint}");
+            }
+        }
+
+        return (true, joinedAud, "");
     }
 
     private static string ReloadConfigTokenFromDisk(ProxyOptions opts)
@@ -552,45 +693,52 @@ Options:
         }
     }
 
-    private static (string Value, string Source)? AcquireToken(ProxyOptions opts, bool forceRefresh)
+    private static (string Value, string Source, string Aud)? AcquireToken(ProxyOptions opts, bool forceRefresh)
     {
         var envUrl = opts.EnvUrl;
         var authMode = opts.Auth;
 
-        static (string Value, string Source)? TryEnv()
+        (string Value, string Source, string Aud)? TryEnv()
         {
             var raw = CleanBearer(Environment.GetEnvironmentVariable("DV_TOKEN"));
-            return string.IsNullOrEmpty(raw) ? null : (raw, "DV_TOKEN env");
+            if (string.IsNullOrEmpty(raw)) return null;
+            var chk = ValidateJwtForDataverse(raw, envUrl, "DV_TOKEN env");
+            if (!chk.Ok) throw new InvalidOperationException(chk.Reason);
+            return (raw, "DV_TOKEN env", chk.Aud);
         }
 
-        (string Value, string Source)? TryConfig()
+        (string Value, string Source, string Aud)? TryConfig()
         {
             var raw = CleanBearer(forceRefresh ? ReloadConfigTokenFromDisk(opts) : opts.ConfigToken);
             if (string.IsNullOrEmpty(raw)) return null;
             var srcName = string.IsNullOrEmpty(opts.ConfigFile) ? "dev-server.config.json" : opts.ConfigFile;
-            return (raw, $"{srcName} token");
+            var chk = ValidateJwtForDataverse(raw, envUrl, $"{srcName} token");
+            if (!chk.Ok) throw new InvalidOperationException(chk.Reason);
+            return (raw, $"{srcName} token", chk.Aud);
         }
 
-        static (string Value, string Source) TryPac()
+        (string Value, string Source, string Aud) TryPac()
         {
             var output = RunCli("pac", "auth token", 15000);
-            var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            for (var i = lines.Length - 1; i >= 0; i--)
-            {
-                if (lines[i].Length > 40 && lines[i].Split('.').Length == 3)
-                    return (lines[i], "pac auth token");
-            }
-            throw new InvalidOperationException("Could not find JWT in `pac auth token` output.");
+            var jwt = ExtractJwtFromOutput(output);
+            if (string.IsNullOrEmpty(jwt))
+                throw new InvalidOperationException($"Could not find JWT in `pac auth token` output. Run `pac auth create --url {(string.IsNullOrEmpty(envUrl) ? "https://yourorg.crm.dynamics.com" : envUrl)}` or try `--auth az`.");
+            var chk = ValidateJwtForDataverse(jwt, envUrl, "pac auth token");
+            if (!chk.Ok) throw new InvalidOperationException(chk.Reason);
+            return (jwt, "pac auth token", chk.Aud);
         }
 
-        (string Value, string Source) TryAz()
+        (string Value, string Source, string Aud) TryAz()
         {
             if (string.IsNullOrEmpty(envUrl))
                 throw new InvalidOperationException("Environment URL is required for `az account get-access-token`.");
             var output = RunCli("az", $"account get-access-token --resource \"{envUrl}\" --query accessToken -o tsv", 15000).Trim();
-            if (string.IsNullOrEmpty(output) || output.Split('.').Length != 3)
-                throw new InvalidOperationException("Invalid token returned by `az`.");
-            return (output, "az account get-access-token");
+            var jwt = ExtractJwtFromOutput(output);
+            if (string.IsNullOrEmpty(jwt))
+                throw new InvalidOperationException("Invalid token returned by `az account get-access-token`. Run `az login` first.");
+            var chk = ValidateJwtForDataverse(jwt, envUrl, "az account get-access-token");
+            if (!chk.Ok) throw new InvalidOperationException(chk.Reason);
+            return (jwt, "az account get-access-token", chk.Aud);
         }
 
         if (authMode == "env") return TryEnv() ?? throw new InvalidOperationException("DV_TOKEN env var is not set.");
@@ -622,7 +770,7 @@ Options:
             }
             var acquired = AcquireToken(opts, forceRefresh);
             if (acquired is null) return null;
-            _cachedToken = new CachedToken(acquired.Value.Value, acquired.Value.Source, DateTimeOffset.UtcNow);
+            _cachedToken = new CachedToken(acquired.Value.Value, acquired.Value.Source, acquired.Value.Aud, DateTimeOffset.UtcNow);
             return _cachedToken.Value;
         }
         finally
@@ -1143,6 +1291,15 @@ Options:
             }
 
             var contentType = proxyRes.Content.Headers.ContentType?.ToString() ?? "application/octet-stream";
+            if (proxyRes.StatusCode == HttpStatusCode.Unauthorized && respBytes.Length == 0)
+            {
+                var wwwAuth = proxyRes.Headers.WwwAuthenticate.Count > 0 ? $", www-authenticate: {string.Join(", ", proxyRes.Headers.WwwAuthenticate)}" : "";
+                var audInfo = !string.IsNullOrEmpty(_cachedToken?.Aud) ? $", aud: {_cachedToken.Aud}" : "";
+                var srcInfo = _cachedToken?.Source ?? opts.Auth;
+                var msg = $"Dataverse returned HTTP 401 Unauthorized (token source: {srcInfo}{audInfo}, target: {opts.EnvUrl}{wwwAuth}). Run `az login` (or `pac auth create --url {opts.EnvUrl}`) and click Test & Retry Connection.";
+                respBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = new { message = msg } }));
+                contentType = "application/json; charset=utf-8";
+            }
             await WriteBytesAsync(res, (int)proxyRes.StatusCode, contentType, respBytes);
             return retried ? "token refreshed" : "";
         }

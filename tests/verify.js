@@ -94,14 +94,16 @@ if (indexHtml) {
 }
 console.log(`PASS: ${manifest.length}/${manifest.length} manifest, site-meta${indexHtml ? ', and index.html' : ''} exact byte parity`);
 
-// 5. Dev-server header forwarding, bundle gzip compression, & trust/origin enforcement presence
+// 5. Dev-server header forwarding, bundle gzip compression, JWT validation, & trust/origin enforcement presence
 for (const f of ['dev-server/dev-server.js', 'dev-server/Program.cs', 'dev-server/dev-server.ps1']) {
   const txt = fs.readFileSync(path.join(ROOT, f), 'utf8');
   assert(txt.includes('MSCRMCallerID') && txt.includes('CallerObjectId'), `${f} missing impersonation header forwarding`);
   assert(txt.includes('minSecurityPolicy') && txt.includes('allowedOrigins') && /readOnly|ReadOnly/i.test(txt), `${f} missing server-side trust/origin controls`);
   assert(/gzip|GZipStream/i.test(txt) && /uncompressed|Uncompressed/.test(txt), `${f} missing gzip / --uncompressed bundle support`);
+  assert(/ValidateJwtForDataverse|Validate-JwtForDataverse|validateJwtForDataverse/.test(txt), `${f} missing JWT audience/expiry validation`);
+  assert(txt.includes('microsoft-isvexptools.powerplatform-vscode'), `${f} missing VS Code PAC CLI fallback path`);
 }
-console.log('PASS: All 3 dev-servers include MSCRMCallerID, CallerObjectId, gzip bundle compression, and trust/origin controls');
+console.log('PASS: All 3 dev-servers include MSCRMCallerID, CallerObjectId, gzip bundle compression, JWT validation, and trust/origin controls');
 
 // 6. Boot & CONTEXT_INIT smoke test across newest 9 tools
 class FakeEl {
@@ -427,5 +429,66 @@ const recentTools = [
   } finally {
     try { fs.unlinkSync(tmpGz); } catch {}
     try { fs.unlinkSync(tmpRaw); } catch {}
+  }
+
+  // 11. JWT audience/expiry validation & clear 401 diagnostics (PAC Power Platform API vs Dataverse org mismatch)
+  const makeFakeJwt = claims => {
+    const enc = obj => Buffer.from(JSON.stringify(obj), 'utf8').toString('base64url');
+    return `${enc({ alg: 'RS256', typ: 'JWT' })}.${enc(claims)}.sig`;
+  };
+  const futExp = Math.floor(Date.now() / 1000) + 3600;
+  const pastExp = Math.floor(Date.now() / 1000) - 120;
+
+  assert.strictEqual(
+    ds.extractJwtFromOutput(`\x1b[32mAccess token:\x1b[0m ${makeFakeJwt({ aud: 'https://org.crm.dynamics.com', exp: futExp })}\n`),
+    makeFakeJwt({ aud: 'https://org.crm.dynamics.com', exp: futExp })
+  );
+  assert.strictEqual(ds.validateJwtForDataverse(makeFakeJwt({ aud: 'https://org.crm.dynamics.com/', exp: futExp }), 'https://org.crm.dynamics.com', 'pac auth token').ok, true);
+  assert.strictEqual(ds.validateJwtForDataverse(makeFakeJwt({ aud: ['00000007-0000-0000-c000-000000000000'], exp: futExp }), 'https://org.crm.dynamics.com', 'pac auth token').ok, true);
+
+  const ppMismatch = ds.validateJwtForDataverse(makeFakeJwt({ aud: 'https://api.powerplatform.com', exp: futExp }), 'https://org.crm.dynamics.com', 'pac auth token');
+  assert.strictEqual(ppMismatch.ok, false);
+  assert(ppMismatch.reason.includes('--auth az') && ppMismatch.reason.includes('api.powerplatform.com'), `Unexpected mismatch reason: ${ppMismatch.reason}`);
+
+  const orgMismatch = ds.validateJwtForDataverse(makeFakeJwt({ aud: 'https://other.crm.dynamics.com', exp: futExp }), 'https://org.crm.dynamics.com', 'pac auth token');
+  assert.strictEqual(orgMismatch.ok, false);
+
+  const expFail = ds.validateJwtForDataverse(makeFakeJwt({ aud: 'https://org.crm.dynamics.com', exp: pastExp }), 'https://org.crm.dynamics.com', 'pac auth token');
+  assert.strictEqual(expFail.ok, false);
+  assert(expFail.reason.includes('expired'));
+
+  // HTTP 401 diagnostic check when token audience mismatches target Dataverse URL
+  const badAudSrv = ds.createDevServer({
+    envUrl: 'https://org.crm.dynamics.com',
+    port: 0,
+    auth: 'config',
+    configToken: makeFakeJwt({ aud: 'https://api.powerplatform.com', exp: futExp }),
+    logMode: 'quiet',
+    localOnly: false,
+    readOnly: false,
+    allowedOrigins: ['http://127.0.0.1']
+  });
+  await new Promise((resolve, reject) => badAudSrv.listen(0, '127.0.0.1', err => (err ? reject(err) : resolve())));
+  const badAddr = badAudSrv.address();
+  try {
+    const r401 = await reqHttpOn(badAddr.port, 'GET', '/api/data/v9.2/WhoAmI');
+    assert.strictEqual(r401.status, 401);
+    const bodyMsg = JSON.parse(r401.body).error.message;
+    assert(bodyMsg.includes('audience') && bodyMsg.includes('--auth az'), `Expected actionable 401 message, got: ${bodyMsg}`);
+  } finally {
+    await new Promise(resolve => badAudSrv.close(resolve));
+  }
+  console.log('PASS: JWT audience/expiry validation & actionable 401 diagnostics verified');
+
+  function reqHttpOn(port, method, p, hdrs = {}) {
+    return new Promise((resolve, reject) => {
+      const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: hdrs }, res => {
+        const chunks = [];
+        res.on('data', c => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
+      });
+      r.on('error', reject);
+      r.end();
+    });
   }
 })();
