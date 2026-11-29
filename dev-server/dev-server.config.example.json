@@ -21,7 +21,7 @@
     },
     "uat": {
       "url": "https://yourorg-uat.crm.dynamics.com",
-      "auth": "oauth",
+      "auth": "az",
       "bearerToken": "",
       "minSecurityPolicy": "SAFE",
       "readOnly": false

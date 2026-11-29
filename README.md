@@ -46,16 +46,13 @@ Zero-trust, single-file HTML developer workbench and tool suite for **Microsoft 
 
 Browsers block cross-origin requests from `github.io` or `file://` directly to `*.dynamics.com`, and Dataverse Open Tools never stores credentials or OAuth tokens in the browser. The local proxy acquires tokens via your CLI session and keeps them strictly in local process memory.
 
-### Step 1: Sign in (built-in Entra OAuth, `az`, or `pac`)
-
-* **Easiest (no extra CLIs required):** All three proxies include built-in **Microsoft Entra OAuth sign-in** (browser PKCE or `--auth device`, with in-memory token refresh). If you already ran `pac auth create`, the proxy auto-detects your org URL from `pac auth list` and prompts browser sign-in automatically whenever `pac auth token` issues an `api.powerplatform.com` token instead of a Dataverse org token.
-* **Optional headless / CLI sign-in:**
+### Step 1: Sign in on your machine first
 
 ```bash
-# Option A: Azure CLI (silent non-interactive tokens per org)
+# Option A: Azure CLI (recommended — issues org-scoped Dataverse tokens cleanly)
 az login
 
-# Option B: Power Platform CLI (auto-detects active org URL for the proxy)
+# Option B: Power Platform CLI (note: Universal PAC profiles may return api.powerplatform.com from `pac auth token`; use `--auth az` if 401 occurs)
 pac auth create --environment https://yourorg.crm.dynamics.com
 ```
 

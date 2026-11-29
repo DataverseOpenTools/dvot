@@ -102,9 +102,8 @@ for (const f of ['dev-server/dev-server.js', 'dev-server/Program.cs', 'dev-serve
   assert(/gzip|GZipStream/i.test(txt) && /uncompressed|Uncompressed/.test(txt), `${f} missing gzip / --uncompressed bundle support`);
   assert(/ValidateJwtForDataverse|Validate-JwtForDataverse|validateJwtForDataverse/.test(txt), `${f} missing JWT audience/expiry validation`);
   assert(txt.includes('microsoft-isvexptools.powerplatform-vscode'), `${f} missing VS Code PAC CLI fallback path`);
-  assert(txt.includes('51f81489-12ee-4a9e-aaae-a2591f45987d') && txt.includes('/_proxy/auth/start') && txt.includes('oauthSupported'), `${f} missing built-in Entra OAuth PKCE/device flow support`);
 }
-console.log('PASS: All 3 dev-servers include MSCRMCallerID, CallerObjectId, gzip bundle compression, JWT validation, built-in Entra OAuth, and trust/origin controls');
+console.log('PASS: All 3 dev-servers include MSCRMCallerID, CallerObjectId, gzip bundle compression, JWT validation, and trust/origin controls');
 
 // 6. Boot & CONTEXT_INIT smoke test across newest 9 tools
 class FakeEl {
@@ -481,159 +480,7 @@ const recentTools = [
   }
   console.log('PASS: JWT audience/expiry validation & actionable 401 diagnostics verified');
 
-  // 12. Built-in Entra OAuth (PKCE state/code_verifier exchange, Device Code polling, Refresh Token rotation, & secret scrubbing)
-  const parsedOAuth = ds.parseArgs(['--env', 'https://org.crm.dynamics.com', '--auth', 'oauth', '--client-id', '11111111-1111-1111-1111-111111111111', '--tenant', 'contoso.onmicrosoft.com']);
-  assert.strictEqual(parsedOAuth.auth, 'oauth');
-  assert.strictEqual(parsedOAuth.clientId, '11111111-1111-1111-1111-111111111111');
-  assert.strictEqual(parsedOAuth.tenantId, 'contoso.onmicrosoft.com');
-  assert.strictEqual(ds.getEntraAuthority('https://org.crm.dynamics.com'), 'https://login.microsoftonline.com/organizations');
-  assert.strictEqual(ds.getEntraAuthority('https://org.crm.dynamics.cn', 'mytenant'), 'https://login.chinacloudapi.cn/mytenant');
-  assert.strictEqual(ds.getEntraAuthority('https://org.crm9.microsoftdynamics.us'), 'https://login.microsoftonline.us/organizations');
-
-  const crypto = require('crypto');
-  const mockSeen = { tokenGrants: [], codeChallenge: '', pollCount: 0, issuedAccess: '', issuedRefresh: 'ref_initial_secret', deviceSecret: 'devcode_super_secret' };
-  mockSeen.issuedAccess = makeFakeJwt({ aud: 'https://org.crm.dynamics.com', exp: futExp });
-  const refreshedJwt = makeFakeJwt({ aud: 'https://org.crm.dynamics.com', exp: futExp + 3600 });
-
-  const mockEntraSrv = http.createServer((mReq, mRes) => {
-    const chunks = [];
-    mReq.on('data', c => chunks.push(c));
-    mReq.on('end', () => {
-      const form = new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
-      mRes.setHeader('Content-Type', 'application/json');
-      if (mReq.url.endsWith('/oauth2/v2.0/devicecode')) {
-        mRes.end(JSON.stringify({
-          device_code: mockSeen.deviceSecret,
-          user_code: 'ABCD-1234',
-          verification_uri: 'https://microsoft.com/devicelogin',
-          expires_in: 300,
-          interval: 1,
-          message: 'Enter ABCD-1234'
-        }));
-        return;
-      }
-      if (mReq.url.endsWith('/oauth2/v2.0/token')) {
-        const gt = form.get('grant_type');
-        mockSeen.tokenGrants.push(gt);
-        if (gt === 'authorization_code') {
-          const cv = form.get('code_verifier') || '';
-          const computedChallenge = crypto.createHash('sha256').update(cv).digest('base64url');
-          assert.strictEqual(computedChallenge, mockSeen.codeChallenge, 'PKCE code_verifier mismatch');
-          assert.strictEqual(form.get('code'), 'mock_auth_code_42');
-          mRes.end(JSON.stringify({ access_token: mockSeen.issuedAccess, refresh_token: mockSeen.issuedRefresh }));
-          return;
-        }
-        if (gt === 'refresh_token') {
-          assert.strictEqual(form.get('refresh_token'), mockSeen.issuedRefresh);
-          mRes.end(JSON.stringify({ access_token: refreshedJwt, refresh_token: 'ref_rotated_2' }));
-          return;
-        }
-        if (gt === 'urn:ietf:params:oauth:grant-type:device_code') {
-          assert.strictEqual(form.get('device_code'), mockSeen.deviceSecret);
-          mockSeen.pollCount += 1;
-          if (mockSeen.pollCount === 1) {
-            mRes.statusCode = 400;
-            mRes.end(JSON.stringify({ error: 'authorization_pending' }));
-          } else {
-            mRes.end(JSON.stringify({ access_token: refreshedJwt, refresh_token: 'ref_device_1' }));
-          }
-          return;
-        }
-      }
-      mRes.statusCode = 404;
-      mRes.end('{}');
-    });
-  });
-
-  await new Promise((resolve, reject) => mockEntraSrv.listen(0, '127.0.0.1', err => (err ? reject(err) : resolve())));
-  const entraPort = mockEntraSrv.address().port;
-  const authState = ds.createAuthState();
-  const oauthSrv = ds.createDevServer({
-    envUrl: 'https://org.crm.dynamics.com',
-    port: 0,
-    auth: 'pac', // verify explicit UI /_proxy/auth/start overrides failed pac config gracefully
-    oauthAuthority: `http://127.0.0.1:${entraPort}`,
-    logMode: 'quiet',
-    localOnly: false,
-    readOnly: false,
-    allowedOrigins: ['http://127.0.0.1'],
-    _authState: authState
-  }, authState);
-  await new Promise((resolve, reject) => oauthSrv.listen(0, '127.0.0.1', err => (err ? reject(err) : resolve())));
-  const oauthSrvPort = oauthSrv.address().port;
-
-  try {
-    const st0 = JSON.parse((await reqHttpOn(oauthSrvPort, 'GET', '/_proxy/status')).body);
-    assert.strictEqual(st0.oauthSupported, true);
-    assert.strictEqual(st0.authenticated, false);
-
-    // Trigger PKCE start (without opening real browser)
-    const startRes = await reqHttpOn(oauthSrvPort, 'POST', '/_proxy/auth/start', { Origin: 'http://127.0.0.1', 'Content-Type': 'application/json' }, JSON.stringify({ flow: 'pkce', openBrowser: false }));
-    assert.strictEqual(startRes.status, 200);
-    const startJson = JSON.parse(startRes.body);
-    assert.strictEqual(startJson.flow, 'pkce');
-    const azUrl = new URL(startJson.authorizeUrl);
-    mockSeen.codeChallenge = azUrl.searchParams.get('code_challenge');
-    const stateParam = azUrl.searchParams.get('state');
-    const cbUrl = new URL(azUrl.searchParams.get('redirect_uri'));
-
-    // Reject wrong state cleanly without consuming flow? Actually wrong state rejects callback cleanly
-    const stMid = await reqHttpOn(oauthSrvPort, 'GET', '/_proxy/status');
-    assert.strictEqual(JSON.parse(stMid.body).pendingAuth.flow, 'pkce');
-    assert(!stMid.body.includes(mockSeen.issuedAccess) && !stMid.body.includes(mockSeen.issuedRefresh));
-
-    // Complete browser loopback callback with valid code & state
-    const cbRes = await new Promise((resolve, reject) => {
-      http.get({ host: 'localhost', port: cbUrl.port, path: `${cbUrl.pathname}?code=mock_auth_code_42&state=${encodeURIComponent(stateParam)}` }, r => {
-        const chunks = [];
-        r.on('data', c => chunks.push(c));
-        r.on('end', () => resolve({ status: r.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
-      }).on('error', reject);
-    });
-    assert.strictEqual(cbRes.status, 200);
-    assert(cbRes.body.includes('Signed in to Dataverse Open Tools'));
-
-    const stAuthed = JSON.parse((await reqHttpOn(oauthSrvPort, 'GET', '/_proxy/status')).body);
-    assert.strictEqual(stAuthed.authenticated, true);
-    assert.strictEqual(stAuthed.pendingAuth, null);
-    assert.strictEqual(stAuthed.tokenSource, 'Entra OAuth (browser)');
-
-    // Refresh token rotation test
-    const refreshed = await ds.refreshOAuthTokenAsync({
-      envUrl: 'https://org.crm.dynamics.com',
-      oauthAuthority: `http://127.0.0.1:${entraPort}`
-    }, authState);
-    assert.strictEqual(refreshed.value, refreshedJwt);
-    assert.strictEqual(refreshed.refreshToken, 'ref_rotated_2');
-
-    // Device Code start + background poll verification (ensuring device_code is never leaked to /_proxy/status)
-    const dcStart = await reqHttpOn(oauthSrvPort, 'POST', '/_proxy/auth/start', { Origin: 'http://127.0.0.1', 'Content-Type': 'application/json' }, JSON.stringify({ flow: 'device', openBrowser: false }));
-    assert.strictEqual(dcStart.status, 200);
-    const dcJson = JSON.parse(dcStart.body);
-    assert.strictEqual(dcJson.flow, 'device');
-    assert.strictEqual(dcJson.userCode, 'ABCD-1234');
-    assert(!dcStart.body.includes(mockSeen.deviceSecret), 'device_code secret must never be exposed in /_proxy/auth/start');
-
-    const stDc = await reqHttpOn(oauthSrvPort, 'GET', '/_proxy/status');
-    assert(!stDc.body.includes(mockSeen.deviceSecret), 'device_code secret must never be exposed in /_proxy/status');
-
-    // Wait for mock device code polling (1s authorization_pending -> 1s success)
-    const pollDeadline = Date.now() + 8000;
-    let dcDone = false;
-    while (Date.now() < pollDeadline) {
-      const sNow = JSON.parse((await reqHttpOn(oauthSrvPort, 'GET', '/_proxy/status')).body);
-      if (sNow.authenticated && sNow.tokenSource === 'Entra OAuth (device code)') { dcDone = true; break; }
-      await new Promise(r => setTimeout(r, 250));
-    }
-    assert(dcDone, 'Device Code background polling did not complete cleanly');
-    assert(mockSeen.tokenGrants.includes('authorization_code') && mockSeen.tokenGrants.includes('refresh_token') && mockSeen.tokenGrants.includes('urn:ietf:params:oauth:grant-type:device_code'));
-    console.log('PASS: Built-in Entra OAuth PKCE loopback, refresh token rotation, Device Code polling, and secret scrubbing verified');
-  } finally {
-    await new Promise(resolve => oauthSrv.close(resolve));
-    await new Promise(resolve => mockEntraSrv.close(resolve));
-  }
-
-  function reqHttpOn(port, method, p, hdrs = {}, body = '') {
+  function reqHttpOn(port, method, p, hdrs = {}) {
     return new Promise((resolve, reject) => {
       const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: hdrs }, res => {
         const chunks = [];
@@ -641,7 +488,6 @@ const recentTools = [
         res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
       });
       r.on('error', reject);
-      if (body) r.write(body);
       r.end();
     });
   }
