@@ -28,8 +28,20 @@ dist/
 coverage/
 bin/
 obj/
+publish/
+artifacts/
+TestResults/
+[Dd]ebug/
+[Rr]elease/
 
-# Editors & IDEs
+# Visual Studio & editors
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.rsuser
+*.userprefs
 .vscode/*
 !.vscode/extensions.json
 .idea/

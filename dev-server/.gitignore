@@ -1,0 +1,50 @@
+# Visual Studio cache & user-specific state
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.rsuser
+*.userprefs
+DvOpenTools.Proxy.sln
+DvOpenTools.Proxy.slnx
+
+# .NET / MSBuild build, NuGet, test & publish outputs
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+ARM/
+ARM64/
+artifacts/
+publish/
+out/
+[Bb]uild/
+[Bb]uild[Ll]og.*
+TestResults/
+*.pdb
+*.cache
+*.Cache
+*.nuget.props
+*.nuget.targets
+project.lock.json
+project.fragment.lock.json
+Properties/PublishProfiles/
+*.pubxml.user
+
+# Local environment configs & secrets
+dev-server.config.json
+dev-server.config.local.json
+dev-server.config.*.local.json
+.env
+.env.*
+
+# Node / logs / OS / editors
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
