@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Dataverse Open Tools — Zero-Install PowerShell Local Dev Server & Dataverse Auth Proxy
 .DESCRIPTION
