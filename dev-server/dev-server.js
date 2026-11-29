@@ -265,10 +265,21 @@ function runCli(file, args, timeoutMs = 15000) {
 }
 
 function detectPacOrgUrl() {
+  const urlRe = /https:\/\/[a-zA-Z0-9.-]+\.(?:dynamics\.com|dynamics\.cn|microsoftdynamics\.us|appsplatform\.us)/i;
+  const stripAnsi = s => String(s || '').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
   try {
-    const out = runCli('pac', ['org', 'who'], 8000);
-    const match = out.match(/https:\/\/[a-zA-Z0-9.-]+\.(?:dynamics\.com|dynamics\.cn|microsoftdynamics\.us|appsplatform\.us)/i);
-    return match ? match[0] : '';
+    const listOut = stripAnsi(runCli('pac', ['auth', 'list'], 15000));
+    for (const line of listOut.split(/\r?\n/)) {
+      if (/^\s*\[\d+\]\s+\*/.test(line)) {
+        const m = line.match(urlRe);
+        if (m) return m[0].replace(/\/+$/, '');
+      }
+    }
+  } catch {}
+  try {
+    const out = stripAnsi(runCli('pac', ['org', 'who'], 45000));
+    const match = out.match(urlRe);
+    return match ? match[0].replace(/\/+$/, '') : '';
   } catch {
     return '';
   }
@@ -329,8 +340,8 @@ function validateJwtForDataverse(token, envUrl, sourceLabel = 'token') {
     if (!matchesTarget) {
       const isPowerPlatformApi = rawAuds.some(a => /powerplatform\.com|powerapps\.com|bap\.microsoft\.com|graph\.microsoft\.com/i.test(a));
       const fixHint = isPowerPlatformApi
-        ? `Newer PAC CLI profiles return a Power Platform API token (${rawAuds.join(', ')}) from \`pac auth token\` instead of a Dataverse org token. Fix: run \`az login\` and start with \`--auth az\`, re-bind with \`pac auth create --url ${envUrl}\`, or provide a Dataverse token in \`dev-server.config.json\` / \`DV_TOKEN\`.`
-        : `Switch your active PAC profile (\`pac auth list\` / \`pac auth select\` / \`pac auth create --url ${envUrl}\`) or start with \`--auth az\`.`;
+        ? `Newer PAC CLI profiles (UNIVERSAL) return a Power Platform API token (${rawAuds.join(', ')}) from \`pac auth token\` instead of a Dataverse org token. Fix: run \`az login\` and start with \`--auth az\`, or provide a Dataverse token in \`dev-server.config.json\` / \`DV_TOKEN\`.`
+        : `Switch your active PAC profile (\`pac auth list\` / \`pac auth select\` / \`pac auth create --environment ${envUrl}\`) or start with \`--auth az\`.`;
       return {
         ok: false,
         aud: rawAuds.join(', '),
@@ -379,7 +390,7 @@ function acquireToken(opts, forceRefresh = false) {
   const tryPac = () => {
     const out = runCli('pac', ['auth', 'token'], 15000);
     const jwt = extractJwtFromOutput(out);
-    if (!jwt) throw new Error('Could not find JWT in `pac auth token` output. Run `pac auth create --url ' + (envUrl || 'https://yourorg.crm.dynamics.com') + '` or try `--auth az`.');
+    if (!jwt) throw new Error('Could not find JWT in `pac auth token` output. Run `pac auth create --environment ' + (envUrl || 'https://yourorg.crm.dynamics.com') + '` or try `--auth az`.');
     const chk = validateJwtForDataverse(jwt, envUrl, 'pac auth token');
     if (!chk.ok) throw new Error(chk.reason);
     return { value: jwt, source: 'pac auth token', aud: chk.aud };
@@ -766,7 +777,7 @@ function proxyToDataverse(req, res, opts, reqBodyBuffer, retried = false, onLogD
         } else {
           const wwwAuth = proxyRes.headers['www-authenticate'] ? `, www-authenticate: ${proxyRes.headers['www-authenticate']}` : '';
           const audInfo = cachedToken?.aud ? `, aud: ${cachedToken.aud}` : '';
-          const msg = `Dataverse returned HTTP 401 Unauthorized (token source: ${cachedToken?.source || opts.auth}${audInfo}, target: ${opts.envUrl}${wwwAuth}). Run \`az login\` (or \`pac auth create --url ${opts.envUrl}\`) and click Test & Retry Connection.`;
+          const msg = `Dataverse returned HTTP 401 Unauthorized (token source: ${cachedToken?.source || opts.auth}${audInfo}, target: ${opts.envUrl}${wwwAuth}). Run \`az login\` with \`--auth az\` (or update your PAC profile with \`pac auth create --environment ${opts.envUrl}\`, or set a token in \`dev-server.config.json\` / \`DV_TOKEN\`) and click Test & Retry Connection.`;
           const out = Buffer.from(JSON.stringify({ error: { message: msg } }), 'utf8');
           respHdrs['content-type'] = 'application/json; charset=utf-8';
           respHdrs['content-length'] = out.length;

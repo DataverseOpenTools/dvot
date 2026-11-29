@@ -143,9 +143,18 @@ function Resolve-PacExecutable {
 function Detect-PacOrgUrl {
     try {
         $pacExe = Resolve-PacExecutable
-        $out = & $pacExe org who 2>&1 | Out-String
-        if ($LASTEXITCODE -eq 0 -and $out -match 'https://[a-zA-Z0-9.-]+\.(?:dynamics\.com|dynamics\.cn|microsoftdynamics\.us|appsplatform\.us)') {
-            return $Matches[0]
+        $urlPattern = 'https://[a-zA-Z0-9.-]+\.(?:dynamics\.com|dynamics\.cn|microsoftdynamics\.us|appsplatform\.us)'
+        $listOut = ((& $pacExe auth list 2>&1 | Out-String) -replace '\x1B\[[0-9;]*[A-Za-z]', '')
+        if ($LASTEXITCODE -eq 0) {
+            foreach ($line in ($listOut -split "`r?`n")) {
+                if ($line -match '^\s*\[\d+\]\s+\*' -and $line -match $urlPattern) {
+                    return $Matches[0].TrimEnd('/')
+                }
+            }
+        }
+        $out = ((& $pacExe org who 2>&1 | Out-String) -replace '\x1B\[[0-9;]*[A-Za-z]', '')
+        if ($LASTEXITCODE -eq 0 -and $out -match $urlPattern) {
+            return $Matches[0].TrimEnd('/')
         }
     } catch {}
     return ''
@@ -217,9 +226,9 @@ function Validate-JwtForDataverse([string]$Token, [string]$EnvUrl, [string]$Sour
         if (-not $matched) {
             $isPp = ($joinedAud -match '(?i)powerplatform\.com|powerapps\.com|bap\.microsoft\.com|graph\.microsoft\.com')
             $fixHint = if ($isPp) {
-                "Newer PAC CLI profiles return a Power Platform API token ($joinedAud) from ``pac auth token`` instead of a Dataverse org token. Fix: run ``az login`` and start with ``-Auth az``, re-bind with ``pac auth create --url $EnvUrl``, or provide a Dataverse token in dev-server.config.json / DV_TOKEN."
+                "Newer PAC CLI profiles (UNIVERSAL) return a Power Platform API token ($joinedAud) from ``pac auth token`` instead of a Dataverse org token. Fix: run ``az login`` and start with ``-Auth az``, or provide a Dataverse token in dev-server.config.json / DV_TOKEN."
             } else {
-                "Switch your active PAC profile (``pac auth list`` / ``pac auth select`` / ``pac auth create --url $EnvUrl``) or start with ``-Auth az``."
+                "Switch your active PAC profile (``pac auth list`` / ``pac auth select`` / ``pac auth create --environment $EnvUrl``) or start with ``-Auth az``."
             }
             return @{ Ok = $false; Aud = $joinedAud; Reason = "Token from $SourceLabel has audience '$joinedAud' which does not match target Dataverse URL '$EnvUrl'. $fixHint" }
         }
@@ -279,7 +288,7 @@ function Acquire-TokenFromCli([string]$EnvUrl, [string]$AuthMode, [bool]$ForceRe
         $jwt = Extract-JwtFromOutput $out
         if (-not $jwt) {
             $hintUrl = if ($EnvUrl) { $EnvUrl } else { 'https://yourorg.crm.dynamics.com' }
-            throw "Could not find JWT in ``pac auth token`` output. Run ``pac auth create --url $hintUrl`` or try ``-Auth az``."
+            throw "Could not find JWT in ``pac auth token`` output. Run ``pac auth create --environment $hintUrl`` or try ``-Auth az``."
         }
         $chk = Validate-JwtForDataverse $jwt $EnvUrl 'pac auth token'
         if (-not $chk.Ok) { throw $chk.Reason }
@@ -662,7 +671,7 @@ function Invoke-DataverseProxy($Req, $Res, [string]$RawUrl, [string]$EnvUrl, [st
                 $wwwAuth = if ($proxyRes.Headers.WwwAuthenticate.Count -gt 0) { ", www-authenticate: $($proxyRes.Headers.WwwAuthenticate -join ', ')" } else { '' }
                 $srcInfo = if ($Script:CachedToken -and $Script:CachedToken.Source) { $Script:CachedToken.Source } else { $AuthMode }
                 $audInfo = if ($Script:CachedToken -and $Script:CachedToken.Aud) { ", aud: $($Script:CachedToken.Aud)" } else { '' }
-                $msg = "Dataverse returned HTTP 401 Unauthorized (token source: $srcInfo$audInfo, target: $EnvUrl$wwwAuth). Run ``az login`` (or ``pac auth create --url $EnvUrl``) and click Test & Retry Connection."
+                $msg = "Dataverse returned HTTP 401 Unauthorized (token source: $srcInfo$audInfo, target: $EnvUrl$wwwAuth). Run ``az login`` with ``-Auth az`` (or update your PAC profile with ``pac auth create --environment $EnvUrl``, or set a token in dev-server.config.json / DV_TOKEN) and click Test & Retry Connection."
                 $respBytes = [System.Text.Encoding]::UTF8.GetBytes((@{ error = @{ message = $msg } } | ConvertTo-Json -Compress))
                 $ct = 'application/json; charset=utf-8'
             }

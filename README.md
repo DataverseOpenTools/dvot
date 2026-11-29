@@ -49,11 +49,11 @@ Browsers block cross-origin requests from `github.io` or `file://` directly to `
 ### Step 1: Sign in on your machine first
 
 ```bash
-# Option A: Power Platform CLI (Windows / cross-platform .NET tool)
-pac auth create --url https://yourorg.crm.dynamics.com
-
-# Option B: Azure CLI (great for macOS, Linux, or multi-tenant orgs)
+# Option A: Azure CLI (recommended — issues org-scoped Dataverse tokens cleanly)
 az login
+
+# Option B: Power Platform CLI (note: Universal PAC profiles may return api.powerplatform.com from `pac auth token`; use `--auth az` if 401 occurs)
+pac auth create --environment https://yourorg.crm.dynamics.com
 ```
 
 ### Step 2: Start a local proxy from the repo root

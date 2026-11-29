@@ -17,11 +17,11 @@ All three options implement the exact same protocol on `http://127.0.0.1:8787`:
 Before starting a proxy, sign in on your machine with **either** Power Platform CLI or Azure CLI (unless using `"token"` in config or `DV_TOKEN`):
 
 ```bash
-# Option A: Power Platform CLI (Windows, or cross-platform .NET global tool)
-pac auth create --url https://yourorg.crm.dynamics.com
-
-# Option B: Azure CLI (works on macOS, Linux, and Windows)
+# Option A: Azure CLI (recommended — issues org-scoped Dataverse tokens cleanly)
 az login
+
+# Option B: Power Platform CLI (Windows, or cross-platform .NET global tool)
+pac auth create --environment https://yourorg.crm.dynamics.com
 ```
 
 > **Note (`pac` in VS Code vs PowerShell/CMD):** All three dev servers look for `pac` on `PATH` and also fall back automatically to VS Code's bundled **Power Platform Tools** path (`microsoft-isvexptools.powerplatform-vscode/pac/tools/pac[.exe]`) and `~/.dotnet/tools`. You can also install it globally via `dotnet tool install --global Microsoft.PowerApps.CLI.Tool`.
@@ -186,8 +186,8 @@ In addition to the browser-side Host Security Gateway in `dvot_host.html`, the l
 ## Troubleshooting
 
 - **Initial token fetch failed / HTTP `401`:**
-  - Confirm `pac auth who` shows your target org URL (`pac auth create --url https://yourorg.crm.dynamics.com`), or run `az login` and pass `--auth az` / `-Auth az`.
-  - If an error reports a **token audience mismatch** (for example `https://api.powerplatform.com` or `https://service.powerapps.com/` instead of `https://yourorg.crm.dynamics.com`), your active `pac auth token` issued a Power Platform API token rather than a Dataverse org token — use **`az login`** + **`--auth az`** (or re-create the PAC profile with `--url <env>`).
+  - Confirm `pac auth list` / `pac org who` shows your target org URL (`pac auth create --environment https://yourorg.crm.dynamics.com`), or run `az login` and pass `--auth az` / `-Auth az`.
+  - If an error reports a **token audience mismatch** (for example `https://api.powerplatform.com` or `https://service.powerapps.com/` instead of `https://yourorg.crm.dynamics.com`), your active PAC Universal profile issued a Power Platform API token rather than a Dataverse org token — use **`az login`** + **`--auth az`**, or supply a Dataverse org token in `dev-server.config.json` / `DV_TOKEN`.
 - **`404 Not Found` at `http://127.0.0.1:8787/dvot_host.html`:** You downloaded only the `dev-server` proxy without `dvot_host.html` and `tools/`. Keep the proxy running and open `https://dataverseopentools.github.io/dvot/dvot_host.html` instead (or clone the full `dvot` repo).
 - **Browser cannot reach `http://127.0.0.1:8787` from `https://dataverseopentools.github.io`:** Click **Allow** on Chrome/Edge's Local Network Access prompt, disable Brave Shields for `dataverseopentools.github.io`, or clone the repo and browse to `http://127.0.0.1:8787/dvot_host.html` directly (works in Safari and Firefox too).
 - **HTTP `403` (`Origin '...' is not in local dev-server allowedOrigins`):** If opening `dvot_host.html` via `file://`, add `--allow-origin null` (`-AllowOrigin null` in PowerShell). For custom local ports/domains, pass `--allow-origin https://your-host`.

@@ -563,9 +563,25 @@ Options:
     {
         try
         {
-            var output = RunCli("pac", "org who", 8000);
+            var listOut = Regex.Replace(RunCli("pac", "auth list", 15000) ?? "", @"\x1B\[[0-9;]*[A-Za-z]", "");
+            foreach (var line in listOut.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (Regex.IsMatch(line, @"^\s*\[\d+\]\s+\*"))
+                {
+                    var lm = PacUrlRegex.Match(line);
+                    if (lm.Success) return lm.Value.TrimEnd('/');
+                }
+            }
+        }
+        catch
+        {
+            // Fall back to `pac org who` below.
+        }
+        try
+        {
+            var output = Regex.Replace(RunCli("pac", "org who", 45000) ?? "", @"\x1B\[[0-9;]*[A-Za-z]", "");
             var match = PacUrlRegex.Match(output);
-            return match.Success ? match.Value : "";
+            return match.Success ? match.Value.TrimEnd('/') : "";
         }
         catch
         {
@@ -656,8 +672,8 @@ Options:
             {
                 var isPp = rawAuds.Any(a => Regex.IsMatch(a, @"powerplatform\.com|powerapps\.com|bap\.microsoft\.com|graph\.microsoft\.com", RegexOptions.IgnoreCase));
                 var fixHint = isPp
-                    ? $"Newer PAC CLI profiles return a Power Platform API token ({joinedAud}) from `pac auth token` instead of a Dataverse org token. Fix: run `az login` and start with `--auth az`, re-bind with `pac auth create --url {envUrl}`, or provide a Dataverse token in `dev-server.config.json` / `DV_TOKEN`."
-                    : $"Switch your active PAC profile (`pac auth list` / `pac auth select` / `pac auth create --url {envUrl}`) or start with `--auth az`.";
+                    ? $"Newer PAC CLI profiles (UNIVERSAL) return a Power Platform API token ({joinedAud}) from `pac auth token` instead of a Dataverse org token. Fix: run `az login` and start with `--auth az`, or provide a Dataverse token in `dev-server.config.json` / `DV_TOKEN`."
+                    : $"Switch your active PAC profile (`pac auth list` / `pac auth select` / `pac auth create --environment {envUrl}`) or start with `--auth az`.";
                 return (false, joinedAud, $"Token from {sourceLabel} has audience '{joinedAud}' which does not match target Dataverse URL '{envUrl}'. {fixHint}");
             }
         }
@@ -722,7 +738,7 @@ Options:
             var output = RunCli("pac", "auth token", 15000);
             var jwt = ExtractJwtFromOutput(output);
             if (string.IsNullOrEmpty(jwt))
-                throw new InvalidOperationException($"Could not find JWT in `pac auth token` output. Run `pac auth create --url {(string.IsNullOrEmpty(envUrl) ? "https://yourorg.crm.dynamics.com" : envUrl)}` or try `--auth az`.");
+                throw new InvalidOperationException($"Could not find JWT in `pac auth token` output. Run `pac auth create --environment {(string.IsNullOrEmpty(envUrl) ? "https://yourorg.crm.dynamics.com" : envUrl)}` or try `--auth az`.");
             var chk = ValidateJwtForDataverse(jwt, envUrl, "pac auth token");
             if (!chk.Ok) throw new InvalidOperationException(chk.Reason);
             return (jwt, "pac auth token", chk.Aud);
@@ -1298,7 +1314,7 @@ Options:
                 var cachedAud = cached?.Aud ?? "";
                 var audInfo = cachedAud.Length > 0 ? $", aud: {cachedAud}" : "";
                 var srcInfo = cached?.Source ?? opts.Auth;
-                var err401Msg = $"Dataverse returned HTTP 401 Unauthorized (token source: {srcInfo}{audInfo}, target: {opts.EnvUrl}{wwwAuth}). Run `az login` (or `pac auth create --url {opts.EnvUrl}`) and click Test & Retry Connection.";
+                var err401Msg = $"Dataverse returned HTTP 401 Unauthorized (token source: {srcInfo}{audInfo}, target: {opts.EnvUrl}{wwwAuth}). Run `az login` with `--auth az` (or update your PAC profile with `pac auth create --environment {opts.EnvUrl}`, or set a token in `dev-server.config.json` / `DV_TOKEN`) and click Test & Retry Connection.";
                 respBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = new { message = err401Msg } }));
                 contentType = "application/json; charset=utf-8";
             }
