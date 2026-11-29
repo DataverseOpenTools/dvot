@@ -102,8 +102,9 @@ for (const f of ['dev-server/dev-server.js', 'dev-server/Program.cs', 'dev-serve
   assert(/gzip|GZipStream/i.test(txt) && /uncompressed|Uncompressed/.test(txt), `${f} missing gzip / --uncompressed bundle support`);
   assert(/ValidateJwtForDataverse|Validate-JwtForDataverse|validateJwtForDataverse/.test(txt), `${f} missing JWT audience/expiry validation`);
   assert(txt.includes('microsoft-isvexptools.powerplatform-vscode'), `${f} missing VS Code PAC CLI fallback path`);
+  assert(txt.includes('dvot_all_in_one.html') && /--build-all-in-one|-BuildAllInOne/.test(txt), `${f} missing All-in-One bundle option`);
 }
-console.log('PASS: All 3 dev-servers include MSCRMCallerID, CallerObjectId, gzip bundle compression, JWT validation, and trust/origin controls');
+console.log('PASS: All 3 dev-servers include MSCRMCallerID, CallerObjectId, gzip bundle compression, All-in-One build, JWT validation, and trust/origin controls');
 
 // 6. Boot & CONTEXT_INIT smoke test across newest 9 tools
 class FakeEl {
@@ -479,6 +480,127 @@ const recentTools = [
     await new Promise(resolve => badAudSrv.close(resolve));
   }
   console.log('PASS: JWT audience/expiry validation & actionable 401 diagnostics verified');
+
+  // 12. All-in-One single Web Resource build + zero startup /webresourceset discovery checks
+  const tmpAio = path.join(os.tmpdir(), `dvot_test_aio_${process.pid}.html`);
+  try {
+    const aioMeta = ds.buildToolsBundle(tmpAio, 'dvot_', { compress: true, includeHost: true });
+    assert.strictEqual(aioMeta.count, manifest.length);
+    assert.strictEqual(aioMeta.includeHost, true);
+    assert(aioMeta.bytes < 750 * 1024, `Expected All-in-One HTML < 750 KB, got ${aioMeta.bytes}`);
+
+    const aioHtml = fs.readFileSync(tmpAio, 'utf8');
+    const aioTagMatch = aioHtml.match(/<script\s+type="application\/json"\s+id="dvopentools-bundle">([\s\S]*?)<\/script>/);
+    assert(aioTagMatch, 'All-in-One output missing embedded dvopentools-bundle payload');
+    const aioScriptMatch = aioHtml.match(/<script>([\s\S]*?)<\/script>\s*<\/body>/);
+    assert(aioScriptMatch, 'All-in-One output broke host main <script> extraction');
+
+    const mkHostVm = (mode, fetchImpl) => {
+      const els = new Map();
+      const doc = {
+        title: 'Dataverse Open Tools',
+        documentElement: { dataset: {} },
+        getElementById: id => (els.has(id) ? els.get(id) : (els.set(id, new HostEl(id)), els.get(id))),
+        createElement: () => new HostEl(),
+        querySelectorAll: () => [],
+        querySelector: () => null,
+        addEventListener() {}
+      };
+      const loc = mode === 'powerplatform'
+        ? { origin: 'https://org.crm.dynamics.com', protocol: 'https:', hostname: 'org.crm.dynamics.com', pathname: '/WebResources/new_dvot_all.html', search: '' }
+        : { origin: 'https://dataverseopentools.github.io', protocol: 'https:', hostname: 'dataverseopentools.github.io', pathname: '/dvot/dvot_host.html', search: '' };
+      const ctx = vm.createContext({
+        console, Math, Date, Map, Set, Promise, URLSearchParams, Blob, Response, URL: globalThis.URL,
+        DecompressionStream, CompressionStream, TextEncoder, Uint8Array,
+        atob: s => Buffer.from(s, 'base64').toString('binary'),
+        btoa: s => Buffer.from(s, 'binary').toString('base64'),
+        DOMParser: class {
+          parseFromString(htmlStr) {
+            const mB = String(htmlStr || '').match(/<script[^>]+id=["']dvopentools-bundle["'][^>]*>([\s\S]*?)<\/script>/i);
+            const mM = String(htmlStr || '').match(/<script[^>]+id=["']dvopentools-manifest["'][^>]*>([\s\S]*?)<\/script>/i);
+            return {
+              getElementById: id => {
+                if (id === 'dvopentools-bundle' && mB) return { textContent: mB[1] };
+                if (id === 'dvopentools-manifest' && mM) return { textContent: mM[1] };
+                return null;
+              }
+            };
+          }
+        },
+        setTimeout: () => 1, clearTimeout() {},
+        fetch: fetchImpl,
+        location: loc,
+        document: doc,
+        navigator: { clipboard: { writeText: async () => {} } },
+        addEventListener() {},
+        assert
+      });
+      ctx.window = ctx;
+      return { ctx, els };
+    };
+
+    // Case A: All-in-One inside Dynamics 365 skips /webresourceset on startup completely
+    let wrCallsAio = 0;
+    const { ctx: aioVm, els: aioEls } = mkHostVm('powerplatform', async url => {
+      if (String(url).includes('/webresourceset')) wrCallsAio++;
+      throw new Error(`Unexpected fetch during embedded All-in-One boot: ${url}`);
+    });
+    aioEls.set('dvopentools-bundle', new HostEl('dvopentools-bundle'));
+    aioEls.get('dvopentools-bundle').textContent = aioTagMatch[1];
+    vm.runInContext(aioScriptMatch[1].replace(/\n\s*init\(\);\s*$/, '\n'), aioVm);
+    aioVm.__expectedRc = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_rowcounter.html'), 'utf8');
+    await vm.runInContext(`(async () => {
+      await discoverTools(false);
+      assert.strictEqual(S.tools.length, ${manifest.length});
+      const rc = S.tools.find(t => t.id === 'row-counter');
+      assert(rc && rc.source === 'embedded_bundle');
+      const resolved = await resolveToolHtml(rc);
+      assert.strictEqual(resolved, __expectedRc);
+    })()`, aioVm);
+    assert.strictEqual(wrCallsAio, 0, 'All-in-One boot must not query /webresourceset');
+
+    // Case B: External / Hosted Workbench with proxy URL skips Dataverse /webresourceset on start when ./tools/manifest.json exists
+    let wrCallsExt = 0;
+    const { ctx: extVm } = mkHostVm('external', async url => {
+      const s = String(url);
+      if (s === 'tools/manifest.json') {
+        return { ok: true, json: async () => manifest };
+      }
+      if (s.includes('/webresourceset')) {
+        wrCallsExt++;
+        return {
+          ok: true,
+          json: async () => ({
+            value: [
+              { name: 'dvot_all_in_one.html', displayname: 'All In One' },
+              { name: 'dvot_custom_extra.html', displayname: 'Custom Extra' }
+            ]
+          })
+        };
+      }
+      if (s.endsWith('/WebResources/dvot_custom_extra.html')) {
+        return {
+          ok: true,
+          text: async () => '<!DOCTYPE html><html><body><script type="application/json" id="dvopentools-manifest">{"id":"custom-extra","name":"Custom Extra","icon":"🧪","category":"General","version":"1.0.0"}</script></body></html>'
+        };
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+    vm.runInContext(hostScript, extVm);
+    await vm.runInContext(`(async () => {
+      S.cfg.proxyUrl = 'http://127.0.0.1:8787';
+      await discoverTools(false);
+      assert.strictEqual(S.tools.length, ${manifest.length});
+      await discoverTools(true);
+      assert(S.tools.some(t => t.id === 'custom-extra'), 'Manual Refresh should discover standalone WR');
+      assert(!S.tools.some(t => String(t.wrName || '').toLowerCase() === 'dvot_all_in_one.html'), 'Self/All-in-One WR should stay excluded');
+    })()`, extVm);
+    assert.strictEqual(wrCallsExt, 1, 'External startup must not query /webresourceset; only explicit refresh should');
+
+    console.log(`PASS: All-in-One bundle (${(aioMeta.bytes / 1024).toFixed(1)} KB) & zero startup /webresourceset query checks verified`);
+  } finally {
+    try { fs.unlinkSync(tmpAio); } catch {}
+  }
 
   function reqHttpOn(port, method, p, hdrs = {}) {
     return new Promise((resolve, reject) => {

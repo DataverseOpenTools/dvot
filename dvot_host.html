@@ -585,7 +585,7 @@
       <div class="sidebar-panel">
         <div class="sidebar-hdr">
           <span class="sb-hdr-title">Tools</span>
-          <button class="sb-refresh" id="refresh-btn" title="Refresh tool list">↻</button>
+          <button class="sb-refresh" id="refresh-btn" title="Refresh &amp; scan Dataverse Web Resources">↻</button>
         </div>
         <div class="sb-search-wrap">
           <span class="sb-search-ico" aria-hidden="true">🔍</span>
@@ -750,7 +750,7 @@
       <div class="form-row">
         <label>Tool Web Resource Prefix</label>
         <input type="text" id="cfg-prefix" placeholder="dvot_">
-        <div class="form-hint">Web resources matching this prefix (HTML type) appear in the sidebar. The host itself is excluded automatically.</div>
+        <div class="form-hint">HTML Web Resources matching this prefix are queried on manual refresh (↻) or when no embedded/cached tools are present. The host itself is excluded automatically.</div>
       </div>
       <div class="form-row">
         <label>Dataverse API Version</label>
@@ -910,6 +910,7 @@
   <!-- ══════════════════════════════════════════════════════════
        SCRIPT
   ══════════════════════════════════════════════════════════ -->
+  <!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->
   <script>
     'use strict';
 
@@ -917,7 +918,6 @@
     const HOST_VERSION      = '2025.11.1';
     const STORAGE_NS        = 'dvopentools::';
     const TOOL_READY_MS     = 2000;        // fallback if tool never sends TOOL_READY
-    const CACHE_TTL         = 5 * 60000;  // discovery cache: 5 minutes
 
     /* ─── Shared Tool CSS Design System (Injected into Tools) ─ */
     const SHARED_TOOL_CSS = `
@@ -1434,8 +1434,11 @@
       const byId = new Map();
       for (const t of discovered) {
         if (!t?.id) continue;
-        // Standalone explicit WR entries take precedence over bundled duplicates
-        if (!byId.has(t.id) || (byId.get(t.id).bundleWrName && !t.bundleWrName)) {
+        // Standalone explicit WR / static entries take precedence over bundled/embedded duplicates
+        const prev = byId.get(t.id);
+        const prevIsPacked = !!(prev && (prev.bundleWrName || prev.source === 'embedded_bundle'));
+        const curIsPacked = !!(t.bundleWrName || t.source === 'embedded_bundle');
+        if (!prev || (prevIsPacked && !curIsPacked)) {
           byId.set(t.id, t);
         }
       }
@@ -1445,31 +1448,90 @@
       return [...byId.values()].sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
     }
 
+    async function discoverEmbeddedBundleTools() {
+      try {
+        const el = document.getElementById('dvopentools-bundle');
+        const raw = el?.textContent?.trim();
+        if (!raw) return [];
+        const items = await decodeBundlePayloadObject(JSON.parse(raw));
+        if (!items || !items.length) return [];
+        const tools = [];
+        for (const bt of items) {
+          const bid = bt.id || wrToId(bt.wrName || 'tool');
+          const bKey = `embedded::${bid}`;
+          S.bundleHtmlCache.set(bKey, bt.html);
+          tools.push({
+            wrName:         bt.wrName || 'dvot_all_in_one.html',
+            bundleWrName:   '',
+            bundleCacheKey: bKey,
+            id:             bid,
+            name:           bt.name || bid,
+            icon:           bt.icon || '🔧',
+            category:       bt.category || 'General',
+            description:    bt.description || '',
+            version:        bt.version || '—',
+            minHostVer:     bt.minHostVersion || null,
+            source:         'embedded_bundle',
+          });
+        }
+        return tools;
+      } catch (e) {
+        console.warn('[dvopentools] Embedded bundle unpack skipped:', e);
+        return [];
+      }
+    }
+
     async function discoverTools(force = false) {
+      setSidebarLoading();
+      const embeddedTools = await discoverEmbeddedBundleTools();
+
+      // 1. All-in-One embedded bundle: instant load, zero Dataverse /webresourceset queries on start
+      if (embeddedTools.length && !force) {
+        S.tools = mergeDiscoveredTools(embeddedTools);
+        renderSidebar();
+        return;
+      }
+
+      // 2. External mode without proxy URL: preview ./tools/manifest.json + any embedded tools
       if (S.isExternalMode && !getApiBaseUrl()) {
-        setSidebarLoading();
-        S.tools = mergeDiscoveredTools(await discoverStaticFolderTools());
+        const staticTools = await discoverStaticFolderTools();
+        S.tools = mergeDiscoveredTools([...embeddedTools, ...staticTools]);
         renderSidebar();
         setStatus(false);
         return;
       }
 
-      setSidebarLoading();
+      // 3. Hosted Workbench / local repo mode: load adjacent ./tools/manifest.json without hitting Dataverse on start
+      if (S.isExternalMode && !force) {
+        const staticTools = await discoverStaticFolderTools();
+        if (staticTools.length) {
+          S.tools = mergeDiscoveredTools([...embeddedTools, ...staticTools]);
+          renderSidebar();
+          return;
+        }
+      }
+
+      // 4. Persistent discovery cache for standalone Slim Host (re-queried only on manual Refresh ↻ or Settings change)
       const cacheKey = `cache::${getApiBaseUrl()}::${S.cfg.prefix}`;
       const hit = ls.get(cacheKey);
-      if (!force && hit && Date.now() - hit.ts < CACHE_TTL) {
-        S.tools = mergeDiscoveredTools(hit.tools || []);
+      if (!force && hit && Array.isArray(hit.tools) && hit.tools.length) {
+        S.tools = mergeDiscoveredTools([...embeddedTools, ...hit.tools]);
         renderSidebar();
         return;
       }
 
       try {
         const p = S.cfg.prefix;
+        let selfName = '';
+        try { selfName = decodeURIComponent((location.pathname || '').split('/').pop() || '').toLowerCase(); } catch {}
         // Exclude host file itself
         const filter = `startswith(name,'${p}') and webresourcetype eq 1 and name ne '${p}host.html'`;
         const data   = await dv(`/webresourceset?$select=name,displayname&$filter=${encodeURIComponent(filter)}&$orderby=name asc`);
-        const list   = data.value || [];
-        const tools  = [];
+        const list   = (data.value || []).filter(wr => {
+          const low = String(wr.name || '').toLowerCase();
+          return low && low !== `${String(p || '').toLowerCase()}all_in_one.html` && (!selfName || low !== selfName);
+        });
+        const remoteTools = [];
 
         await Promise.allSettled(list.map(async wr => {
           try {
@@ -1480,7 +1542,7 @@
                 const bid = bt.id || wrToId(bt.wrName || wr.name);
                 const bKey = `wr:${wr.name}::${bid}`;
                 if (bt.html) S.bundleHtmlCache.set(bKey, bt.html);
-                tools.push({
+                remoteTools.push({
                   wrName:         bt.wrName || wr.name,
                   bundleWrName:   wr.name,
                   bundleCacheKey: bKey,
@@ -1496,7 +1558,7 @@
               return;
             }
             const m = html ? parseManifest(html) : null;
-            tools.push({
+            remoteTools.push({
               wrName:      wr.name,
               id:          m?.id          || wrToId(wr.name),
               name:        m?.name        || wr.displayname || wr.name,
@@ -1507,7 +1569,7 @@
               minHostVer:  m?.minHostVersion || null,
             });
           } catch {
-            tools.push({
+            remoteTools.push({
               wrName: wr.name, id: wrToId(wr.name),
               name: wr.displayname || wr.name, icon: '🔧',
               category: 'General', description: '', version: '—',
@@ -1515,15 +1577,21 @@
           }
         }));
 
-        const merged = mergeDiscoveredTools(tools);
-        S.tools = merged;
-        ls.set(cacheKey, { ts: Date.now(), tools: merged.filter(t => t.source !== 'local_bundle') });
+        S.tools = mergeDiscoveredTools([...embeddedTools, ...remoteTools]);
+        if (remoteTools.length) {
+          ls.set(cacheKey, { ts: Date.now(), tools: remoteTools });
+        } else if (!embeddedTools.length) {
+          ls.del(cacheKey);
+        }
       } catch (e) {
         console.error('[dvopentools] Discovery failed:', e);
         const staticFallback = S.isExternalMode ? await discoverStaticFolderTools() : [];
-        if (staticFallback.length) {
-          S.tools = mergeDiscoveredTools(staticFallback);
-          toast(`Proxy unavailable (${e.message}). Loaded ${staticFallback.length} tools from ./tools/ in preview mode.`, 'warning', 6000);
+        const fallbackList = [...embeddedTools, ...staticFallback];
+        if (fallbackList.length) {
+          S.tools = mergeDiscoveredTools(fallbackList);
+          if (!embeddedTools.length) {
+            toast(`Proxy unavailable (${e.message}). Loaded ${staticFallback.length} tools from ./tools/ in preview mode.`, 'warning', 6000);
+          }
         } else {
           toast(`Failed to discover tools: ${e.message}`, 'error');
           S.tools = mergeDiscoveredTools([]);
@@ -1698,6 +1766,36 @@
       return `${baseName} #${n}`;
     }
 
+    function shouldUseBlobFrame(tool) {
+      const apiBase = getApiBaseUrl();
+      const isPacked = !!(tool.bundleCacheKey || tool.bundleWrName || tool.source === 'embedded_bundle');
+      return isPacked || (S.isExternalMode && ((apiBase && apiBase !== location.origin) || tool.source === 'static_folder' || !apiBase));
+    }
+
+    async function resolveToolHtml(tool) {
+      if (!tool) return null;
+      let html = tool.bundleCacheKey ? S.bundleHtmlCache.get(tool.bundleCacheKey) : S.externalHtmlCache.get(tool.wrName);
+      if (html) return html;
+      if (tool.source === 'embedded_bundle') {
+        await discoverEmbeddedBundleTools();
+        return S.bundleHtmlCache.get(tool.bundleCacheKey) || null;
+      }
+      if (tool.bundleWrName) {
+        const bundleRaw = await fetchToolHtml(tool.bundleWrName, tool.source);
+        const items = bundleRaw ? await parseBundlePayload(bundleRaw) : null;
+        if (items) {
+          for (const bt of items) {
+            const bid = bt.id || wrToId(bt.wrName || tool.bundleWrName);
+            if (bt.html) S.bundleHtmlCache.set(`wr:${tool.bundleWrName}::${bid}`, bt.html);
+          }
+        }
+        return S.bundleHtmlCache.get(tool.bundleCacheKey) || null;
+      }
+      html = await fetchToolHtml(tool.wrName, tool.source);
+      if (html) S.externalHtmlCache.set(tool.wrName, html);
+      return html || null;
+    }
+
     async function openTool(toolId, launchData = null, opts = {}) {
       const matching = S.tabs.filter(t => t.toolId === toolId);
       if (matching.length && !opts?.newTab) {
@@ -1716,33 +1814,16 @@
       const tabId = uid();
       const tabName = nextTabName(tool.name, toolId);
       if (launchData) S.launchPayloads[tabId] = launchData;
-      const apiBase = getApiBaseUrl();
-      const isBundled = !!(tool.bundleCacheKey || tool.bundleWrName);
-      const useBlobFrame = isBundled || (S.isExternalMode && ((apiBase && apiBase !== location.origin) || tool.source === 'static_folder' || !apiBase));
-      if (useBlobFrame) {
-        let html = tool.bundleCacheKey ? S.bundleHtmlCache.get(tool.bundleCacheKey) : S.externalHtmlCache.get(tool.wrName);
-        if (!html) {
-          try {
-            if (tool.bundleWrName) {
-              const bundleRaw = await fetchToolHtml(tool.bundleWrName, tool.source);
-              const items = bundleRaw ? await parseBundlePayload(bundleRaw) : null;
-              if (items) {
-                for (const bt of items) {
-                  const bid = bt.id || wrToId(bt.wrName || tool.bundleWrName);
-                  if (bt.html) S.bundleHtmlCache.set(`wr:${tool.bundleWrName}::${bid}`, bt.html);
-                }
-              }
-              html = S.bundleHtmlCache.get(tool.bundleCacheKey);
-            } else {
-              html = await fetchToolHtml(tool.wrName, tool.source);
-              if (html) S.externalHtmlCache.set(tool.wrName, html);
-            }
-            if (!html) throw new Error('Tool HTML returned empty or 404');
-          } catch (e) {
-            delete S.launchPayloads[tabId];
-            toast(`Failed to load "${tool.name}": ${e.message}`, 'error');
-            return null;
-          }
+      const isBundled = !!(tool.bundleCacheKey || tool.bundleWrName || tool.source === 'embedded_bundle');
+      if (shouldUseBlobFrame(tool)) {
+        let html = null;
+        try {
+          html = await resolveToolHtml(tool);
+          if (!html) throw new Error('Tool HTML returned empty or 404');
+        } catch (e) {
+          delete S.launchPayloads[tabId];
+          toast(`Failed to load "${tool.name}": ${e.message}`, 'error');
+          return null;
         }
         S.tabs.push({ tabId, toolId, name: tabName, baseName: tool.name, icon: tool.icon, type: isBundled ? 'file' : 'wr', wrName: tool.wrName });
         createFrame(tabId, { type: 'file', html });
@@ -2968,20 +3049,7 @@
       return await new Response(stream).text();
     }
 
-    async function parseBundlePayload(rawText) {
-      if (!rawText) return null;
-      const trimmed = rawText.trim();
-      let payload = null;
-      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-        try { payload = JSON.parse(trimmed); } catch { payload = null; }
-      }
-      if (!payload) {
-        try {
-          const doc = new DOMParser().parseFromString(rawText, 'text/html');
-          const el  = doc.getElementById('dvopentools-bundle');
-          if (el) payload = JSON.parse(el.textContent.trim());
-        } catch { payload = null; }
-      }
+    async function decodeBundlePayloadObject(payload) {
       if (!payload) return null;
       if (!Array.isArray(payload) && payload.compression === 'gzip' && typeof payload.data === 'string') {
         if (payload.encoding && payload.encoding !== 'base64') {
@@ -3000,6 +3068,23 @@
       const arr = Array.isArray(payload) ? payload : (Array.isArray(payload?.tools) ? payload.tools : null);
       if (!arr) return null;
       return arr.filter(t => t && typeof t.html === 'string' && t.html.length > 0);
+    }
+
+    async function parseBundlePayload(rawText) {
+      if (!rawText) return null;
+      const trimmed = rawText.trim();
+      let payload = null;
+      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+        try { payload = JSON.parse(trimmed); } catch { payload = null; }
+      }
+      if (!payload) {
+        try {
+          const doc = new DOMParser().parseFromString(rawText, 'text/html');
+          const el  = doc.getElementById('dvopentools-bundle');
+          if (el) payload = JSON.parse(el.textContent.trim());
+        } catch { payload = null; }
+      }
+      return decodeBundlePayloadObject(payload);
     }
 
     function parseManifest(html) {
@@ -3029,7 +3114,7 @@
       setTimeout(() => inp?.focus(), 20);
     }
 
-    async function reconnectViaProxy(forceRefresh = true) {
+    async function reconnectViaProxy(forceRefresh = false) {
       try {
         S.ctx = await buildContext({ bypassAuthGate: true });
         S.authExpired = false;
@@ -3058,7 +3143,9 @@
           runtimeMode: S.runtimeMode
         };
         setStatus(false);
-        S.tools = [];
+        const embedded = await discoverEmbeddedBundleTools();
+        const staticFallback = S.isExternalMode ? await discoverStaticFolderTools() : [];
+        S.tools = mergeDiscoveredTools([...embedded, ...staticFallback]);
         renderSidebar();
         toast(`Could not reach proxy at ${getApiBaseUrl()}: ${err.message}`, 'error', 7000);
         if (err.status === 401) openAuthReconnectModal(err.message);
@@ -3082,10 +3169,10 @@
       ls.set('cfg', S.cfg);
       document.getElementById('proxy-modal').classList.remove('open');
       setStatus(false);
-      await reconnectViaProxy(true);
+      await reconnectViaProxy(false);
     }
 
-    function clearProxyUrl() {
+    async function clearProxyUrl() {
       S.cfg.proxyUrl = '';
       S.proxyTargetHost = '';
       S.proxyTargetUrl = '';
@@ -3096,7 +3183,6 @@
       S.authErrorMsg = '';
       S.externalHtmlCache.clear();
       S.bundleHtmlCache.clear();
-      S.tools = [];
       S.ctx = {
         environmentUrl: location.origin,
         apiVersion: S.cfg.apiVersion,
@@ -3107,8 +3193,8 @@
       };
       ls.set('cfg', S.cfg);
       document.getElementById('proxy-modal').classList.remove('open');
+      await discoverTools(false);
       setStatus(false);
-      renderSidebar();
       toast('Proxy URL cleared.', 'info');
     }
 
@@ -3159,7 +3245,7 @@
       const rawSec = document.getElementById('cfg-security').value || 'SAFE';
       const sec    = clampPolicyToFloor(rawSec, S.proxyMinPolicy);
 
-      const changed = prefix !== S.cfg.prefix || api !== S.cfg.apiVersion;
+      const prefixChanged = prefix !== S.cfg.prefix;
       const policyChanged = sec !== S.cfg.securityPolicy;
 
       S.cfg.prefix = prefix; S.cfg.apiVersion = api; S.cfg.tabLimit = tabs; S.cfg.theme = theme;
@@ -3193,7 +3279,7 @@
       setStatus(Boolean(S.ctx && (S.proxyTargetHost || S.ctx.userId)));
       document.getElementById('settings-modal').classList.remove('open');
       toast('Settings saved.', 'success');
-      if (changed) { ls.set(`cache::${getApiBaseUrl()}::${prefix}`, null); discoverTools(true); }
+      if (prefixChanged) { ls.del(`cache::${getApiBaseUrl()}::${prefix}`); discoverTools(true); }
     }
 
     function toggleSidebar(forceOpen = null) {
@@ -3462,6 +3548,34 @@
     function uid()  { return 'T' + Math.random().toString(36).slice(2, 10); }
 
     /* ─── Init ───────────────────────────────────────────────── */
+    async function restoreSavedTabs() {
+      const saved_tabs   = ls.get('tabs', []);
+      const saved_active = ls.get('activeTab');
+      for (const t of saved_tabs) {
+        const tool = S.tools.find(x => x.id === t.toolId);
+        if (!tool) continue;
+        if (shouldUseBlobFrame(tool)) {
+          try {
+            const html = await resolveToolHtml(tool);
+            if (!html) continue;
+            S.tabs.push({ ...t });
+            createFrame(t.tabId, { type: 'file', html });
+          } catch (e) {
+            console.warn(`[dvopentools] Failed restoring tab ${tool.wrName}:`, e);
+          }
+        } else {
+          S.tabs.push({ ...t });
+          createFrame(t.tabId, { type: 'wr', src: `/WebResources/${tool.wrName}` });
+        }
+      }
+      if (S.tabs.length) {
+        const toActivate = S.tabs.find(t => t.tabId === saved_active) || S.tabs[0];
+        activate(toActivate.tabId);
+      } else {
+        renderTabs();
+      }
+    }
+
     async function init() {
       // Load saved config & pinned tools
       const saved = ls.get('cfg', {});
@@ -3484,7 +3598,7 @@
       }
 
       // Outside Power Platform without a Proxy URL configured:
-      // Load ./tools/manifest.json preview on HTTP(S), restore/launch requested tool, and let user connect Proxy URL.
+      // Load embedded All-in-One or ./tools/manifest.json preview, restore/launch requested tool, and prompt Proxy URL if needed.
       if (S.isExternalMode && !getApiBaseUrl()) {
         S.ctx = {
           environmentUrl: location.origin, apiVersion: S.cfg.apiVersion,
@@ -3493,31 +3607,12 @@
         };
         await discoverTools();
         setStatus(false);
-
-        const saved_tabs   = ls.get('tabs', []);
-        const saved_active = ls.get('activeTab');
-        for (const t of saved_tabs) {
-          const tool = S.tools.find(x => x.id === t.toolId);
-          if (!tool) continue;
-          try {
-            const html = S.externalHtmlCache.get(tool.wrName) || await fetchToolHtml(tool.wrName, tool.source);
-            if (!html) continue;
-            S.externalHtmlCache.set(tool.wrName, html);
-            S.tabs.push({ ...t });
-            createFrame(t.tabId, { type: 'file', html });
-          } catch {}
-        }
-        if (S.tabs.length) {
-          const toActivate = S.tabs.find(t => t.tabId === saved_active) || S.tabs[0];
-          activate(toActivate.tabId);
-        } else {
-          renderTabs();
-        }
+        await restoreSavedTabs();
         if (S.pendingLaunchToolId) {
           const targetTool = S.pendingLaunchToolId;
           S.pendingLaunchToolId = '';
           await openTool(targetTool);
-          toast('Previewing tool from ./tools/ — click "🔌 Proxy URL" in the header to connect your local proxy.', 'info', 6000);
+          toast('Previewing tools — click "🔌 Proxy URL" in the header to connect your local proxy.', 'info', 6000);
         } else {
           openProxyModal();
         }
@@ -3545,37 +3640,7 @@
 
       // Discover tools
       await discoverTools();
-
-      // Restore persisted WR tabs
-      const saved_tabs    = ls.get('tabs', []);
-      const saved_active  = ls.get('activeTab');
-      const apiBase       = getApiBaseUrl();
-      for (const t of saved_tabs) {
-        const tool = S.tools.find(x => x.id === t.toolId);
-        if (!tool) continue;
-        if (S.isExternalMode && apiBase && apiBase !== location.origin) {
-          try {
-            let html = S.externalHtmlCache.get(tool.wrName);
-            if (!html) {
-              html = await fetchToolHtml(tool.wrName);
-              S.externalHtmlCache.set(tool.wrName, html);
-            }
-            S.tabs.push({ ...t });
-            createFrame(t.tabId, { type: 'file', html });
-          } catch (e) {
-            console.warn(`[dvopentools] Failed restoring external tab ${tool.wrName}:`, e);
-          }
-        } else {
-          S.tabs.push({ ...t });
-          createFrame(t.tabId, { type: 'wr', src: `/WebResources/${tool.wrName}` });
-        }
-      }
-      if (S.tabs.length) {
-        const toActivate = S.tabs.find(t => t.tabId === saved_active) || S.tabs[0];
-        activate(toActivate.tabId);
-      } else {
-        renderTabs();
-      }
+      await restoreSavedTabs();
       if (S.pendingLaunchToolId) {
         const targetTool = S.pendingLaunchToolId;
         S.pendingLaunchToolId = '';

@@ -93,6 +93,7 @@ function parseArgs(argv) {
     allowOrigins: [],
     buildManifest: false,
     buildBundle: false,
+    allInOne: false,
     bundleOut: '',
     uncompressed: false,
     help: false
@@ -109,6 +110,13 @@ function parseArgs(argv) {
       if (argv[i + 1] && !argv[i + 1].startsWith('--')) cli.bundleOut = argv[++i];
     }
     else if (arg.startsWith('--build-bundle=')) { cli.buildBundle = true; cli.bundleOut = arg.slice(15); }
+    else if (arg === '--build-all-in-one') {
+      cli.buildBundle = true;
+      cli.allInOne = true;
+      if (argv[i + 1] && !argv[i + 1].startsWith('--')) cli.bundleOut = argv[++i];
+    }
+    else if (arg.startsWith('--build-all-in-one=')) { cli.buildBundle = true; cli.allInOne = true; cli.bundleOut = arg.slice(19); }
+    else if (arg === '--all-in-one' || arg === '--with-host') cli.allInOne = true;
     else if (arg === '--uncompressed' || arg === '--no-compress') cli.uncompressed = true;
     else if (arg === '--config' && argv[i + 1]) cli.configPath = argv[++i];
     else if (arg.startsWith('--config=')) cli.configPath = arg.slice(9);
@@ -199,6 +207,7 @@ function parseArgs(argv) {
     allowedOrigins,
     buildManifest: cli.buildManifest,
     buildBundle: cli.buildBundle,
+    allInOne: cli.allInOne,
     bundleOut: cli.bundleOut,
     uncompressed: cli.uncompressed,
     help: cli.help
@@ -566,6 +575,7 @@ function escapeHtmlText(s) {
 
 function buildToolsBundle(outPath = '', prefix = 'dvot_', options = {}) {
   const compress = options.compress !== false;
+  const includeHost = Boolean(options.includeHost);
   const manifest = buildToolsManifest(prefix);
   const bundledTools = [];
   for (const item of manifest) {
@@ -593,7 +603,7 @@ function buildToolsBundle(outPath = '', prefix = 'dvot_', options = {}) {
       bundleVersion: 2,
       compression: 'gzip',
       encoding: 'base64',
-      name: 'Dataverse Open Tools Complete Bundle',
+      name: includeHost ? 'Dataverse Open Tools All-in-One' : 'Dataverse Open Tools Complete Bundle',
       createdAt,
       toolCount: bundledTools.length,
       data: gzB64
@@ -601,19 +611,31 @@ function buildToolsBundle(outPath = '', prefix = 'dvot_', options = {}) {
   } else {
     payload = {
       bundleVersion: 1,
-      name: 'Dataverse Open Tools Complete Bundle',
+      name: includeHost ? 'Dataverse Open Tools All-in-One' : 'Dataverse Open Tools Complete Bundle',
       createdAt,
       tools: bundledTools
     };
   }
   const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
-  const rowsHtml = bundledTools.map(t =>
-    `<tr><td>${escapeHtmlText(t.icon)} ${escapeHtmlText(t.name)}</td><td><code>${escapeHtmlText(t.wrName)}</code></td><td>${escapeHtmlText(t.category)}</td><td>v${escapeHtmlText(t.version)}</td><td>${(t.sizeBytes / 1024).toFixed(1)} KB</td></tr>`
-  ).join('\n      ');
-  const compNote = compress
-    ? ' <strong>Gzip-compressed payload</strong> (unpacked automatically by <code>dvot_host.html</code> v2025.11.1+).'
-    : '';
-  const html = `<!DOCTYPE html>
+  const scriptTag = `<script type="application/json" id="dvopentools-bundle">${safeJson}</script>`;
+  let html;
+  if (includeHost) {
+    const hostPath = path.join(ROOT_DIR, 'dvot_host.html');
+    const hostRaw = fs.readFileSync(hostPath, 'utf8');
+    if (hostRaw.includes('<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->')) {
+      html = hostRaw.replace('<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->', scriptTag);
+    } else {
+      const idx = hostRaw.lastIndexOf('</body>');
+      html = idx >= 0 ? `${hostRaw.slice(0, idx)}  ${scriptTag}\n${hostRaw.slice(idx)}` : `${hostRaw}\n${scriptTag}\n`;
+    }
+  } else {
+    const rowsHtml = bundledTools.map(t =>
+      `<tr><td>${escapeHtmlText(t.icon)} ${escapeHtmlText(t.name)}</td><td><code>${escapeHtmlText(t.wrName)}</code></td><td>${escapeHtmlText(t.category)}</td><td>v${escapeHtmlText(t.version)}</td><td>${(t.sizeBytes / 1024).toFixed(1)} KB</td></tr>`
+    ).join('\n      ');
+    const compNote = compress
+      ? ' <strong>Gzip-compressed payload</strong> (unpacked automatically by <code>dvot_host.html</code> v2025.11.1+).'
+      : '';
+    html = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -629,14 +651,16 @@ function buildToolsBundle(outPath = '', prefix = 'dvot_', options = {}) {
       ${rowsHtml}
     </tbody>
   </table>
-  <script type="application/json" id="dvopentools-bundle">${safeJson}</script>
+  ${scriptTag}
 </body>
 </html>\n`;
+  }
 
-  const resolvedOut = outPath ? path.resolve(ROOT_DIR, outPath) : path.join(ROOT_DIR, 'dist', 'dvot_bundle_all.html');
+  const defaultName = includeHost ? 'dvot_all_in_one.html' : 'dvot_bundle_all.html';
+  const resolvedOut = outPath ? path.resolve(ROOT_DIR, outPath) : path.join(ROOT_DIR, 'dist', defaultName);
   fs.mkdirSync(path.dirname(resolvedOut), { recursive: true });
   fs.writeFileSync(resolvedOut, html, 'utf8');
-  return { outPath: resolvedOut, count: bundledTools.length, bytes: Buffer.byteLength(html, 'utf8'), compressed: compress };
+  return { outPath: resolvedOut, count: bundledTools.length, bytes: Buffer.byteLength(html, 'utf8'), compressed: compress, includeHost };
 }
 
 function mimeTypeFor(filePath) {
@@ -954,9 +978,11 @@ Options:
   --verbose         Log all requests including static files, /WebResources/*, and OPTIONS
   --quiet           Only log 5xx / proxy errors
   --local-only      Serve local HTML tools without proxying Dataverse API calls
-  --build-manifest  Regenerate tools/manifest.json from tools/dvot_*.html and exit
-  --build-bundle    Generate a gzip-compressed tool bundle HTML (default: dist/dvot_bundle_all.html)
-  --uncompressed    Emit plain uncompressed JSON inside --build-bundle instead of gzip
+  --build-manifest    Regenerate tools/manifest.json from tools/dvot_*.html and exit
+  --build-bundle      Generate a gzip-compressed tool bundle HTML (default: dist/dvot_bundle_all.html)
+  --build-all-in-one  Generate one self-contained HTML with Host + all tools (default: dist/dvot_all_in_one.html)
+  --all-in-one        Embed the Host UI when running --build-bundle
+  --uncompressed      Emit plain uncompressed JSON inside --build-bundle / --build-all-in-one instead of gzip
 `);
     process.exit(0);
   }
@@ -973,8 +999,8 @@ Options:
   }
 
   if (opts.buildBundle) {
-    const res = buildToolsBundle(opts.bundleOut, 'dvot_', { compress: !opts.uncompressed });
-    console.log(`[dev-server] Wrote ${path.relative(ROOT_DIR, res.outPath)} (${res.count} tools, ${(res.bytes / 1024).toFixed(1)} KB, ${res.compressed ? 'gzip' : 'raw'}).`);
+    const res = buildToolsBundle(opts.bundleOut, 'dvot_', { compress: !opts.uncompressed, includeHost: opts.allInOne });
+    console.log(`[dev-server] Wrote ${path.relative(ROOT_DIR, res.outPath)} (${res.count} tools, ${(res.bytes / 1024).toFixed(1)} KB, ${res.compressed ? 'gzip' : 'raw'}${res.includeHost ? ', all-in-one' : ''}).`);
     process.exit(0);
   }
 

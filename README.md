@@ -13,7 +13,7 @@ Zero-trust, single-file HTML developer workbench and tool suite for **Microsoft 
 
 | Mode | Best For | Requirements |
 |---|---|---|
-| **1. Inside Dynamics 365 (Web Resources)** | Teams & makers who want zero CLI / zero local server setup | Power Apps Maker access to upload & publish 2 HTML Web Resources |
+| **1. Inside Dynamics 365 (Web Resources)** | Teams & makers who want zero CLI / zero local server setup | Power Apps Maker access to upload & publish 1 All-in-One HTML Web Resource (or Host + Bundle) |
 | **2. Hosted Workbench + Local Proxy** | Switching across Dev / UAT / Prod without uploading to Dataverse | `pac` or `az` CLI login + any `dev-server` proxy |
 | **3. Local Repo Clone** | Tool authors, offline preview, or browsers blocking `https://` → `127.0.0.1` | `git clone` + `pac`/`az` login + any `dev-server` proxy |
 
@@ -21,24 +21,27 @@ Zero-trust, single-file HTML developer workbench and tool suite for **Microsoft 
 
 ## Option 1: Deploy Inside Dynamics 365 / Power Platform (No Terminal)
 
+### Single-File Option (Recommended — Zero Prefix Config)
+1. Download [`dvot_all_in_one.html`](https://dataverseopentools.github.io/dvot/dvot_all_in_one.html) (or customize a subset via the [website Bundle Builder](https://dataverseopentools.github.io/#tools)), or build it locally:
+   ```bash
+   node dev-server/dev-server.js --build-all-in-one
+   # Outputs dist/dvot_all_in_one.html (~510 KB total, gzip-compressed tools inside dvot_host.html)
+   ```
+2. In Power Apps (`make.powerapps.com`), open your unmanaged **Solution** → **+ New → More → Web resource** → **Type: Webpage (HTML)**, upload `dvot_all_in_one.html` (any publisher prefix & `.html` name works), **Publish All Customizations**, and open its URL.
+
+### 2-File Modular Option (Slim Host + Separate Bundle)
 1. **Download the Host & a Tool Bundle:**
    - Download [`dvot_host.html`](dvot_host.html) (or from the [website](https://dataverseopentools.github.io/#tools)).
-   - Build a single bundle HTML file containing all (or selected) tools via the website **Bundle Builder**, or generate one locally:
+   - Uncheck **All-in-One** in the website **Bundle Builder**, or generate a standalone bundle locally:
      ```bash
      node dev-server/dev-server.js --build-bundle
      # Outputs dist/dvot_bundle_all.html (~339 KB gzip-compressed; pass --uncompressed for raw JSON)
      ```
-2. **Upload as HTML Web Resources:**
-   - In Power Apps (`make.powerapps.com`), open your unmanaged **Solution** → **+ New → More → Web resource** → **Type: Webpage (HTML)**.
-   - Upload `dvot_host.html` and `dvot_bundle_all.html` (or individual `tools/dvot_*.html` files).
-   - Include `.html` at the end of each Web Resource Name (e.g., `dvot_host.html` and `dvot_bundle_all.html`).
-3. **Publish All Customizations.**
-4. **Launch:** Open the `dvot_host.html` Web Resource URL (`https://<yourorg>.crm.dynamics.com/WebResources/<prefix>host.html`) or add it to a Model-Driven App SiteMap.
+2. **Upload as HTML Web Resources:** Upload `dvot_host.html` and `dvot_bundle_all.html` (or individual `tools/dvot_*.html` files) with **Type: Webpage (HTML)** and `.html` at the end of each Web Resource Name.
+3. **Publish All Customizations**, then open `dvot_host.html` (or add it to a Model-Driven App SiteMap).
 
-> **Important — Solution Publisher Prefix (e.g. `new_` or `contoso_`):**
-> Power Apps automatically prepends your Solution Publisher's prefix when creating Web Resources (for example `new_dvot_host.html` and `new_dvot_bundle_all.html`).
-> - If you use a Solution Publisher with prefix `dvot`, naming them `host.html` and `bundle_all.html` creates `dvot_host.html` and `dvot_bundle_all.html` with no extra setup.
-> - If your publisher uses another prefix (e.g. `new_`), open the uploaded host Web Resource, click **⚙️ Settings** in the sidebar, change **Tool Web Resource Prefix** from `dvot_` to `new_dvot_`, and click **Save & Apply**.
+> **Important — Publisher Prefix (`new_` / `contoso_`) for the 2-File Option:**
+> With **All-in-One**, tools are embedded inside the single file so publisher prefixes require zero configuration (and no `dvot_*` discovery query runs on startup). With the **2-file** option, if your publisher prefix is not `dvot`, open the uploaded host → **⚙️ Settings** → set **Tool Web Resource Prefix** (e.g. `new_dvot_`) → **Save & Apply** (and click **↻** anytime you add standalone custom Web Resources).
 
 ---
 

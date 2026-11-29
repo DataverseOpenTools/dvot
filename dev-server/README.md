@@ -179,7 +179,8 @@ In addition to the browser-side Host Security Gateway in `dvot_host.html`, the l
 | `--local-only` | `-LocalOnly` | Serve local HTML tools without proxying Dataverse APIs |
 | `--build-manifest` | `-BuildManifest` | Regenerate `tools/manifest.json` from `tools/dvot_*.html` |
 | `--build-bundle [path]` | `-BuildBundle [-BundleOut path]` | Bundle all tools (without host) into one gzip-compressed HTML pack (default `dist/dvot_bundle_all.html`) |
-| `--uncompressed` | `-Uncompressed` | Emit plain uncompressed JSON inside `--build-bundle` instead of gzip (`bundleVersion: 1`) |
+| `--build-all-in-one [path]` | `-BuildAllInOne [-BundleOut path]` | Pack Host + all tools into one self-contained Web Resource HTML (default `dist/dvot_all_in_one.html`, or pass `--all-in-one` / `-AllInOne` with `--build-bundle`) |
+| `--uncompressed` | `-Uncompressed` | Emit plain uncompressed JSON inside `--build-bundle` / `--build-all-in-one` instead of gzip (`bundleVersion: 1`) |
 
 ---
 

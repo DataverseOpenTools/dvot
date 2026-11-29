@@ -57,6 +57,7 @@ internal static class Program
         public List<string> AllowedOrigins { get; set; } = new();
         public bool BuildManifest { get; set; }
         public bool BuildBundle { get; set; }
+        public bool AllInOne { get; set; }
         public string BundleOut { get; set; } = "";
         public bool Uncompressed { get; set; }
         public bool Help { get; set; }
@@ -83,8 +84,9 @@ internal static class Program
 
         if (opts.BuildBundle)
         {
-            var (outPath, count, bytes, compressed) = BuildToolsBundle(rootDir, toolsDir, opts.BundleOut, compress: !opts.Uncompressed);
-            Console.WriteLine($"[dev-server] Wrote {Path.GetRelativePath(rootDir, outPath)} ({count} tools, {bytes / 1024.0:F1} KB, {(compressed ? "gzip" : "raw")}).");
+            var (outPath, count, bytes, compressed) = BuildToolsBundle(rootDir, toolsDir, opts.BundleOut, compress: !opts.Uncompressed, includeHost: opts.AllInOne);
+            var kind = $"{(compressed ? "gzip" : "raw")}{(opts.AllInOne ? ", all-in-one" : "")}";
+            Console.WriteLine($"[dev-server] Wrote {Path.GetRelativePath(rootDir, outPath)} ({count} tools, {bytes / 1024.0:F1} KB, {kind}).");
             return 0;
         }
 
@@ -192,9 +194,11 @@ Options:
   --verbose         Log all requests including static files, /WebResources/*, and OPTIONS
   --quiet           Only log 5xx / proxy errors
   --local-only      Serve local HTML tools without proxying Dataverse API calls
-  --build-manifest  Regenerate tools/manifest.json from tools/dvot_*.html and exit
-  --build-bundle    Generate a gzip-compressed tool bundle HTML (default: dist/dvot_bundle_all.html)
-  --uncompressed    Emit plain uncompressed JSON inside --build-bundle instead of gzip
+  --build-manifest    Regenerate tools/manifest.json from tools/dvot_*.html and exit
+  --build-bundle      Generate a gzip-compressed tool bundle HTML (default: dist/dvot_bundle_all.html)
+  --build-all-in-one  Generate one self-contained HTML with Host + all tools (default: dist/dvot_all_in_one.html)
+  --all-in-one        Embed the Host UI when running --build-bundle
+  --uncompressed      Emit plain uncompressed JSON inside --build-bundle / --build-all-in-one instead of gzip
 """);
     }
 
@@ -306,6 +310,7 @@ Options:
         var cliOrigins = new List<string>();
         var buildManifest = false;
         var buildBundle = false;
+        var allInOne = false;
         var bundleOut = "";
         var uncompressed = false;
         var help = false;
@@ -323,6 +328,14 @@ Options:
                 if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal)) bundleOut = args[++i];
             }
             else if (arg.StartsWith("--build-bundle=", StringComparison.Ordinal)) { buildBundle = true; bundleOut = arg[15..]; }
+            else if (arg == "--build-all-in-one")
+            {
+                buildBundle = true;
+                allInOne = true;
+                if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal)) bundleOut = args[++i];
+            }
+            else if (arg.StartsWith("--build-all-in-one=", StringComparison.Ordinal)) { buildBundle = true; allInOne = true; bundleOut = arg[19..]; }
+            else if (arg is "--all-in-one" or "--with-host") allInOne = true;
             else if (arg is "--uncompressed" or "--no-compress") uncompressed = true;
             else if (arg == "--config" && i + 1 < args.Length) configPath = args[++i];
             else if (arg.StartsWith("--config=", StringComparison.Ordinal)) configPath = arg[9..];
@@ -439,6 +452,7 @@ Options:
             AllowedOrigins = allowedOrigins,
             BuildManifest = buildManifest,
             BuildBundle = buildBundle,
+            AllInOne = allInOne,
             BundleOut = bundleOut,
             Uncompressed = uncompressed,
             Help = help
@@ -887,7 +901,7 @@ Options:
         return sorted;
     }
 
-    private static (string OutPath, int Count, int Bytes, bool Compressed) BuildToolsBundle(string rootDir, string toolsDir, string? outPath, string prefix = ToolPrefix, bool compress = true)
+    private static (string OutPath, int Count, int Bytes, bool Compressed) BuildToolsBundle(string rootDir, string toolsDir, string? outPath, string prefix = ToolPrefix, bool compress = true, bool includeHost = false)
     {
         var manifest = BuildToolsManifest(rootDir, toolsDir, prefix);
         var bundleTools = new JsonArray();
@@ -928,7 +942,7 @@ Options:
                 ["bundleVersion"] = 2,
                 ["compression"] = "gzip",
                 ["encoding"] = "base64",
-                ["name"] = "Dataverse Open Tools Complete Bundle",
+                ["name"] = includeHost ? "Dataverse Open Tools All-in-One" : "Dataverse Open Tools Complete Bundle",
                 ["createdAt"] = createdAt,
                 ["toolCount"] = bundleTools.Count,
                 ["data"] = gzB64
@@ -939,16 +953,34 @@ Options:
             payload = new JsonObject
             {
                 ["bundleVersion"] = 1,
-                ["name"] = "Dataverse Open Tools Complete Bundle",
+                ["name"] = includeHost ? "Dataverse Open Tools All-in-One" : "Dataverse Open Tools Complete Bundle",
                 ["createdAt"] = createdAt,
                 ["tools"] = bundleTools
             };
         }
         var rawJson = payload.ToJsonString(jsonOpts).Replace("<", "\\u003c");
-        var compNote = compress
-            ? " <strong>Gzip-compressed payload</strong> (unpacked automatically by <code>dvot_host.html</code> v2025.11.1+)."
-            : "";
-        var html = $$"""
+        var scriptTag = $"<script type=\"application/json\" id=\"dvopentools-bundle\">{rawJson}</script>";
+        string html;
+        if (includeHost)
+        {
+            var hostRaw = File.ReadAllText(Path.Combine(rootDir, "dvot_host.html"), Encoding.UTF8);
+            const string slotMarker = "<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->";
+            if (hostRaw.Contains(slotMarker, StringComparison.Ordinal))
+            {
+                html = hostRaw.Replace(slotMarker, scriptTag, StringComparison.Ordinal);
+            }
+            else
+            {
+                var idx = hostRaw.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
+                html = idx >= 0 ? $"{hostRaw[..idx]}  {scriptTag}\n{hostRaw[idx..]}" : $"{hostRaw}\n{scriptTag}\n";
+            }
+        }
+        else
+        {
+            var compNote = compress
+                ? " <strong>Gzip-compressed payload</strong> (unpacked automatically by <code>dvot_host.html</code> v2025.11.1+)."
+                : "";
+            html = $$"""
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -964,12 +996,14 @@ Options:
     <tbody>
 {{rows}}    </tbody>
   </table>
-  <script type="application/json" id="dvopentools-bundle">{{rawJson}}</script>
+  {{scriptTag}}
 </body>
 </html>
 """;
+        }
+        var defaultName = includeHost ? "dvot_all_in_one.html" : "dvot_bundle_all.html";
         var resolvedOut = string.IsNullOrWhiteSpace(outPath)
-            ? Path.Combine(rootDir, "dist", "dvot_bundle_all.html")
+            ? Path.Combine(rootDir, "dist", defaultName)
             : Path.GetFullPath(Path.Combine(rootDir, outPath));
         Directory.CreateDirectory(Path.GetDirectoryName(resolvedOut)!);
         var bytes = Encoding.UTF8.GetBytes(html);

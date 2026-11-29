@@ -27,6 +27,8 @@ param(
     [string[]]$AllowOrigin = @(),
     [switch]$BuildManifest,
     [switch]$BuildBundle,
+    [switch]$BuildAllInOne,
+    [switch]$AllInOne,
     [string]$BundleOut = '',
     [switch]$Uncompressed,
     [switch]$Help,
@@ -54,6 +56,12 @@ if ($ExtraArgs) {
             if (($i + 1) -lt $ExtraArgs.Count -and -not $ExtraArgs[$i + 1].StartsWith('--')) { $BundleOut = $ExtraArgs[++$i] }
         }
         elseif ($a.StartsWith('--build-bundle=')) { $BuildBundle = $true; $BundleOut = $a.Substring(15) }
+        elseif ($a -eq '--build-all-in-one') {
+            $BuildBundle = $true; $AllInOne = $true
+            if (($i + 1) -lt $ExtraArgs.Count -and -not $ExtraArgs[$i + 1].StartsWith('--')) { $BundleOut = $ExtraArgs[++$i] }
+        }
+        elseif ($a.StartsWith('--build-all-in-one=')) { $BuildBundle = $true; $AllInOne = $true; $BundleOut = $a.Substring(19) }
+        elseif ($a -in @('--all-in-one', '--with-host')) { $AllInOne = $true }
         elseif ($a -in @('--uncompressed', '--no-compress')) { $Uncompressed = $true }
         elseif ($a -eq '--config' -and ($i + 1) -lt $ExtraArgs.Count) { $Config = $ExtraArgs[++$i] }
         elseif ($a.StartsWith('--config=')) { $Config = $a.Substring(9) }
@@ -90,7 +98,9 @@ Options:
   -LocalOnly        Serve local HTML tools without proxying Dataverse API calls
   -BuildManifest    Regenerate tools/manifest.json from tools/dvot_*.html and exit
   -BuildBundle      Generate a gzip-compressed tool bundle HTML (default: dist/dvot_bundle_all.html)
-  -Uncompressed     Emit plain uncompressed JSON inside -BuildBundle instead of gzip
+  -BuildAllInOne    Generate one self-contained HTML with Host + all tools (default: dist/dvot_all_in_one.html)
+  -AllInOne         Embed the Host UI when running -BuildBundle
+  -Uncompressed     Emit plain uncompressed JSON inside -BuildBundle / -BuildAllInOne instead of gzip
 "@
     exit 0
 }
@@ -420,7 +430,7 @@ function Build-ToolsManifest([string]$Prefix = 'dvot_') {
     return $sorted
 }
 
-function Build-ToolsBundle([string]$OutPath = '', [string]$Prefix = 'dvot_', [bool]$Compress = $true) {
+function Build-ToolsBundle([string]$OutPath = '', [string]$Prefix = 'dvot_', [bool]$Compress = $true, [bool]$IncludeHost = $false) {
     $manifest = Build-ToolsManifest $Prefix
     $bundleTools = @()
     $rows = New-Object System.Text.StringBuilder
@@ -464,7 +474,7 @@ function Build-ToolsBundle([string]$OutPath = '', [string]$Prefix = 'dvot_', [bo
             bundleVersion = 2
             compression   = 'gzip'
             encoding      = 'base64'
-            name          = 'Dataverse Open Tools Complete Bundle'
+            name          = if ($IncludeHost) { 'Dataverse Open Tools All-in-One' } else { 'Dataverse Open Tools Complete Bundle' }
             createdAt     = $createdAt
             toolCount     = $bundleTools.Count
             data          = $gzB64
@@ -472,14 +482,25 @@ function Build-ToolsBundle([string]$OutPath = '', [string]$Prefix = 'dvot_', [bo
     } else {
         $payload = [ordered]@{
             bundleVersion = 1
-            name          = 'Dataverse Open Tools Complete Bundle'
+            name          = if ($IncludeHost) { 'Dataverse Open Tools All-in-One' } else { 'Dataverse Open Tools Complete Bundle' }
             createdAt     = $createdAt
             tools         = $bundleTools
         }
     }
     $safeJson = ($payload | ConvertTo-Json -Depth 10 -Compress).Replace('<', '\u003c')
-    $compNote = if ($Compress) { ' <strong>Gzip-compressed payload</strong> (unpacked automatically by <code>dvot_host.html</code> v2025.11.1+).' } else { '' }
-    $html = @"
+    $scriptTag = "<script type=`"application/json`" id=`"dvopentools-bundle`">$safeJson</script>"
+    if ($IncludeHost) {
+        $hostRaw = [System.IO.File]::ReadAllText((Join-Path $RootDir 'dvot_host.html'), [System.Text.Encoding]::UTF8)
+        $slotMarker = '<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->'
+        if ($hostRaw.Contains($slotMarker)) {
+            $html = $hostRaw.Replace($slotMarker, $scriptTag)
+        } else {
+            $idx = $hostRaw.LastIndexOf('</body>', [System.StringComparison]::OrdinalIgnoreCase)
+            $html = if ($idx -ge 0) { $hostRaw.Substring(0, $idx) + "  $scriptTag`n" + $hostRaw.Substring($idx) } else { "$hostRaw`n$scriptTag`n" }
+        }
+    } else {
+        $compNote = if ($Compress) { ' <strong>Gzip-compressed payload</strong> (unpacked automatically by <code>dvot_host.html</code> v2025.11.1+).' } else { '' }
+        $html = @"
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -495,16 +516,18 @@ function Build-ToolsBundle([string]$OutPath = '', [string]$Prefix = 'dvot_', [bo
     <tbody>
 $($rows.ToString())    </tbody>
   </table>
-  <script type="application/json" id="dvopentools-bundle">$safeJson</script>
+  $scriptTag
 </body>
 </html>
 "@
-    $resolvedOut = if ($OutPath) { [System.IO.Path]::GetFullPath((Join-Path $RootDir $OutPath)) } else { Join-Path (Join-Path $RootDir 'dist') 'dvot_bundle_all.html' }
+    }
+    $defaultName = if ($IncludeHost) { 'dvot_all_in_one.html' } else { 'dvot_bundle_all.html' }
+    $resolvedOut = if ($OutPath) { [System.IO.Path]::GetFullPath((Join-Path $RootDir $OutPath)) } else { Join-Path (Join-Path $RootDir 'dist') $defaultName }
     $outDir = [System.IO.Path]::GetDirectoryName($resolvedOut)
     if (-not [System.IO.Directory]::Exists($outDir)) { [void][System.IO.Directory]::CreateDirectory($outDir) }
     $bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes($html)
     [System.IO.File]::WriteAllBytes($resolvedOut, $bytes)
-    return @{ OutPath = $resolvedOut; Count = $bundleTools.Count; Bytes = $bytes.Length; Compressed = $Compress }
+    return @{ OutPath = $resolvedOut; Count = $bundleTools.Count; Bytes = $bytes.Length; Compressed = $Compress; IncludeHost = $IncludeHost }
 }
 
 function Get-MimeType([string]$FilePath) {
@@ -693,9 +716,11 @@ if ($BuildManifest) {
     exit 0
 }
 
-if ($BuildBundle) {
-    $res = Build-ToolsBundle $BundleOut 'dvot_' (-not $Uncompressed)
-    Write-Host "[dev-server] Wrote $($res.OutPath) ($($res.Count) tools, $([Math]::Round($res.Bytes / 1024, 1)) KB, $(if ($res.Compressed) { 'gzip' } else { 'raw' }))."
+if ($BuildBundle -or $BuildAllInOne) {
+    $withHost = [bool]($BuildAllInOne -or $AllInOne)
+    $res = Build-ToolsBundle $BundleOut 'dvot_' (-not $Uncompressed) $withHost
+    $modeStr = "$(if ($res.Compressed) { 'gzip' } else { 'raw' })$(if ($res.IncludeHost) { ', all-in-one' } else { '' })"
+    Write-Host "[dev-server] Wrote $($res.OutPath) ($($res.Count) tools, $([Math]::Round($res.Bytes / 1024, 1)) KB, $modeStr)."
     exit 0
 }
 

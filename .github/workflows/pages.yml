@@ -56,6 +56,8 @@ jobs:
           mkdir -p _site
           cp dvot_host.html _site/dvot_host.html
           cp dvot_host.html _site/index.html
+          node dev-server/dev-server.js --build-all-in-one _site/dvot_all_in_one.html
+          node dev-server/dev-server.js --build-bundle _site/dvot_bundle_all.html
           cp DV-Open-Tools-Developer-Guide.md _site/DV-Open-Tools-Developer-Guide.md
           cp -R tools _site/tools
           cp -R dev-server _site/dev-server
