@@ -623,7 +623,7 @@ function buildToolsBundle(outPath = '', prefix = 'dvot_', options = {}) {
     const hostPath = path.join(ROOT_DIR, 'dvot_host.html');
     const hostRaw = fs.readFileSync(hostPath, 'utf8');
     if (hostRaw.includes('<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->')) {
-      html = hostRaw.replace('<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->', scriptTag);
+      html = hostRaw.replace('<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->', () => scriptTag);
     } else {
       const idx = hostRaw.lastIndexOf('</body>');
       html = idx >= 0 ? `${hostRaw.slice(0, idx)}  ${scriptTag}\n${hostRaw.slice(idx)}` : `${hostRaw}\n${scriptTag}\n`;

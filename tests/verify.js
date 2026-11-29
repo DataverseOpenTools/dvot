@@ -559,6 +559,30 @@ const recentTools = [
     })()`, aioVm);
     assert.strictEqual(wrCallsAio, 0, 'All-in-One boot must not query /webresourceset');
 
+    // Case A2: Uncompressed All-in-One preserves tools containing '$' replacement tokens (e.g., dvot_wrsearch.html)
+    const tmpAioRaw = path.join(os.tmpdir(), `dvot_test_aio_raw_${process.pid}.html`);
+    try {
+      ds.buildToolsBundle(tmpAioRaw, 'dvot_', { compress: false, includeHost: true });
+      const aioRawHtml = fs.readFileSync(tmpAioRaw, 'utf8');
+      const aioRawMatch = aioRawHtml.match(/<script\s+type="application\/json"\s+id="dvopentools-bundle">([\s\S]*?)<\/script>/);
+      assert(aioRawMatch, 'Uncompressed All-in-One missing embedded payload');
+      const { ctx: aioRawVm, els: aioRawEls } = mkHostVm('powerplatform', async url => {
+        throw new Error(`Unexpected fetch during uncompressed All-in-One boot: ${url}`);
+      });
+      aioRawEls.set('dvopentools-bundle', new HostEl('dvopentools-bundle'));
+      aioRawEls.get('dvopentools-bundle').textContent = aioRawMatch[1];
+      vm.runInContext(aioScriptMatch[1].replace(/\n\s*init\(\);\s*$/, '\n'), aioRawVm);
+      aioRawVm.__expectedWrs = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_wrsearch.html'), 'utf8');
+      await vm.runInContext(`(async () => {
+        await discoverTools(false);
+        assert.strictEqual(S.tools.length, ${manifest.length});
+        const wrs = S.tools.find(t => t.id === 'wr-code-search');
+        assert.strictEqual(await resolveToolHtml(wrs), __expectedWrs, 'Uncompressed All-in-One must not corrupt $&/$ patterns');
+      })()`, aioRawVm);
+    } finally {
+      try { fs.unlinkSync(tmpAioRaw); } catch {}
+    }
+
     // Case B: External / Hosted Workbench with proxy URL skips Dataverse /webresourceset on start when ./tools/manifest.json exists
     let wrCallsExt = 0;
     const { ctx: extVm } = mkHostVm('external', async url => {
