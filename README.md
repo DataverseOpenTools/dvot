@@ -26,7 +26,7 @@ Zero-trust, single-file HTML developer workbench and tool suite for **Microsoft 
    - Build a single bundle HTML file containing all (or selected) tools via the website **Bundle Builder**, or generate one locally:
      ```bash
      node dev-server/dev-server.js --build-bundle
-     # Outputs dist/dvot_bundle_all.html (~1.2 MB, well under Dataverse's 5 MB limit)
+     # Outputs dist/dvot_bundle_all.html (~339 KB gzip-compressed; pass --uncompressed for raw JSON)
      ```
 2. **Upload as HTML Web Resources:**
    - In Power Apps (`make.powerapps.com`), open your unmanaged **Solution** → **+ New → More → Web resource** → **Type: Webpage (HTML)**.

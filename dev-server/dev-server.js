@@ -20,6 +20,7 @@ const http = require('http');
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const { execFileSync } = require('child_process');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -93,6 +94,7 @@ function parseArgs(argv) {
     buildManifest: false,
     buildBundle: false,
     bundleOut: '',
+    uncompressed: false,
     help: false
   };
 
@@ -107,6 +109,7 @@ function parseArgs(argv) {
       if (argv[i + 1] && !argv[i + 1].startsWith('--')) cli.bundleOut = argv[++i];
     }
     else if (arg.startsWith('--build-bundle=')) { cli.buildBundle = true; cli.bundleOut = arg.slice(15); }
+    else if (arg === '--uncompressed' || arg === '--no-compress') cli.uncompressed = true;
     else if (arg === '--config' && argv[i + 1]) cli.configPath = argv[++i];
     else if (arg.startsWith('--config=')) cli.configPath = arg.slice(9);
     else if (arg === '--env' && argv[i + 1]) cli.rawEnv = argv[++i];
@@ -197,6 +200,7 @@ function parseArgs(argv) {
     buildManifest: cli.buildManifest,
     buildBundle: cli.buildBundle,
     bundleOut: cli.bundleOut,
+    uncompressed: cli.uncompressed,
     help: cli.help
   };
 }
@@ -423,7 +427,8 @@ function escapeHtmlText(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function buildToolsBundle(outPath = '', prefix = 'dvot_') {
+function buildToolsBundle(outPath = '', prefix = 'dvot_', options = {}) {
+  const compress = options.compress !== false;
   const manifest = buildToolsManifest(prefix);
   const bundledTools = [];
   for (const item of manifest) {
@@ -442,16 +447,35 @@ function buildToolsBundle(outPath = '', prefix = 'dvot_') {
       html: fs.readFileSync(fullPath, 'utf8')
     });
   }
-  const payload = {
-    bundleVersion: 1,
-    name: 'Dataverse Open Tools Complete Bundle',
-    createdAt: new Date().toISOString(),
-    tools: bundledTools
-  };
+  const createdAt = new Date().toISOString();
+  let payload;
+  if (compress) {
+    const innerJson = JSON.stringify({ tools: bundledTools });
+    const gzB64 = zlib.gzipSync(Buffer.from(innerJson, 'utf8'), { level: 9 }).toString('base64');
+    payload = {
+      bundleVersion: 2,
+      compression: 'gzip',
+      encoding: 'base64',
+      name: 'Dataverse Open Tools Complete Bundle',
+      createdAt,
+      toolCount: bundledTools.length,
+      data: gzB64
+    };
+  } else {
+    payload = {
+      bundleVersion: 1,
+      name: 'Dataverse Open Tools Complete Bundle',
+      createdAt,
+      tools: bundledTools
+    };
+  }
   const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
   const rowsHtml = bundledTools.map(t =>
     `<tr><td>${escapeHtmlText(t.icon)} ${escapeHtmlText(t.name)}</td><td><code>${escapeHtmlText(t.wrName)}</code></td><td>${escapeHtmlText(t.category)}</td><td>v${escapeHtmlText(t.version)}</td><td>${(t.sizeBytes / 1024).toFixed(1)} KB</td></tr>`
   ).join('\n      ');
+  const compNote = compress
+    ? ' <strong>Gzip-compressed payload</strong> (unpacked automatically by <code>dvot_host.html</code> v2025.11.1+).'
+    : '';
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -461,7 +485,7 @@ function buildToolsBundle(outPath = '', prefix = 'dvot_') {
 </head>
 <body>
   <h1>📦 Dataverse Open Tools — Bundled Tool Pack (${bundledTools.length} tools)</h1>
-  <p>Upload this single HTML Web Resource alongside <code>dvot_host.html</code> (name starting with <code>dvot_</code>), or import it in the Host via <strong>Load Tool from File</strong>.</p>
+  <p>Upload this single HTML Web Resource alongside <code>dvot_host.html</code> (name starting with <code>dvot_</code>), or import it in the Host via <strong>Load Tool from File</strong>.${compNote}</p>
   <table>
     <thead><tr><th>Tool</th><th>Source File</th><th>Category</th><th>Version</th><th>Size</th></tr></thead>
     <tbody>
@@ -475,7 +499,7 @@ function buildToolsBundle(outPath = '', prefix = 'dvot_') {
   const resolvedOut = outPath ? path.resolve(ROOT_DIR, outPath) : path.join(ROOT_DIR, 'dist', 'dvot_bundle_all.html');
   fs.mkdirSync(path.dirname(resolvedOut), { recursive: true });
   fs.writeFileSync(resolvedOut, html, 'utf8');
-  return { outPath: resolvedOut, count: bundledTools.length, bytes: Buffer.byteLength(html, 'utf8') };
+  return { outPath: resolvedOut, count: bundledTools.length, bytes: Buffer.byteLength(html, 'utf8'), compressed: compress };
 }
 
 function mimeTypeFor(filePath) {
@@ -770,7 +794,8 @@ Options:
   --quiet           Only log 5xx / proxy errors
   --local-only      Serve local HTML tools without proxying Dataverse API calls
   --build-manifest  Regenerate tools/manifest.json from tools/dvot_*.html and exit
-  --build-bundle    Generate a single-file tool bundle HTML (default: dist/dvot_bundle_all.html)
+  --build-bundle    Generate a gzip-compressed tool bundle HTML (default: dist/dvot_bundle_all.html)
+  --uncompressed    Emit plain uncompressed JSON inside --build-bundle instead of gzip
 `);
     process.exit(0);
   }
@@ -787,8 +812,8 @@ Options:
   }
 
   if (opts.buildBundle) {
-    const res = buildToolsBundle(opts.bundleOut);
-    console.log(`[dev-server] Wrote ${path.relative(ROOT_DIR, res.outPath)} (${res.count} tools, ${(res.bytes / 1024).toFixed(1)} KB).`);
+    const res = buildToolsBundle(opts.bundleOut, 'dvot_', { compress: !opts.uncompressed });
+    console.log(`[dev-server] Wrote ${path.relative(ROOT_DIR, res.outPath)} (${res.count} tools, ${(res.bytes / 1024).toFixed(1)} KB, ${res.compressed ? 'gzip' : 'raw'}).`);
     process.exit(0);
   }
 

@@ -176,7 +176,8 @@ In addition to the browser-side Host Security Gateway in `dvot_host.html`, the l
 | `--log api\|all\|quiet` (`--verbose`, `--quiet`) | `-LogMode api\|all\|quiet` (`-Verbose`, `-Quiet`) | Terminal request logging (`api` default skips static/preflight noise; tokens never logged) |
 | `--local-only` | `-LocalOnly` | Serve local HTML tools without proxying Dataverse APIs |
 | `--build-manifest` | `-BuildManifest` | Regenerate `tools/manifest.json` from `tools/dvot_*.html` |
-| `--build-bundle [path]` | `-BuildBundle [-BundleOut path]` | Bundle all tools (without host) into one HTML pack (default `dist/dvot_bundle_all.html`) |
+| `--build-bundle [path]` | `-BuildBundle [-BundleOut path]` | Bundle all tools (without host) into one gzip-compressed HTML pack (default `dist/dvot_bundle_all.html`) |
+| `--uncompressed` | `-Uncompressed` | Emit plain uncompressed JSON inside `--build-bundle` instead of gzip (`bundleVersion: 1`) |
 
 ---
 

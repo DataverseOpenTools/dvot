@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const vm = require('vm');
 const assert = require('assert');
@@ -93,13 +94,14 @@ if (indexHtml) {
 }
 console.log(`PASS: ${manifest.length}/${manifest.length} manifest, site-meta${indexHtml ? ', and index.html' : ''} exact byte parity`);
 
-// 5. Dev-server header forwarding & trust/origin enforcement presence
+// 5. Dev-server header forwarding, bundle gzip compression, & trust/origin enforcement presence
 for (const f of ['dev-server/dev-server.js', 'dev-server/Program.cs', 'dev-server/dev-server.ps1']) {
   const txt = fs.readFileSync(path.join(ROOT, f), 'utf8');
   assert(txt.includes('MSCRMCallerID') && txt.includes('CallerObjectId'), `${f} missing impersonation header forwarding`);
   assert(txt.includes('minSecurityPolicy') && txt.includes('allowedOrigins') && /readOnly|ReadOnly/i.test(txt), `${f} missing server-side trust/origin controls`);
+  assert(/gzip|GZipStream/i.test(txt) && /uncompressed|Uncompressed/.test(txt), `${f} missing gzip / --uncompressed bundle support`);
 }
-console.log('PASS: All 3 dev-servers include MSCRMCallerID, CallerObjectId, and trust/origin controls');
+console.log('PASS: All 3 dev-servers include MSCRMCallerID, CallerObjectId, gzip bundle compression, and trust/origin controls');
 
 // 6. Boot & CONTEXT_INIT smoke test across newest 9 tools
 class FakeEl {
@@ -198,7 +200,18 @@ const recentTools = [
     addEventListener() {}
   };
   const hostCtx = vm.createContext({
-    console, Math, Date, Map, Set, Promise, URLSearchParams, Blob,
+    console, Math, Date, Map, Set, Promise, URLSearchParams, Blob, Response,
+    DecompressionStream, CompressionStream, TextEncoder, Uint8Array,
+    atob: s => Buffer.from(s, 'base64').toString('binary'),
+    btoa: s => Buffer.from(s, 'binary').toString('base64'),
+    DOMParser: class {
+      parseFromString(htmlStr) {
+        const m = String(htmlStr || '').match(/<script[^>]+id=["']dvopentools-bundle["'][^>]*>([\s\S]*?)<\/script>/i);
+        return {
+          getElementById: id => (id === 'dvopentools-bundle' && m ? { textContent: m[1] } : null)
+        };
+      }
+    },
     URL: { createObjectURL: () => 'blob:test', revokeObjectURL() {} },
     setTimeout: () => 1, clearTimeout() {},
     location: { origin: 'https://org.crm.dynamics.com', protocol: 'https:', hostname: 'org.crm.dynamics.com', search: '' },
@@ -357,4 +370,62 @@ const recentTools = [
   assert.strictEqual(norm.flows[0].workflowid, 'aaa');
   assert.strictEqual(norm.flows[0].statecode, 1);
   console.log('PASS: Flow State Diff 3-pass semantic diff (On->Off, Renamed, Replaced Same-Name, Added, Removed)');
+
+  // 10. Bundle gzip (v2) vs uncompressed (v1) roundtrip via host parseBundlePayload()
+  const tmpGz = path.join(os.tmpdir(), `dvot_test_gz_${process.pid}.html`);
+  const tmpRaw = path.join(os.tmpdir(), `dvot_test_raw_${process.pid}.html`);
+  try {
+    const gzMeta = ds.buildToolsBundle(tmpGz, 'dvot_', { compress: true });
+    const rawMeta = ds.buildToolsBundle(tmpRaw, 'dvot_', { compress: false });
+    assert.strictEqual(gzMeta.count, manifest.length);
+    assert.strictEqual(rawMeta.count, manifest.length);
+    assert(gzMeta.bytes < rawMeta.bytes * 0.45, `Expected gzip bundle < 45% of raw (${gzMeta.bytes} vs ${rawMeta.bytes})`);
+
+    const gzHtml = fs.readFileSync(tmpGz, 'utf8');
+    const rawHtml = fs.readFileSync(tmpRaw, 'utf8');
+    const gzJsonMatch = gzHtml.match(/<script[^>]+id="dvopentools-bundle"[^>]*>([\s\S]*?)<\/script>/);
+    assert(gzJsonMatch, 'Missing dvopentools-bundle script in gzip bundle');
+    const gzEnvelope = JSON.parse(gzJsonMatch[1]);
+    assert.strictEqual(gzEnvelope.bundleVersion, 2);
+    assert.strictEqual(gzEnvelope.compression, 'gzip');
+    assert.strictEqual(gzEnvelope.encoding, 'base64');
+
+    hostCtx.__testGzHtml = gzHtml;
+    hostCtx.__testRawHtml = rawHtml;
+    hostCtx.__testGzJson = gzJsonMatch[1];
+    hostCtx.__expectedRcHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_rowcounter.html'), 'utf8');
+    hostCtx.__expectedEtHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_envtimeline.html'), 'utf8');
+
+    await vm.runInContext(`(async () => {
+      const gzItems = await parseBundlePayload(__testGzHtml);
+      const rawItems = await parseBundlePayload(__testRawHtml);
+      const jsonItems = await parseBundlePayload(__testGzJson);
+      assert(Array.isArray(gzItems) && gzItems.length === ${manifest.length}, 'gzItems count mismatch');
+      assert(Array.isArray(rawItems) && rawItems.length === ${manifest.length}, 'rawItems count mismatch');
+      assert(Array.isArray(jsonItems) && jsonItems.length === ${manifest.length}, 'jsonItems count mismatch');
+
+      const gzRc = gzItems.find(t => t.id === 'row-counter');
+      const rawRc = rawItems.find(t => t.id === 'row-counter');
+      const gzEt = gzItems.find(t => t.id === 'env-timeline');
+      assert.strictEqual(gzRc.html, __expectedRcHtml, 'row-counter HTML gzip roundtrip mismatch');
+      assert.strictEqual(rawRc.html, __expectedRcHtml, 'row-counter HTML raw roundtrip mismatch');
+      assert.strictEqual(gzEt.html, __expectedEtHtml, 'env-timeline HTML gzip roundtrip mismatch');
+
+      // Browser CompressionStream -> Host parseBundlePayload interop
+      const cs = new CompressionStream('gzip');
+      const stream = new Blob([new TextEncoder().encode(JSON.stringify({ tools: [rawRc] }))]).stream().pipeThrough(cs);
+      const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      const csEnvelope = JSON.stringify({ bundleVersion: 2, compression: 'gzip', encoding: 'base64', data: btoa(bin) });
+      const csItems = await parseBundlePayload(csEnvelope);
+      assert.strictEqual(csItems.length, 1);
+      assert.strictEqual(csItems[0].html, __expectedRcHtml, 'CompressionStream -> DecompressionStream mismatch');
+    })()`, hostCtx);
+
+    console.log(`PASS: Gzip bundle (v2: ${(gzMeta.bytes / 1024).toFixed(1)} KB) & raw bundle (v1: ${(rawMeta.bytes / 1024).toFixed(1)} KB) exact roundtrip via host parseBundlePayload()`);
+  } finally {
+    try { fs.unlinkSync(tmpGz); } catch {}
+    try { fs.unlinkSync(tmpRaw); } catch {}
+  }
 })();

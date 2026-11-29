@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Dataverse Open Tools — Zero-Install PowerShell Local Dev Server & Dataverse Auth Proxy
 .DESCRIPTION
@@ -28,6 +28,7 @@ param(
     [switch]$BuildManifest,
     [switch]$BuildBundle,
     [string]$BundleOut = '',
+    [switch]$Uncompressed,
     [switch]$Help,
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$ExtraArgs
@@ -53,6 +54,7 @@ if ($ExtraArgs) {
             if (($i + 1) -lt $ExtraArgs.Count -and -not $ExtraArgs[$i + 1].StartsWith('--')) { $BundleOut = $ExtraArgs[++$i] }
         }
         elseif ($a.StartsWith('--build-bundle=')) { $BuildBundle = $true; $BundleOut = $a.Substring(15) }
+        elseif ($a -in @('--uncompressed', '--no-compress')) { $Uncompressed = $true }
         elseif ($a -eq '--config' -and ($i + 1) -lt $ExtraArgs.Count) { $Config = $ExtraArgs[++$i] }
         elseif ($a.StartsWith('--config=')) { $Config = $a.Substring(9) }
         elseif ($a -eq '--env' -and ($i + 1) -lt $ExtraArgs.Count) { $Env = $ExtraArgs[++$i] }
@@ -87,7 +89,8 @@ Options:
   -Verbose / -Quiet Log all requests including static files (-Verbose) or errors only (-Quiet)
   -LocalOnly        Serve local HTML tools without proxying Dataverse API calls
   -BuildManifest    Regenerate tools/manifest.json from tools/dvot_*.html and exit
-  -BuildBundle      Generate a single-file tool bundle HTML (default: dist/dvot_bundle_all.html)
+  -BuildBundle      Generate a gzip-compressed tool bundle HTML (default: dist/dvot_bundle_all.html)
+  -Uncompressed     Emit plain uncompressed JSON inside -BuildBundle instead of gzip
 "@
     exit 0
 }
@@ -296,7 +299,7 @@ function Build-ToolsManifest([string]$Prefix = 'dvot_') {
     return $sorted
 }
 
-function Build-ToolsBundle([string]$OutPath = '', [string]$Prefix = 'dvot_') {
+function Build-ToolsBundle([string]$OutPath = '', [string]$Prefix = 'dvot_', [bool]$Compress = $true) {
     $manifest = Build-ToolsManifest $Prefix
     $bundleTools = @()
     $rows = New-Object System.Text.StringBuilder
@@ -325,13 +328,36 @@ function Build-ToolsBundle([string]$OutPath = '', [string]$Prefix = 'dvot_') {
         $kb      = [Math]::Round($item.sizeBytes / 1024, 1)
         [void]$rows.AppendLine("      <tr><td>$escIcon $escName</td><td><code>$escWr</code></td><td>$escCat</td><td>v$escVer</td><td>$kb KB</td></tr>")
     }
-    $payload = [ordered]@{
-        bundleVersion = 1
-        name          = 'Dataverse Open Tools Complete Bundle'
-        createdAt     = [DateTimeOffset]::UtcNow.ToString('O')
-        tools         = $bundleTools
+    $createdAt = [DateTimeOffset]::UtcNow.ToString('O')
+    if ($Compress) {
+        try { Add-Type -AssemblyName System.IO.Compression -ErrorAction SilentlyContinue } catch {}
+        $innerJson = (@{ tools = @($bundleTools) } | ConvertTo-Json -Depth 10 -Compress)
+        $rawBytes = [System.Text.Encoding]::UTF8.GetBytes($innerJson)
+        $ms = New-Object System.IO.MemoryStream
+        $gzip = New-Object System.IO.Compression.GZipStream($ms, [System.IO.Compression.CompressionLevel]::Optimal, $true)
+        $gzip.Write($rawBytes, 0, $rawBytes.Length)
+        $gzip.Dispose()
+        $gzB64 = [Convert]::ToBase64String($ms.ToArray())
+        $ms.Dispose()
+        $payload = [ordered]@{
+            bundleVersion = 2
+            compression   = 'gzip'
+            encoding      = 'base64'
+            name          = 'Dataverse Open Tools Complete Bundle'
+            createdAt     = $createdAt
+            toolCount     = $bundleTools.Count
+            data          = $gzB64
+        }
+    } else {
+        $payload = [ordered]@{
+            bundleVersion = 1
+            name          = 'Dataverse Open Tools Complete Bundle'
+            createdAt     = $createdAt
+            tools         = $bundleTools
+        }
     }
     $safeJson = ($payload | ConvertTo-Json -Depth 10 -Compress).Replace('<', '\u003c')
+    $compNote = if ($Compress) { ' <strong>Gzip-compressed payload</strong> (unpacked automatically by <code>dvot_host.html</code> v2025.11.1+).' } else { '' }
     $html = @"
 <!DOCTYPE html>
 <html lang="en">
@@ -342,7 +368,7 @@ function Build-ToolsBundle([string]$OutPath = '', [string]$Prefix = 'dvot_') {
 </head>
 <body>
   <h1>📦 Dataverse Open Tools — Bundled Tool Pack ($($bundleTools.Count) tools)</h1>
-  <p>Upload this single HTML Web Resource alongside <code>dvot_host.html</code> (name starting with <code>dvot_</code>), or import it in the Host via <strong>Load Tool from File</strong>.</p>
+  <p>Upload this single HTML Web Resource alongside <code>dvot_host.html</code> (name starting with <code>dvot_</code>), or import it in the Host via <strong>Load Tool from File</strong>.$compNote</p>
   <table>
     <thead><tr><th>Tool</th><th>Source File</th><th>Category</th><th>Version</th><th>Size</th></tr></thead>
     <tbody>
@@ -357,7 +383,7 @@ $($rows.ToString())    </tbody>
     if (-not [System.IO.Directory]::Exists($outDir)) { [void][System.IO.Directory]::CreateDirectory($outDir) }
     $bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes($html)
     [System.IO.File]::WriteAllBytes($resolvedOut, $bytes)
-    return @{ OutPath = $resolvedOut; Count = $bundleTools.Count; Bytes = $bytes.Length }
+    return @{ OutPath = $resolvedOut; Count = $bundleTools.Count; Bytes = $bytes.Length; Compressed = $Compress }
 }
 
 function Get-MimeType([string]$FilePath) {
@@ -539,8 +565,8 @@ if ($BuildManifest) {
 }
 
 if ($BuildBundle) {
-    $res = Build-ToolsBundle $BundleOut
-    Write-Host "[dev-server] Wrote $($res.OutPath) ($($res.Count) tools, $([Math]::Round($res.Bytes / 1024, 1)) KB)."
+    $res = Build-ToolsBundle $BundleOut 'dvot_' (-not $Uncompressed)
+    Write-Host "[dev-server] Wrote $($res.OutPath) ($($res.Count) tools, $([Math]::Round($res.Bytes / 1024, 1)) KB, $(if ($res.Compressed) { 'gzip' } else { 'raw' }))."
     exit 0
 }
 

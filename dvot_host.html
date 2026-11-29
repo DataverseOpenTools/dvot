@@ -1474,7 +1474,7 @@
         await Promise.allSettled(list.map(async wr => {
           try {
             const html = await fetchToolHtml(wr.name);
-            const bundled = html ? parseBundlePayload(html) : null;
+            const bundled = html ? await parseBundlePayload(html) : null;
             if (bundled && bundled.length) {
               for (const bt of bundled) {
                 const bid = bt.id || wrToId(bt.wrName || wr.name);
@@ -1725,7 +1725,7 @@
           try {
             if (tool.bundleWrName) {
               const bundleRaw = await fetchToolHtml(tool.bundleWrName, tool.source);
-              const items = bundleRaw ? parseBundlePayload(bundleRaw) : null;
+              const items = bundleRaw ? await parseBundlePayload(bundleRaw) : null;
               if (items) {
                 for (const bt of items) {
                   const bid = bt.id || wrToId(bt.wrName || tool.bundleWrName);
@@ -2897,53 +2897,78 @@
     /* ─── File loading ───────────────────────────────────────── */
     function triggerFilePicker() { document.getElementById('file-modal').classList.add('open'); }
 
+    function registerLocalBundleTools(bundled, sourceName) {
+      let count = 0;
+      let firstId = '';
+      for (const bt of bundled) {
+        const bid = bt.id || wrToId(bt.wrName || sourceName);
+        const bKey = `local:${sourceName}::${bid}`;
+        if (bt.html) S.bundleHtmlCache.set(bKey, bt.html);
+        const desc = {
+          wrName:         bt.wrName || sourceName,
+          bundleCacheKey: bKey,
+          id:             bid,
+          name:           bt.name || bid,
+          icon:           bt.icon || '🔧',
+          category:       bt.category || 'General',
+          description:    bt.description || '',
+          version:        bt.version || '—',
+          minHostVer:     bt.minHostVersion || null,
+          source:         'local_bundle',
+        };
+        const existingIdx = S.localBundledTools.findIndex(x => x.id === bid);
+        if (existingIdx >= 0) S.localBundledTools[existingIdx] = desc;
+        else S.localBundledTools.push(desc);
+        if (!firstId) firstId = bid;
+        count++;
+      }
+      return { count, firstId };
+    }
+
+    async function finishLocalBundleImport(importedCount, firstId) {
+      if (importedCount <= 0) return;
+      S.tools = mergeDiscoveredTools(S.tools.filter(t => t.source !== 'local_bundle'));
+      renderSidebar();
+      if (!S.sidebarOpen) toggleSidebar();
+      toast(`Imported ${importedCount} tool(s) from bundle into the sidebar.`, 'success', 5000);
+      if (importedCount === 1 && firstId) {
+        await openTool(firstId);
+      }
+    }
+
     document.getElementById('file-input').addEventListener('change', async e => {
       const files = [...(e.target.files || [])];
       let importedBundleCount = 0;
       let lastImportedFirstId = '';
       for (const file of files) {
         const text = await file.text();
-        const bundled = parseBundlePayload(text);
+        const bundled = await parseBundlePayload(text);
         if (bundled && bundled.length) {
-          for (const bt of bundled) {
-            const bid = bt.id || wrToId(bt.wrName || file.name);
-            const bKey = `local:${file.name}::${bid}`;
-            if (bt.html) S.bundleHtmlCache.set(bKey, bt.html);
-            const desc = {
-              wrName:         bt.wrName || file.name,
-              bundleCacheKey: bKey,
-              id:             bid,
-              name:           bt.name || bid,
-              icon:           bt.icon || '🔧',
-              category:       bt.category || 'General',
-              description:    bt.description || '',
-              version:        bt.version || '—',
-              minHostVer:     bt.minHostVersion || null,
-              source:         'local_bundle',
-            };
-            const existingIdx = S.localBundledTools.findIndex(x => x.id === bid);
-            if (existingIdx >= 0) S.localBundledTools[existingIdx] = desc;
-            else S.localBundledTools.push(desc);
-            if (!lastImportedFirstId) lastImportedFirstId = bid;
-            importedBundleCount++;
-          }
+          const res = registerLocalBundleTools(bundled, file.name);
+          importedBundleCount += res.count;
+          if (!lastImportedFirstId) lastImportedFirstId = res.firstId;
         } else {
           openFileTool(text, parseManifest(text));
         }
       }
-      if (importedBundleCount > 0) {
-        S.tools = mergeDiscoveredTools(S.tools.filter(t => t.source !== 'local_bundle'));
-        renderSidebar();
-        if (!S.sidebarOpen) toggleSidebar();
-        toast(`Imported ${importedBundleCount} tool(s) from bundle into the sidebar.`, 'success', 5000);
-        if (importedBundleCount === 1 && lastImportedFirstId) {
-          await openTool(lastImportedFirstId);
-        }
-      }
+      await finishLocalBundleImport(importedBundleCount, lastImportedFirstId);
       e.target.value = '';
     });
 
-    function parseBundlePayload(rawText) {
+    async function gunzipBase64Text(b64) {
+      if (typeof DecompressionStream === 'undefined') {
+        throw new Error('This browser does not support DecompressionStream("gzip") to unpack compressed bundles.');
+      }
+      const clean = String(b64 || '').replace(/\s+/g, '');
+      const bin = atob(clean);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const ds = new DecompressionStream('gzip');
+      const stream = new Blob([bytes]).stream().pipeThrough(ds);
+      return await new Response(stream).text();
+    }
+
+    async function parseBundlePayload(rawText) {
       if (!rawText) return null;
       const trimmed = rawText.trim();
       let payload = null;
@@ -2958,7 +2983,21 @@
         } catch { payload = null; }
       }
       if (!payload) return null;
-      const arr = Array.isArray(payload) ? payload : (Array.isArray(payload.tools) ? payload.tools : null);
+      if (!Array.isArray(payload) && payload.compression === 'gzip' && typeof payload.data === 'string') {
+        if (payload.encoding && payload.encoding !== 'base64') {
+          toast?.(`Unsupported bundle encoding "${payload.encoding}".`, 'error', 7000);
+          return null;
+        }
+        try {
+          const unzipped = await gunzipBase64Text(payload.data);
+          payload = JSON.parse(unzipped);
+        } catch (err) {
+          console.error('[dvopentools] Failed to decompress gzip bundle:', err);
+          toast?.(`Failed to decompress gzip bundle: ${err.message}`, 'error', 7000);
+          return null;
+        }
+      }
+      const arr = Array.isArray(payload) ? payload : (Array.isArray(payload?.tools) ? payload.tools : null);
       if (!arr) return null;
       return arr.filter(t => t && typeof t.html === 'string' && t.html.length > 0);
     }
@@ -3219,16 +3258,26 @@
     document.getElementById('settings-save').addEventListener('click', saveSettings);
 
     let pendingDroppedHtml = null;
+    let pendingDroppedName = '';
     document.getElementById('file-cancel').addEventListener('click', () => {
       pendingDroppedHtml = null;
+      pendingDroppedName = '';
       document.getElementById('file-modal').classList.remove('open');
     });
-    document.getElementById('file-proceed').addEventListener('click', () => {
+    document.getElementById('file-proceed').addEventListener('click', async () => {
       document.getElementById('file-modal').classList.remove('open');
       if (pendingDroppedHtml) {
         const html = pendingDroppedHtml;
+        const name = pendingDroppedName || 'dropped_bundle.html';
         pendingDroppedHtml = null;
-        openFileTool(html, parseManifest(html));
+        pendingDroppedName = '';
+        const bundled = await parseBundlePayload(html);
+        if (bundled && bundled.length) {
+          const res = registerLocalBundleTools(bundled, name);
+          await finishLocalBundleImport(res.count, res.firstId);
+        } else {
+          openFileTool(html, parseManifest(html));
+        }
       } else {
         document.getElementById('file-input').click();
       }
@@ -3395,6 +3444,7 @@
       const file = [...(e.dataTransfer?.files || [])].find(f => f.name.toLowerCase().endsWith('.html'));
       if (!file) return;
       pendingDroppedHtml = await file.text();
+      pendingDroppedName = file.name;
       document.getElementById('file-modal').classList.add('open');
     });
 
