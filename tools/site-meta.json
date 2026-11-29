@@ -6,7 +6,7 @@
       "path": "dev-server/dev-server.ps1",
       "archivePath": "dev-server/dev-server.ps1",
       "group": "ps",
-      "sizeBytes": 81535
+      "sizeBytes": 81532
     },
     {
       "path": "dev-server/DvOpenTools.Proxy.csproj",
