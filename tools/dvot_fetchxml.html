@@ -23,11 +23,6 @@
       display: flex; flex-direction: column; border-bottom: 2px solid var(--border);
       min-height: 185px; max-height: 46%; flex-shrink: 0;
     }
-    .fx-code-area {
-      flex: 1; width: 100%; border: none !important; border-radius: 0 !important;
-      resize: none; padding: 10px 14px !important; background: var(--code-bg) !important;
-      font-family: 'Cascadia Code', 'Consolas', monospace !important; line-height: 1.5;
-    }
     .fx-raw-sub { display: block; font-size: 10px; color: var(--text-muted); font-family: monospace; }
   </style>
 </head>
@@ -52,7 +47,7 @@
         <input type="checkbox" id="chk-use-batch"> Force <code>$batch</code> POST
       </label>
     </div>
-    <textarea id="fetchxml-input" class="fx-code-area" spellcheck="false"></textarea>
+    <textarea id="fetchxml-input" class="dv-code-editor" spellcheck="false"></textarea>
   </div>
 
   <div class="dv-toolbar" style="padding:6px 14px;">

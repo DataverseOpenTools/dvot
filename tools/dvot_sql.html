@@ -23,11 +23,6 @@
       display: flex; flex-direction: column; border-bottom: 2px solid var(--border);
       min-height: 195px; max-height: 48%; flex-shrink: 0;
     }
-    .sql-code-area {
-      flex: 1; width: 100%; border: none !important; border-radius: 0 !important;
-      resize: none; padding: 10px 14px !important; background: var(--code-bg) !important;
-      font-family: 'Cascadia Code', 'Consolas', monospace !important; line-height: 1.5;
-    }
     .sql-cols-drawer {
       display: none; max-height: 92px; overflow: auto; padding: 6px 14px;
       border-top: 1px solid var(--border); background: var(--surface-2);
@@ -73,7 +68,7 @@
         <input type="checkbox" id="chk-use-batch"> Force <code>$batch</code> POST
       </label>
     </div>
-    <textarea id="sql-input" class="sql-code-area" spellcheck="false"></textarea>
+    <textarea id="sql-input" class="dv-code-editor" spellcheck="false"></textarea>
     <div class="sql-cols-drawer" id="cols-drawer"></div>
   </div>
 

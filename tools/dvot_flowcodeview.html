@@ -35,18 +35,9 @@
       padding: 8px 12px; background: var(--bg-header); border-bottom: 1px solid var(--border);
       font-size: 11.5px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 8px;
     }
-    .cv-textarea {
-      flex: 1; width: 100%; border: none; resize: none; padding: 10px 12px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px;
-      line-height: 1.45; background: var(--bg); color: var(--text); outline: none;
-    }
-    .cv-tabs { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-    .cv-tab {
-      border: none; background: var(--bg-header); color: var(--text-sec);
-      padding: 4px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer;
-    }
-    .cv-tab + .cv-tab { border-left: 1px solid var(--border); }
-    .cv-tab.active { background: var(--accent, #0078d4); color: #fff; }
+    .dv-seg-group { border-radius: 6px; }
+    .dv-seg-btn { padding: 4px 10px; font-size: 11.5px; background: var(--bg-header); }
+    .dv-seg-btn + .dv-seg-btn { border-left: 1px solid var(--border); }
 
     .cv-body { flex: 1; overflow: auto; padding: 14px; }
 
@@ -166,10 +157,10 @@
     <span>GUIDs → Records: <strong id="st-recs" style="color:var(--accent,#0078d4)">0</strong></span>
     <span>Tables Touched: <strong id="st-tables">0</strong></span>
     <div class="dv-spacer"></div>
-    <div class="cv-tabs" role="tablist">
-      <button type="button" class="cv-tab active" data-tab="tree">🪜 Decoded Flow Tree</button>
-      <button type="button" class="cv-tab" data-tab="annotated">📝 Annotated JSON</button>
-      <button type="button" class="cv-tab" data-tab="tokens">🔍 Resolved Tokens (<span id="tok-count">0</span>)</button>
+    <div class="dv-seg-group" role="tablist">
+      <button type="button" class="dv-seg-btn active" data-tab="tree">🪜 Decoded Flow Tree</button>
+      <button type="button" class="dv-seg-btn" data-tab="annotated">📝 Annotated JSON</button>
+      <button type="button" class="dv-seg-btn" data-tab="tokens">🔍 Resolved Tokens (<span id="tok-count">0</span>)</button>
     </div>
   </div>
 
@@ -179,7 +170,7 @@
         <span>CodeView JSON (Flow <code>clientdata</code> or Peek Code)</span>
         <button class="dv-btn dv-btn-sm" id="btn-format">✨ Format</button>
       </div>
-      <textarea id="json-input" class="cv-textarea" placeholder='Paste Power Automate CodeView / Peek Code JSON here, or pick a Cloud Flow above…'></textarea>
+      <textarea id="json-input" class="dv-code-editor" style="font-size:11.5px;line-height:1.45;" placeholder='Paste Power Automate CodeView / Peek Code JSON here, or pick a Cloud Flow above…'></textarea>
     </section>
 
     <section class="cv-right">
@@ -1655,13 +1646,13 @@
 
     function switchTab(tab) {
       activeTab = tab;
-      document.querySelectorAll('.cv-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      document.querySelectorAll('.dv-seg-btn[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
       document.getElementById('tab-tree').style.display = tab === 'tree' ? 'block' : 'none';
       document.getElementById('tab-annotated').style.display = tab === 'annotated' ? 'block' : 'none';
       document.getElementById('tab-tokens').style.display = tab === 'tokens' ? 'block' : 'none';
     }
 
-    document.querySelectorAll('.cv-tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+    document.querySelectorAll('.dv-seg-btn[data-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
     document.getElementById('btn-decode').addEventListener('click', () => {
       if (isSampleMode && context) isSampleMode = false;
       decodeAndRender();

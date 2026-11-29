@@ -28,9 +28,9 @@
     "icon": "🔭",
     "category": "Configuration",
     "version": "1.0.0",
-    "minHostVersion": "1.0.0",
+    "minHostVersion": "2025.11.1",
     "description": "Discover, run FetchXML + LayoutXML, edit XML, manage sharing (GrantAccess/RevokeAccess), reassign, clone to users, or promote personal views, charts, and dashboards to System Views across all enabled users.",
-    "sizeBytes": 103969
+    "sizeBytes": 103810
   },
   {
     "wrName": "dvot_usersettings.html",
@@ -94,9 +94,9 @@
     "icon": "📊",
     "category": "Data",
     "version": "1.0.0",
-    "minHostVersion": "2025.11.0",
+    "minHostVersion": "2025.11.1",
     "description": "Count records across Dataverse tables (Total, Active, Inactive, Custom Filter) with HTTP headers inspection & CSV export.",
-    "sizeBytes": 49607
+    "sizeBytes": 39406
   },
   {
     "wrName": "dvot_storage.html",
@@ -127,9 +127,9 @@
     "icon": "🕒",
     "category": "Diagnostics",
     "version": "1.0.0",
-    "minHostVersion": "2025.11.0",
+    "minHostVersion": "2025.11.1",
     "description": "Unified chronological activity and event timeline across Dataverse: Audits, Plugin Traces, Flow Runs, System Jobs, Solution Operations, and Sync Logs.",
-    "sizeBytes": 161523
+    "sizeBytes": 152919
   },
   {
     "wrName": "dvot_plugintraces.html",
@@ -151,7 +151,7 @@
     "version": "1.1.0",
     "minHostVersion": "2025.11.1",
     "description": "Trace multi-hop automation chains across Cloud Flows, Plugins, Webhooks, Classic Workflows, and Business Rules with an interactive Flowchart, Cascade Tree, Edge Table, and loop detection.",
-    "sizeBytes": 61238
+    "sizeBytes": 60777
   },
   {
     "wrName": "dvot_tablemap.html",
@@ -206,7 +206,7 @@
     "version": "1.0.0",
     "minHostVersion": "2025.11.1",
     "description": "Browse Dataverse Web Resources in a virtual folder tree, edit code inline or upload local files, preview images/SVGs, compare diffs, add to solutions, publish via PublishXml, and delete.",
-    "sizeBytes": 51055
+    "sizeBytes": 50748
   },
   {
     "wrName": "dvot_wrsearch.html",
@@ -248,9 +248,9 @@
     "icon": "📅",
     "category": "Flow",
     "version": "1.0.0",
-    "minHostVersion": "2025.11.0",
+    "minHostVersion": "2025.11.1",
     "description": "Visualise Power Automate cloud flow run history across a 7-day hourly timeline with response headers inspection.",
-    "sizeBytes": 69456
+    "sizeBytes": 60692
   },
   {
     "wrName": "dvot_flowcodeview.html",
@@ -261,7 +261,7 @@
     "version": "1.0.0",
     "minHostVersion": "2025.11.1",
     "description": "Decode Cloud Flow clientdata or Peek-Code JSON into a readable action tree by resolving OptionSet integer codes to labels and GUIDs to actual Dataverse record names.",
-    "sizeBytes": 84022
+    "sizeBytes": 83616
   },
   {
     "wrName": "dvot_flowstatediff.html",
@@ -272,7 +272,7 @@
     "version": "1.0.0",
     "minHostVersion": "2025.11.1",
     "description": "Snapshot Cloud Flow states before deployment and run a 3-pass semantic diff (Turned Off, Turned On, Renamed, Replaced Same-Name, Added, Removed) against live Dataverse or timestamped JSON backups.",
-    "sizeBytes": 54340
+    "sizeBytes": 53507
   },
   {
     "wrName": "dvot_flowschedules.html",
@@ -283,7 +283,7 @@
     "version": "1.1.0",
     "minHostVersion": "2025.11.1",
     "description": "List all Scheduled Power Automate Cloud Flows by Solution with decoded recurrence timing, time zone, state, and a chronological Timeline view of upcoming runs.",
-    "sizeBytes": 51634
+    "sizeBytes": 51393
   },
   {
     "wrName": "dvot_erd.html",
@@ -338,7 +338,7 @@
     "version": "1.2.0",
     "minHostVersion": "2025.11.1",
     "description": "Execute FetchXML queries (with paging-cookie pagination, aggregates, $batch fallback, XML formatting, JS/Xrm snippets, and CSV/JSON export).",
-    "sizeBytes": 20541
+    "sizeBytes": 20257
   },
   {
     "wrName": "dvot_webapi.html",
@@ -360,7 +360,7 @@
     "version": "1.0.0",
     "minHostVersion": "2025.11.1",
     "description": "Execute read-only T-SQL SELECT queries via Dataverse Web API (?sql=), auto-resolve FROM tables, expand SELECT * from metadata, follow @odata.nextLink paging, generate snippets, and export CSV/JSON.",
-    "sizeBytes": 27994
+    "sizeBytes": 27708
   },
   {
     "wrName": "dvot_fetchxmlbuilder.html",
@@ -371,7 +371,7 @@
     "version": "1.0.0",
     "minHostVersion": "2025.11.1",
     "description": "Build Dataverse FetchXML visually (tables, columns, link-entity joins, AND/OR filters, ordering, aggregates) or reverse-parse FetchXML, preview rows, and send to FetchXML Runner or SQL Query.",
-    "sizeBytes": 32175
+    "sizeBytes": 31932
   },
   {
     "wrName": "dvot_accesschecker.html",

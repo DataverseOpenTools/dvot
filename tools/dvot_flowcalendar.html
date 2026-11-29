@@ -17,7 +17,7 @@
     "icon":           "📅",
     "category":       "Flow",
     "author":         "Ashish Vishwakarma",
-    "minHostVersion": "2025.11.0"
+    "minHostVersion": "2025.11.1"
   }
   </script>
 
@@ -26,18 +26,6 @@
   ═══════════════════════════════════════════════════════════ -->
   <style>
     :root {
-      --bg:             #ffffff;
-      --bg-alt:         #f8f9fa;
-      --bg-card:        #ffffff;
-      --border:         #e1dfdd;
-      --border-subtle:  #edebe9;
-      --text:           #201f1e;
-      --text-sec:       #605e5c;
-      --text-muted:     #8a8886;
-      --primary:        #0078d4;
-      --primary-hover:  #106ebe;
-      --primary-subtle: #eff6fc;
-
       --status-succeeded: #107c10;
       --status-succeeded-bg: #dff6dd;
       --status-succeeded-border: #a1e29c;
@@ -62,24 +50,9 @@
       --hour-label:     #8a8886;
       --today-bg:       rgba(0, 120, 212, 0.04);
       --today-highlight: #0078d4;
-      --modal-overlay:  rgba(0, 0, 0, 0.45);
-      --shadow-sm:      0 1.6px 3.6px 0 rgba(0,0,0,0.13), 0 0.3px 0.9px 0 rgba(0,0,0,0.11);
-      --shadow-md:      0 6.4px 14.4px 0 rgba(0,0,0,0.13), 0 1.2px 3.6px 0 rgba(0,0,0,0.11);
     }
 
     body.dark {
-      --bg:             #1e1e1e;
-      --bg-alt:         #252526;
-      --bg-card:        #2d2d2d;
-      --border:         #3e3e42;
-      --border-subtle:  #333337;
-      --text:           #d4d4d4;
-      --text-sec:       #a6a6a6;
-      --text-muted:     #767676;
-      --primary:        #2886de;
-      --primary-hover:  #4797e2;
-      --primary-subtle: #19324d;
-
       --status-succeeded: #57b35e;
       --status-succeeded-bg: #1c361e;
       --status-succeeded-border: #28542c;
@@ -104,182 +77,22 @@
       --hour-label:     #767676;
       --today-bg:       rgba(40, 134, 222, 0.08);
       --today-highlight: #4da3ff;
-      --modal-overlay:  rgba(0, 0, 0, 0.7);
-      --shadow-sm:      0 2px 4px rgba(0,0,0,0.4);
-      --shadow-md:      0 8px 18px rgba(0,0,0,0.6);
     }
 
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { height: 100%; overflow: hidden; }
-    body {
-      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-      font-size: 13px;
-      background: var(--bg);
-      color: var(--text);
-      display: flex;
-      flex-direction: column;
-      user-select: none;
-    }
-
-    /* ─── Top Control Bar ─────────────────────────────────────────── */
-    .topbar {
-      padding: 10px 14px;
-      background: var(--bg-card);
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      flex-shrink: 0;
-    }
-
-    .row-primary {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    .tool-brand {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-weight: 600;
-      font-size: 15px;
-      color: var(--text);
-      white-space: nowrap;
-    }
+    body.dv-app { user-select: none; }
 
     .nav-group {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      background: var(--bg-alt);
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      padding: 2px;
+      display: flex; align-items: center; gap: 4px;
+      background: var(--bg-alt); border: 1px solid var(--border); border-radius: 4px; padding: 2px;
     }
+    .date-label { font-weight: 600; font-size: 13px; min-width: 175px; text-align: center; }
 
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 5px 11px;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      background: var(--bg-card);
-      color: var(--text);
-      font-family: inherit;
-      font-size: 12px;
-      cursor: pointer;
-      transition: all 0.15s ease;
-      white-space: nowrap;
-    }
-    .btn:hover:not(:disabled) {
-      background: var(--bg-alt);
-      border-color: var(--primary);
-    }
-    .btn:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-    .btn.primary {
-      background: var(--primary);
-      color: #fff;
-      border-color: var(--primary);
-    }
-    .btn.primary:hover:not(:disabled) {
-      background: var(--primary-hover);
-    }
-    .btn.icon-only {
-      padding: 5px 8px;
-    }
-    .btn.active {
-      background: var(--primary-subtle);
-      border-color: var(--primary);
-      color: var(--primary);
-      font-weight: 600;
-    }
+    .dv-chip.chip-succeeded { background: var(--status-succeeded-bg); color: var(--status-succeeded); border-color: var(--status-succeeded-border); }
+    .dv-chip.chip-failed    { background: var(--status-failed-bg); color: var(--status-failed); border-color: var(--status-failed-border); }
+    .dv-chip.chip-running   { background: var(--status-running-bg); color: var(--status-running); border-color: var(--status-running-border); }
+    .dv-chip.chip-cancelled { background: var(--status-cancelled-bg); color: var(--status-cancelled); border-color: var(--status-cancelled-border); }
+    .dv-chip.chip-timedout  { background: var(--status-timedout-bg); color: var(--status-timedout); border-color: var(--status-timedout-border); }
 
-    .date-label {
-      font-weight: 600;
-      font-size: 13px;
-      min-width: 175px;
-      text-align: center;
-    }
-
-    .spacer { flex: 1; }
-
-    .header-inspector-btn {
-      position: relative;
-    }
-    .badge-pill {
-      display: inline-block;
-      padding: 1px 6px;
-      border-radius: 10px;
-      font-size: 10px;
-      font-weight: 700;
-      background: var(--status-succeeded);
-      color: #fff;
-      margin-left: 4px;
-    }
-
-    /* ─── Second Row: Filter & Scope ──────────────────────────────── */
-    .row-filters {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-      font-size: 12px;
-    }
-
-    .filter-group {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      background: var(--bg-alt);
-      padding: 3px 6px;
-      border-radius: 4px;
-      border: 1px solid var(--border-subtle);
-    }
-
-    .filter-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 3px 8px;
-      border-radius: 12px;
-      font-size: 11px;
-      font-weight: 500;
-      cursor: pointer;
-      border: 1px solid transparent;
-      user-select: none;
-      transition: all 0.15s;
-    }
-    .filter-chip input { display: none; }
-    .filter-chip.chip-succeeded { background: var(--status-succeeded-bg); color: var(--status-succeeded); border-color: var(--status-succeeded-border); }
-    .filter-chip.chip-failed    { background: var(--status-failed-bg); color: var(--status-failed); border-color: var(--status-failed-border); }
-    .filter-chip.chip-running   { background: var(--status-running-bg); color: var(--status-running); border-color: var(--status-running-border); }
-    .filter-chip.chip-cancelled { background: var(--status-cancelled-bg); color: var(--status-cancelled); border-color: var(--status-cancelled-border); }
-    .filter-chip.chip-timedout  { background: var(--status-timedout-bg); color: var(--status-timedout); border-color: var(--status-timedout-border); }
-
-    .filter-chip.muted {
-      opacity: 0.35;
-      filter: grayscale(0.8);
-    }
-
-    .search-input, .select-flow {
-      padding: 4px 8px;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      font-family: inherit;
-      font-size: 12px;
-      background: var(--bg-card);
-      color: var(--text);
-    }
-    .search-input:focus, .select-flow:focus {
-      outline: none;
-      border-color: var(--primary);
-    }
     .search-input { width: 170px; }
     .select-flow  { max-width: 220px; text-overflow: ellipsis; }
 
@@ -528,210 +341,20 @@
       background: rgba(30, 30, 30, 0.75);
     }
     .empty-state .empty-icon { font-size: 40px; opacity: 0.8; }
-    .empty-state h3 { font-size: 16px; color: var(--text); }
-    .empty-state p { font-size: 13px; color: var(--text-sec); max-width: 320px; text-align: center; }
+    .empty-state h3 { font-size: 16px; color: var(--text); margin: 0; }
+    .empty-state p { font-size: 13px; color: var(--text-sec); max-width: 320px; text-align: center; margin: 0; }
     .empty-state .btn-load-sample { pointer-events: auto; }
 
-    /* ─── Bottom/Drawer: HTTP Telemetry & Headers Inspector ───────── */
-    .inspector-panel {
-      position: fixed;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      height: 290px;
-      background: var(--bg-card);
-      border-top: 2px solid var(--primary);
-      box-shadow: 0 -4px 16px rgba(0,0,0,0.18);
-      display: flex;
-      flex-direction: column;
-      z-index: 40;
-      transform: translateY(100%);
-      transition: transform 0.25s cubic-bezier(0.1, 0.9, 0.2, 1);
-    }
-    .inspector-panel.open {
-      transform: translateY(0);
-    }
-
-    .inspector-header {
-      padding: 8px 14px;
-      background: var(--bg-alt);
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      font-size: 12px;
-    }
-    .inspector-title {
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .inspector-body {
-      flex: 1;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      overflow: hidden;
-    }
-    .inspector-col {
-      padding: 10px 14px;
-      overflow-y: auto;
-      border-right: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .inspector-col:last-child { border-right: none; }
-    .inspector-col-title {
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      color: var(--text-muted);
-      margin-bottom: 4px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .headers-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 11px;
-      font-family: 'Cascadia Code', 'Consolas', monospace;
-    }
-    .headers-table td {
-      padding: 4px 6px;
-      border-bottom: 1px solid var(--border-subtle);
-      word-break: break-all;
-    }
-    .headers-table td.header-key {
-      font-weight: 600;
-      color: var(--primary);
-      width: 42%;
-      user-select: text;
-    }
-    .headers-table td.header-val {
-      color: var(--text);
-      user-select: text;
-    }
-    .headers-table tr.highlight-header td {
-      background: rgba(0, 120, 212, 0.08);
-      font-weight: 700;
-    }
-
-    .meta-code {
-      background: var(--bg-alt);
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      padding: 8px;
-      font-family: 'Cascadia Code', 'Consolas', monospace;
-      font-size: 11px;
-      overflow: auto;
-      white-space: pre-wrap;
-      user-select: text;
-      max-height: 180px;
-    }
-
-    /* ─── Modal: Run Details Card ─────────────────────────────────── */
-    .modal-overlay {
-      position: fixed;
-      inset: 0;
-      background: var(--modal-overlay);
-      z-index: 50;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-    }
-    .modal-overlay.open { display: flex; }
-
-    .modal-card {
-      background: var(--bg-card);
-      border-radius: 8px;
-      box-shadow: var(--shadow-md);
-      width: 580px;
-      max-width: 95vw;
-      max-height: 85vh;
-      display: flex;
-      flex-direction: column;
-      border: 1px solid var(--border);
-      overflow: hidden;
-    }
-
-    .modal-header {
-      padding: 14px 18px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: var(--bg-alt);
-    }
-    .modal-title-wrap {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .modal-title {
-      font-size: 15px;
-      font-weight: 600;
-      color: var(--text);
-    }
-
-    .modal-body {
-      padding: 16px 18px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      font-size: 12px;
-    }
-
-    .detail-grid {
-      display: grid;
-      grid-template-columns: 110px 1fr;
-      gap: 6px 12px;
-      font-size: 12px;
-    }
-    .detail-label {
-      font-weight: 600;
-      color: var(--text-sec);
-    }
-    .detail-val {
-      color: var(--text);
-      user-select: text;
-    }
-
+    .modal-title-wrap { display: flex; align-items: center; gap: 10px; }
+    .modal-title { font-size: 15px; font-weight: 600; color: var(--text); }
     .error-box {
-      background: var(--status-failed-bg);
-      border: 1px solid var(--status-failed-border);
-      border-radius: 4px;
-      padding: 10px;
-      color: var(--status-failed);
-      font-size: 11px;
-      font-family: 'Cascadia Code', 'Consolas', monospace;
-      white-space: pre-wrap;
-      user-select: text;
+      background: var(--status-failed-bg); border: 1px solid var(--status-failed-border);
+      border-radius: 4px; padding: 10px; color: var(--status-failed); font-size: 11px;
+      font-family: var(--dv-mono); white-space: pre-wrap; user-select: text;
     }
-
-    .modal-footer {
-      padding: 10px 18px;
-      border-top: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 8px;
-      background: var(--bg-alt);
-    }
-
     .status-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 2px 8px;
-      border-radius: 12px;
-      font-size: 11px;
-      font-weight: 600;
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+      border-radius: 12px; font-size: 11px; font-weight: 600;
     }
     .status-badge.status-succeeded { background: var(--status-succeeded-bg); color: var(--status-succeeded); }
     .status-badge.status-failed    { background: var(--status-failed-bg); color: var(--status-failed); }
@@ -740,42 +363,42 @@
     .status-badge.status-timedout  { background: var(--status-timedout-bg); color: var(--status-timedout); }
   </style>
 </head>
-<body>
+<body class="dv-app">
 
   <!-- ══════════════ TOP CONTROL BAR ══════════════ -->
-  <header class="topbar">
-    <div class="row-primary">
-      <div class="tool-brand">
+  <header class="dv-topbar">
+    <div class="dv-row" style="gap:12px;">
+      <div class="dv-brand">
         <span>📅</span> Flow Calendar
       </div>
 
       <!-- Navigation -->
       <div class="nav-group">
-        <button class="btn icon-only" id="btn-prev-week" title="Previous Week">◀</button>
-        <button class="btn" id="btn-today">Today</button>
-        <button class="btn icon-only" id="btn-next-week" title="Next Week">▶</button>
+        <button class="dv-btn dv-btn-icon" id="btn-prev-week" title="Previous Week">◀</button>
+        <button class="dv-btn" id="btn-today">Today</button>
+        <button class="dv-btn dv-btn-icon" id="btn-next-week" title="Next Week">▶</button>
       </div>
 
       <div class="date-label" id="date-range-display">Loading dates…</div>
 
-      <div class="spacer"></div>
+      <div class="dv-spacer"></div>
 
       <!-- Actions -->
-      <button class="btn" id="btn-refresh" title="Refresh run history from Dataverse">
+      <button class="dv-btn" id="btn-refresh" title="Refresh run history from Dataverse">
         <span id="spin-icon">↻</span> Refresh
       </button>
 
-      <button class="btn" id="btn-sample-toggle" title="Toggle sample runs if environment has none">
+      <button class="dv-btn" id="btn-sample-toggle" title="Toggle sample runs if environment has none">
         🧪 Sample Data
       </button>
 
-      <button class="btn header-inspector-btn" id="btn-toggle-inspector" title="View Dataverse HTTP Response Headers & Telemetry">
-        🌐 HTTP Headers <span class="badge-pill" id="http-status-pill">200 OK</span>
+      <button class="dv-btn" id="btn-toggle-inspector" title="View Dataverse HTTP Response Headers & Telemetry">
+        🌐 HTTP Headers <span class="dv-badge-pill" id="http-status-pill">200 OK</span>
       </button>
     </div>
 
     <!-- Second Row: Filters & Flow Selection -->
-    <div class="row-filters">
+    <div class="dv-row" style="font-size:12px;">
       <!-- Flow selector -->
       <select class="select-flow" id="flow-filter-select">
         <option value="ALL">All Flows (Loading…)</option>
@@ -783,31 +406,31 @@
 
       <input type="text" class="search-input" id="search-flow-input" placeholder="Filter by flow name…">
 
-      <div class="spacer"></div>
+      <div class="dv-spacer"></div>
 
       <!-- Status Checkbox Chips -->
-      <div class="filter-group">
-        <label class="filter-chip chip-succeeded" id="chip-succeeded">
+      <div class="dv-filter-group">
+        <label class="dv-chip chip-succeeded" id="chip-succeeded">
           <input type="checkbox" id="chk-succeeded" checked>
           <span>✔ Succeeded</span>
           <strong id="count-succeeded">0</strong>
         </label>
-        <label class="filter-chip chip-failed" id="chip-failed">
+        <label class="dv-chip chip-failed" id="chip-failed">
           <input type="checkbox" id="chk-failed" checked>
           <span>✖ Failed</span>
           <strong id="count-failed">0</strong>
         </label>
-        <label class="filter-chip chip-running" id="chip-running">
+        <label class="dv-chip chip-running" id="chip-running">
           <input type="checkbox" id="chk-running" checked>
           <span>⚡ Running</span>
           <strong id="count-running">0</strong>
         </label>
-        <label class="filter-chip chip-cancelled" id="chip-cancelled">
+        <label class="dv-chip chip-cancelled" id="chip-cancelled">
           <input type="checkbox" id="chk-cancelled" checked>
           <span>⊘ Cancelled</span>
           <strong id="count-cancelled">0</strong>
         </label>
-        <label class="filter-chip chip-timedout" id="chip-timedout">
+        <label class="dv-chip chip-timedout" id="chip-timedout">
           <input type="checkbox" id="chk-timedout" checked>
           <span>⏳ TimedOut</span>
           <strong id="count-timedout">0</strong>
@@ -840,36 +463,36 @@
       <div class="empty-icon">📅</div>
       <h3>No Flow Runs Found</h3>
       <p>There are no flow runs matching the filters for this 7-day period.</p>
-      <button class="btn primary btn-load-sample" id="btn-load-sample-empty">Load Sample Flow Runs</button>
+      <button class="dv-btn dv-btn-primary btn-load-sample" id="btn-load-sample-empty">Load Sample Flow Runs</button>
     </div>
   </main>
 
   <!-- ══════════════ RUN DETAILS MODAL ══════════════ -->
-  <div class="modal-overlay" id="detail-modal">
-    <div class="modal-card">
-      <div class="modal-header">
+  <div class="dv-overlay" id="detail-modal">
+    <div class="dv-modal-card" style="width:580px;max-height:85vh;">
+      <div class="dv-modal-hdr" style="padding:14px 18px;">
         <div class="modal-title-wrap">
           <span id="modal-status-badge" class="status-badge status-succeeded">Succeeded</span>
           <span class="modal-title" id="modal-flow-name">Flow Name</span>
         </div>
-        <button class="btn icon-only" id="modal-close-btn">✕</button>
+        <button class="dv-btn dv-btn-icon" id="modal-close-btn">✕</button>
       </div>
-      <div class="modal-body">
-        <div class="detail-grid">
-          <div class="detail-label">Run ID:</div>
-          <div class="detail-val" id="modal-run-id">—</div>
+      <div class="dv-modal-body" style="padding:16px 18px;">
+        <div class="dv-detail-grid">
+          <div class="dv-detail-lbl">Run ID:</div>
+          <div class="dv-detail-val" id="modal-run-id">—</div>
 
-          <div class="detail-label">Started:</div>
-          <div class="detail-val" id="modal-start-time">—</div>
+          <div class="dv-detail-lbl">Started:</div>
+          <div class="dv-detail-val" id="modal-start-time">—</div>
 
-          <div class="detail-label">Completed:</div>
-          <div class="detail-val" id="modal-end-time">—</div>
+          <div class="dv-detail-lbl">Completed:</div>
+          <div class="dv-detail-val" id="modal-end-time">—</div>
 
-          <div class="detail-label">Duration:</div>
-          <div class="detail-val" id="modal-duration">—</div>
+          <div class="dv-detail-lbl">Duration:</div>
+          <div class="dv-detail-val" id="modal-duration">—</div>
 
-          <div class="detail-label">Trigger:</div>
-          <div class="detail-val" id="modal-trigger">—</div>
+          <div class="dv-detail-lbl">Trigger:</div>
+          <div class="dv-detail-val" id="modal-trigger">—</div>
         </div>
 
         <!-- Cloud Flow Run Deep Link Section -->
@@ -883,50 +506,50 @@
             </div>
           </div>
           <div style="display:flex;gap:6px;align-items:center;">
-            <button class="btn" id="modal-copy-url" style="font-size:11px;">📋 Copy Run URL</button>
-            <a href="#" target="_blank" rel="noopener noreferrer" class="btn primary" id="modal-open-flow-run" style="text-decoration:none;font-size:11px;display:inline-flex;align-items:center;gap:4px;">
+            <button class="dv-btn" id="modal-copy-url" style="font-size:11px;">📋 Copy Run URL</button>
+            <a href="#" target="_blank" rel="noopener noreferrer" class="dv-btn dv-btn-primary" id="modal-open-flow-run" style="text-decoration:none;font-size:11px;">
               <span>🚀 Open Flow Run ↗</span>
             </a>
           </div>
         </div>
 
         <div id="modal-error-section" style="display:none;">
-          <div class="detail-label" style="margin-bottom:4px;color:var(--status-failed);">Error Message:</div>
+          <div class="dv-detail-lbl" style="margin-bottom:4px;color:var(--status-failed);">Error Message:</div>
           <div class="error-box" id="modal-error-text"></div>
         </div>
 
         <div>
-          <div class="detail-label" style="margin-bottom:4px;">OData Annotations &amp; Raw Record:</div>
-          <pre class="meta-code" id="modal-raw-json"></pre>
+          <div class="dv-detail-lbl" style="margin-bottom:4px;">OData Annotations &amp; Raw Record:</div>
+          <pre class="dv-code" style="max-height:180px;" id="modal-raw-json"></pre>
         </div>
       </div>
-      <div class="modal-footer">
-        <button class="btn" id="modal-copy-id">📋 Copy Run ID</button>
-        <button class="btn primary" id="modal-ok-btn">Close</button>
+      <div class="dv-modal-foot">
+        <button class="dv-btn" id="modal-copy-id">📋 Copy Run ID</button>
+        <button class="dv-btn dv-btn-primary" id="modal-ok-btn">Close</button>
       </div>
     </div>
   </div>
 
   <!-- ══════════════ HTTP HEADERS & TELEMETRY DRAWER ══════════════ -->
-  <aside class="inspector-panel" id="inspector-panel">
-    <div class="inspector-header">
-      <div class="inspector-title">
+  <aside class="dv-inspector" id="inspector-panel" style="height:290px;">
+    <div class="dv-inspector-hdr">
+      <div style="font-weight:700;display:flex;align-items:center;gap:6px;">
         <span>🌐</span> Dataverse HTTP Telemetry &amp; Response Headers
       </div>
-      <div class="spacer"></div>
+      <div class="dv-spacer"></div>
       <span id="inspector-summary" style="color:var(--text-sec);font-family:monospace;font-size:11px;">
         GET /api/data/v.../workflows
       </span>
-      <button class="btn icon-only" id="inspector-close-btn" title="Close drawer">✕</button>
+      <button class="dv-btn dv-btn-icon" id="inspector-close-btn" title="Close drawer">✕</button>
     </div>
-    <div class="inspector-body">
+    <div class="dv-inspector-body">
       <!-- Col 1: HTTP Response Headers -->
-      <div class="inspector-col">
-        <div class="inspector-col-title">
+      <div class="dv-inspector-col">
+        <div class="dv-inspector-col-title">
           <span>HTTP Response Headers</span>
-          <button class="btn icon-only" id="btn-copy-headers" title="Copy all headers">📋</button>
+          <button class="dv-btn dv-btn-icon" id="btn-copy-headers" title="Copy all headers">📋</button>
         </div>
-        <table class="headers-table">
+        <table class="dv-headers-table">
           <tbody id="headers-table-body">
             <!-- Headers injected here -->
           </tbody>
@@ -934,27 +557,27 @@
       </div>
 
       <!-- Col 2: Request Telemetry & Annotations -->
-      <div class="inspector-col">
-        <div class="inspector-col-title">
+      <div class="dv-inspector-col">
+        <div class="dv-inspector-col-title">
           <span>OData Annotations &amp; Performance</span>
         </div>
-        <div class="detail-grid" style="margin-bottom:6px;">
-          <div class="detail-label">Status:</div>
-          <div class="detail-val" id="tel-status">200 OK</div>
+        <div class="dv-detail-grid" style="margin-bottom:6px;">
+          <div class="dv-detail-lbl">Status:</div>
+          <div class="dv-detail-val" id="tel-status">200 OK</div>
 
-          <div class="detail-label">Latency:</div>
-          <div class="detail-val" id="tel-latency">120 ms</div>
+          <div class="dv-detail-lbl">Latency:</div>
+          <div class="dv-detail-val" id="tel-latency">120 ms</div>
 
-          <div class="detail-label">Endpoint:</div>
-          <div class="detail-val" id="tel-endpoint">/workflows</div>
+          <div class="dv-detail-lbl">Endpoint:</div>
+          <div class="dv-detail-val" id="tel-endpoint">/workflows</div>
 
-          <div class="detail-label">Prefer:</div>
-          <div class="detail-val" id="tel-prefer">odata.include-annotations="*"</div>
+          <div class="dv-detail-lbl">Prefer:</div>
+          <div class="dv-detail-val" id="tel-prefer">odata.include-annotations="*"</div>
         </div>
-        <div class="inspector-col-title" style="margin-top:4px;">
+        <div class="dv-inspector-col-title" style="margin-top:4px;">
           <span>Formatted Annotations Sample</span>
         </div>
-        <pre class="meta-code" id="annotations-sample">Annotations will appear here after API request...</pre>
+        <pre class="dv-code" style="max-height:180px;" id="annotations-sample">Annotations will appear here after API request...</pre>
       </div>
     </div>
   </aside>
@@ -1257,8 +880,8 @@
 
       for (const k of sortedKeys) {
         const tr = document.createElement('tr');
-        if (priorityHeaders.includes(k)) tr.className = 'highlight-header';
-        tr.innerHTML = `<td class="header-key">${esc(k)}</td><td class="header-val">${esc(lastTelemetry.headers[k])}</td>`;
+        if (priorityHeaders.includes(k)) tr.className = 'hi';
+        tr.innerHTML = `<td class="hk">${esc(k)}</td><td>${esc(lastTelemetry.headers[k])}</td>`;
         tbody.appendChild(tr);
       }
 
@@ -1274,7 +897,7 @@
     /* ─── 6. Data Loading Logic ─────────────────────────────── */
     async function loadFlowsAndRuns() {
       const spin = document.getElementById('spin-icon');
-      spin.style.animation = 'spin .7s linear infinite';
+      spin.style.animation = 'dv-spin .7s linear infinite';
 
       try {
         // Query 1: Cloud Flows (category eq 5 and type eq 1) with pagination

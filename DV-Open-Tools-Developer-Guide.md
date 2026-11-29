@@ -901,10 +901,10 @@ To keep tools ultra-lightweight without duplicating CSS resets, dark-mode tokens
 
 Add `class="dv-app"` on `<body>` to activate the host's full design system:
 
-- **Layout:** `.dv-toolbar`, `.dv-strip`, `.dv-split` (`.dv-pane-left`, `.dv-pane-right`), `.dv-scroll`, `.dv-pad`, `.dv-spacer`, `.dv-footer`
-- **Controls:** `.dv-btn`, `.dv-btn-primary`, `.dv-btn-sm`, `.dv-btn-danger`, `.dv-seg-group` / `.dv-seg-btn.active`, `.dv-tabs` / `.dv-tab-btn.active`, `.dv-field`, `.dv-input`, `.dv-select`, `.dv-textarea`
-- **Data Display:** `.dv-card` (`.dv-card-hdr`, `.dv-card-body`), `.dv-table`, `.dv-list-item`, `.dv-badge` (`.dv-b-ok`, `.dv-b-warn`, `.dv-b-err`, `.dv-b-info`, `.dv-b-muted`), `.dv-kv-grid` / `.dv-kv-card`, `.dv-code`, `.dv-empty`, `.dv-err-banner`, `.dv-pill`
-- **Modals:** `.dv-overlay` / `.dv-modal` / `.dv-modal-head`
+- **Layout:** `.dv-toolbar`, `.dv-topbar` / `.dv-row` / `.dv-brand`, `.dv-strip`, `.dv-split` (`.dv-pane-left`, `.dv-pane-right`), `.dv-scroll`, `.dv-pad`, `.dv-spacer`, `.dv-footer`
+- **Controls:** `.dv-btn`, `.dv-btn-primary`, `.dv-btn-sm`, `.dv-btn-icon`, `.dv-btn-danger`, `.dv-seg-group` / `.dv-seg-btn.active`, `.dv-tabs` / `.dv-tab-btn.active`, `.dv-filter-group` / `.dv-chip` (`.muted`), `.dv-field`, `.dv-input`, `.dv-select`, `.dv-textarea`, `.dv-code-editor`
+- **Data Display:** `.dv-card` (`.dv-card-hdr`, `.dv-card-body`), `.dv-table`, `.dv-list-item`, `.dv-badge` (`.dv-b-ok`, `.dv-b-warn`, `.dv-b-err`, `.dv-b-info`, `.dv-b-muted`), `.dv-badge-pill`, `.dv-spin`, `.dv-kv-grid` / `.dv-kv-card`, `.dv-detail-grid` (`.dv-detail-lbl`, `.dv-detail-val`), `.dv-code` (`.err`), `.dv-empty`, `.dv-err-banner`, `.dv-pill`
+- **Modals & Telemetry Inspector:** `.dv-overlay` / `.dv-modal-backdrop` (`.open`), `.dv-modal`, `.dv-modal-card`, `.dv-modal-head` / `.dv-modal-hdr`, `.dv-modal-body`, `.dv-modal-foot`, `.dv-inspector` (`.open`, `.dv-inspector-hdr`, `.dv-inspector-body`, `.dv-inspector-col`, `.dv-inspector-col-title`), `.dv-headers-table` (`td.hk`, `tr.hi`)
 
 ### `window.DV` Runtime API
 

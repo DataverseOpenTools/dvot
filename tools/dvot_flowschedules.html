@@ -34,13 +34,9 @@
     .row-click { cursor: pointer; }
 
     /* View Segmented Switcher & Timeline */
-    .view-switch { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-    .view-btn {
-      border: none; background: var(--bg-header); color: var(--text-sec);
-      padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
-    }
-    .view-btn + .view-btn { border-left: 1px solid var(--border); }
-    .view-btn.active { background: var(--accent, #0078d4); color: #fff; }
+    .dv-seg-group { border-radius: 6px; }
+    .dv-seg-btn { padding: 5px 10px; background: var(--bg-header); }
+    .dv-seg-btn + .dv-seg-btn { border-left: 1px solid var(--border); }
 
     .tl-wrap { display: none; flex-direction: column; gap: 14px; padding: 14px; }
     .tl-bar {
@@ -105,9 +101,9 @@
 
   <div class="dv-toolbar">
     <strong>⏰ Scheduled Cloud Flows</strong>
-    <div class="view-switch" role="group" aria-label="View mode">
-      <button type="button" class="view-btn active" id="view-table-btn">📋 Table</button>
-      <button type="button" class="view-btn" id="view-tl-btn">📈 Timeline</button>
+    <div class="dv-seg-group" role="group" aria-label="View mode">
+      <button type="button" class="dv-seg-btn active" id="view-table-btn">📋 Table</button>
+      <button type="button" class="dv-seg-btn" id="view-tl-btn">📈 Timeline</button>
     </div>
     <input type="text" id="f-search" placeholder="Filter by flow, solution, timing, timezone…" style="min-width:220px;">
     <select id="f-solution" style="max-width:200px;">

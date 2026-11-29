@@ -17,7 +17,7 @@
     "icon":           "🕒",
     "category":       "Diagnostics",
     "author":         "Ashish Vishwakarma",
-    "minHostVersion": "2025.11.0"
+    "minHostVersion": "2025.11.1"
   }
   </script>
 
@@ -26,18 +26,6 @@
   ═══════════════════════════════════════════════════════════ -->
   <style>
     :root {
-      --bg:             #ffffff;
-      --bg-alt:         #f8f9fa;
-      --bg-card:        #ffffff;
-      --border:         #e1dfdd;
-      --border-subtle:  #edebe9;
-      --text:           #201f1e;
-      --text-sec:       #605e5c;
-      --text-muted:     #8a8886;
-      --primary:        #0078d4;
-      --primary-hover:  #106ebe;
-      --primary-subtle: #eff6fc;
-
       --sev-success-bg: #dff6dd;
       --sev-success-color: #107c10;
       --sev-error-bg:   #fde7e9;
@@ -63,25 +51,9 @@
       --cat-solution-color: #0f766e;
       --cat-sync-bg:    rgba(100, 116, 139, 0.14);
       --cat-sync-color: #475569;
-
-      --modal-overlay:  rgba(0, 0, 0, 0.45);
-      --shadow-sm:      0 1.6px 3.6px 0 rgba(0,0,0,0.13), 0 0.3px 0.9px 0 rgba(0,0,0,0.11);
-      --shadow-md:      0 6.4px 14.4px 0 rgba(0,0,0,0.13), 0 1.2px 3.6px 0 rgba(0,0,0,0.11);
     }
 
     body.dark {
-      --bg:             #1e1e1e;
-      --bg-alt:         #252526;
-      --bg-card:        #2d2d2d;
-      --border:         #3e3e42;
-      --border-subtle:  #333337;
-      --text:           #d4d4d4;
-      --text-sec:       #a6a6a6;
-      --text-muted:     #767676;
-      --primary:        #2886de;
-      --primary-hover:  #4797e2;
-      --primary-subtle: #19324d;
-
       --sev-success-bg: #1c361e;
       --sev-success-color: #57b35e;
       --sev-error-bg:   #431c20;
@@ -107,101 +79,9 @@
       --cat-solution-color: #2dd4bf;
       --cat-sync-bg:    rgba(148, 163, 184, 0.2);
       --cat-sync-color: #cbd5e1;
-
-      --modal-overlay:  rgba(0, 0, 0, 0.7);
-      --shadow-sm:      0 2px 4px rgba(0,0,0,0.4);
-      --shadow-md:      0 8px 18px rgba(0,0,0,0.6);
     }
 
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { height: 100%; overflow: hidden; }
-    body {
-      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-      font-size: 13px;
-      background: var(--bg);
-      color: var(--text);
-      display: flex;
-      flex-direction: column;
-      user-select: none;
-    }
-
-    /* ─── Top Control Bar ─────────────────────────────────────────── */
-    .topbar {
-      padding: 10px 14px;
-      background: var(--bg-card);
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      flex-shrink: 0;
-    }
-
-    .row-primary {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    .tool-brand {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-weight: 600;
-      font-size: 15px;
-      white-space: nowrap;
-    }
-
-    .spacer { flex: 1; }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 12px;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      background: var(--bg-card);
-      color: var(--text);
-      font-family: inherit;
-      font-size: 12px;
-      cursor: pointer;
-      transition: all 0.15s ease;
-      white-space: nowrap;
-    }
-    .btn:hover:not(:disabled) {
-      background: var(--bg-alt);
-      border-color: var(--primary);
-    }
-    .btn:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-    .btn.primary {
-      background: var(--primary);
-      color: #fff;
-      border-color: var(--primary);
-    }
-    .btn.primary:hover:not(:disabled) {
-      background: var(--primary-hover);
-    }
-    .btn.icon-only {
-      padding: 5px 8px;
-    }
-
-    .select-range, .search-input {
-      padding: 5px 9px;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      font-family: inherit;
-      font-size: 12px;
-      background: var(--bg-card);
-      color: var(--text);
-    }
-    .select-range:focus, .search-input:focus {
-      outline: none;
-      border-color: var(--primary);
-    }
+    body.dv-app { user-select: none; }
     .search-input { width: 220px; }
 
     /* ─── Granular Time Selection Controls ─── */
@@ -240,11 +120,6 @@
     }
     .dt-input:focus {
       border-color: var(--primary);
-    }
-    .btn.btn-sm {
-      padding: 3px 8px;
-      font-size: 11px;
-      line-height: 1.2;
     }
 
     /* ─── Multi-Select Filter Controls ─────────────────────────────── */
@@ -474,37 +349,6 @@
       font-style: italic;
     }
 
-    .badge-pill {
-      display: inline-block;
-      padding: 1px 6px;
-      border-radius: 10px;
-      font-size: 10px;
-      font-weight: 700;
-      background: var(--sev-success-color);
-      color: #fff;
-      margin-left: 4px;
-    }
-
-    /* ─── Second Row: Category & Severity Filters ─────────────────── */
-    .row-filters {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-      font-size: 12px;
-    }
-
-    .filter-group {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      background: var(--bg-alt);
-      padding: 3px 6px;
-      border-radius: 4px;
-      border: 1px solid var(--border-subtle);
-      flex-wrap: wrap;
-    }
-
     .cat-actions-group {
       display: inline-flex;
       align-items: center;
@@ -549,53 +393,14 @@
       cursor: not-allowed;
     }
 
-    .filter-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 3px 8px;
-      border-radius: 12px;
-      font-size: 11px;
-      font-weight: 500;
-      cursor: pointer;
-      border: 1px solid transparent;
-      user-select: none;
-      transition: all 0.15s;
-    }
-    .filter-chip input { display: none; }
-    .filter-chip.chip-audit    { background: var(--cat-audit-bg); color: var(--cat-audit-color); }
-    .filter-chip.chip-plugin   { background: var(--cat-plugin-bg); color: var(--cat-plugin-color); }
-    .filter-chip.chip-flow     { background: var(--cat-flow-bg); color: var(--cat-flow-color); }
-    .filter-chip.chip-workflow { background: var(--cat-workflow-bg); color: var(--cat-workflow-color); }
-    .filter-chip.chip-action   { background: var(--cat-action-bg); color: var(--cat-action-color); }
-    .filter-chip.chip-job      { background: var(--cat-job-bg); color: var(--cat-job-color); }
-    .filter-chip.chip-solution { background: var(--cat-solution-bg); color: var(--cat-solution-color); }
-    .filter-chip.chip-sync     { background: var(--cat-sync-bg); color: var(--cat-sync-color); }
-
-    .filter-chip.muted {
-      opacity: 0.35;
-      filter: grayscale(0.8);
-    }
-
-    .seg-group {
-      display: inline-flex;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      overflow: hidden;
-      background: var(--bg-alt);
-    }
-    .seg-btn {
-      padding: 4px 10px;
-      font-size: 11px;
-      font-weight: 600;
-      border: none;
-      background: transparent;
-      color: var(--text-sec);
-      cursor: pointer;
-      transition: all 0.1s;
-    }
-    .seg-btn:hover { color: var(--text); }
-    .seg-btn.active { background: var(--primary); color: #fff; }
+    .dv-chip.chip-audit    { background: var(--cat-audit-bg); color: var(--cat-audit-color); }
+    .dv-chip.chip-plugin   { background: var(--cat-plugin-bg); color: var(--cat-plugin-color); }
+    .dv-chip.chip-flow     { background: var(--cat-flow-bg); color: var(--cat-flow-color); }
+    .dv-chip.chip-workflow { background: var(--cat-workflow-bg); color: var(--cat-workflow-color); }
+    .dv-chip.chip-action   { background: var(--cat-action-bg); color: var(--cat-action-color); }
+    .dv-chip.chip-job      { background: var(--cat-job-bg); color: var(--cat-job-color); }
+    .dv-chip.chip-solution { background: var(--cat-solution-bg); color: var(--cat-solution-color); }
+    .dv-chip.chip-sync     { background: var(--cat-sync-bg); color: var(--cat-sync-color); }
 
     /* ─── KPI Metrics Ribbon ──────────────────────────────────────── */
     .kpi-ribbon {
@@ -629,28 +434,15 @@
     .content-area::-webkit-scrollbar { width: 8px; height: 8px; }
     .content-area::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
 
-    .timeline-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 12px;
-      text-align: left;
-    }
     .timeline-table th {
-      position: sticky;
-      top: 0;
-      background: var(--bg-alt);
       border-bottom: 2px solid var(--border);
       padding: 8px 12px;
-      font-weight: 600;
-      color: var(--text-sec);
-      white-space: nowrap;
       z-index: 5;
       cursor: pointer;
     }
     .timeline-table th:hover { color: var(--text); }
     .timeline-table td {
       padding: 7px 12px;
-      border-bottom: 1px solid var(--border-subtle);
       white-space: nowrap;
       vertical-align: middle;
     }
@@ -719,69 +511,13 @@
       text-overflow: ellipsis;
     }
 
-    /* ─── Detail Modal ────────────────────────────────────────────── */
-    .modal-overlay {
-      position: fixed;
-      inset: 0;
-      background: var(--modal-overlay);
-      z-index: 50;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-    }
-    .modal-overlay.open { display: flex; }
-
-    .modal-card {
-      background: var(--bg-card);
-      border-radius: 8px;
-      box-shadow: var(--shadow-md);
-      width: 980px;
-      max-width: 95vw;
-      max-height: 92vh;
-      display: flex;
-      flex-direction: column;
-      border: 1px solid var(--border);
-      overflow: hidden;
-    }
-    .modal-header {
-      padding: 14px 18px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      background: var(--bg-alt);
-    }
-    .modal-body {
-      padding: 16px 18px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      font-size: 12px;
-    }
-    .modal-footer {
-      padding: 10px 18px;
-      border-top: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 8px;
-      background: var(--bg-alt);
-    }
-
-    .detail-grid {
-      display: grid;
-      grid-template-columns: 105px 1fr 105px 1fr;
-      gap: 6px 14px;
-      font-size: 12px;
-    }
+    .dv-seg-btn { padding: 4px 10px; font-size: 11px; }
+    .et-detail-grid { grid-template-columns: 105px 1fr 105px 1fr; gap: 6px 14px; }
     @media (max-width: 720px) {
-      .detail-grid { grid-template-columns: 105px 1fr; }
+      .et-detail-grid { grid-template-columns: 105px 1fr; }
     }
-    .detail-label { font-weight: 600; color: var(--text-sec); }
-    .detail-val { color: var(--text); user-select: text; word-break: break-word; }
+    #detail-modal .dv-code { max-height: 180px; }
+    #detail-modal .dv-code.err { background: var(--sev-error-bg); color: var(--sev-error-color); }
 
     /* Scope Banner above main table */
     .scope-banner {
@@ -874,60 +610,14 @@
       white-space: nowrap;
       display: inline-block;
     }
-
-    .code-block {
-      background: var(--bg-alt);
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      padding: 8px;
-      font-family: 'Cascadia Code', 'Consolas', monospace;
-      font-size: 11px;
-      overflow: auto;
-      white-space: pre-wrap;
-      user-select: text;
-      max-height: 180px;
-    }
-    .error-block {
-      background: var(--sev-error-bg);
-      border: 1px solid var(--border);
-      color: var(--sev-error-color);
-    }
-
-    /* ─── Bottom Telemetry Drawer ─────────────────────────────────── */
-    .inspector-panel {
-      position: fixed; left: 0; right: 0; bottom: 0; height: 280px;
-      background: var(--bg-card); border-top: 2px solid var(--primary);
-      box-shadow: 0 -4px 16px rgba(0,0,0,0.18);
-      display: flex; flex-direction: column; z-index: 40;
-      transform: translateY(100%); transition: transform 0.22s ease;
-    }
-    .inspector-panel.open { transform: translateY(0); }
-    .inspector-header {
-      padding: 8px 14px; background: var(--bg-alt); border-bottom: 1px solid var(--border);
-      display: flex; align-items: center; gap: 12px; font-size: 12px;
-    }
-    .inspector-body { flex: 1; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; }
-    .inspector-col { padding: 10px 14px; overflow-y: auto; border-right: 1px solid var(--border); }
-    .inspector-col:last-child { border-right: none; }
-    .headers-table { width: 100%; border-collapse: collapse; font-size: 11px; font-family: monospace; }
-    .headers-table td { padding: 4px 6px; border-bottom: 1px solid var(--border-subtle); word-break: break-all; }
-    .headers-table td.hk { font-weight: 600; color: var(--primary); width: 42%; }
-
-    /* Spinner */
-    .spin {
-      display: inline-block; width: 12px; height: 12px;
-      border: 2px solid var(--border); border-top-color: var(--primary);
-      border-radius: 50%; animation: spin .7s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
   </style>
 </head>
-<body>
+<body class="dv-app">
 
   <!-- ══════════════ TOP CONTROL BAR ══════════════ -->
-  <header class="topbar">
-    <div class="row-primary">
-      <div class="tool-brand">
+  <header class="dv-topbar" style="gap:10px;">
+    <div class="dv-row" style="gap:12px;">
+      <div class="dv-brand">
         <span>🕒</span> Environment Timeline
       </div>
 
@@ -953,40 +643,40 @@
           <label class="dt-label" for="dt-to">To:
             <input type="datetime-local" step="1" class="dt-input" id="dt-to" title="End date & time (local)">
           </label>
-          <button class="btn btn-sm primary" id="btn-apply-range" title="Query Dataverse for this custom window">Apply</button>
-          <button class="btn btn-sm" id="btn-set-now" title="Set 'To' time to current time">⏱️ Now</button>
+          <button class="dv-btn dv-btn-sm dv-btn-primary" id="btn-apply-range" title="Query Dataverse for this custom window">Apply</button>
+          <button class="dv-btn dv-btn-sm" id="btn-set-now" title="Set 'To' time to current time">⏱️ Now</button>
         </div>
       </div>
 
-      <button class="btn" id="btn-refresh" title="Reload event logs from Dataverse">
+      <button class="dv-btn" id="btn-refresh" title="Reload event logs from Dataverse">
         <span id="spin-icon">↻</span> Refresh
       </button>
 
-      <div class="spacer"></div>
+      <div class="dv-spacer"></div>
 
-      <button class="btn" id="btn-export-csv" title="Export events to CSV for CAB or post-mortem">
+      <button class="dv-btn" id="btn-export-csv" title="Export events to CSV for CAB or post-mortem">
         📥 Export CSV
       </button>
 
-      <button class="btn" id="btn-sample-toggle" title="Load sample logs if environment has no recent events">
+      <button class="dv-btn" id="btn-sample-toggle" title="Load sample logs if environment has no recent events">
         🧪 Sample Data
       </button>
 
-      <button class="btn" id="btn-toggle-inspector" title="View HTTP Response Headers & Telemetry">
-        🌐 HTTP Headers <span class="badge-pill" id="http-status-pill">200 OK</span>
+      <button class="dv-btn" id="btn-toggle-inspector" title="View HTTP Response Headers & Telemetry">
+        🌐 HTTP Headers <span class="dv-badge-pill" id="http-status-pill">200 OK</span>
       </button>
     </div>
 
     <!-- Secondary Row: Filters -->
-    <div class="row-filters">
+    <div class="dv-row" style="font-size:12px;">
       <!-- Search Input -->
       <input type="text" class="search-input" id="search-input" placeholder="Search event, user, entity, error…">
 
       <!-- Severity Segment -->
-      <div class="seg-group">
-        <button class="seg-btn active" data-sev="all">All Events</button>
-        <button class="seg-btn" data-sev="errors">🔴 Errors Only (<span id="count-sev-errors">0</span>)</button>
-        <button class="seg-btn" data-sev="warnings">🟡 Warnings (<span id="count-sev-warnings">0</span>)</button>
+      <div class="dv-seg-group">
+        <button class="dv-seg-btn active" data-sev="all">All Events</button>
+        <button class="dv-seg-btn" data-sev="errors">🔴 Errors Only (<span id="count-sev-errors">0</span>)</button>
+        <button class="dv-seg-btn" data-sev="warnings">🟡 Warnings (<span id="count-sev-warnings">0</span>)</button>
       </div>
 
       <!-- Audit-Specific Operation & Table Filters (Multi-Select) -->
@@ -1037,43 +727,43 @@
         </div>
       </div>
 
-      <div class="spacer"></div>
+      <div class="dv-spacer"></div>
 
       <!-- Category Filter Chips -->
-      <div class="filter-group">
+      <div class="dv-filter-group">
         <div class="cat-actions-group">
           <button type="button" class="cat-action-btn" id="btn-cat-select-all" title="Select all categories">Select All</button>
           <button type="button" class="cat-action-btn" id="btn-cat-unselect-all" title="Unselect all categories">Unselect All</button>
         </div>
-        <label class="filter-chip chip-audit" id="chip-audit" title="Alt+Click to solo Audits">
+        <label class="dv-chip chip-audit" id="chip-audit" title="Alt+Click to solo Audits">
           <input type="checkbox" id="chk-audit" checked>
           <span>🛡️ Audits</span> <strong id="cnt-audit">0</strong>
         </label>
-        <label class="filter-chip chip-plugin" id="chip-plugin" title="Alt+Click to solo Plugins">
+        <label class="dv-chip chip-plugin" id="chip-plugin" title="Alt+Click to solo Plugins">
           <input type="checkbox" id="chk-plugin" checked>
           <span>🧩 Plugins</span> <strong id="cnt-plugin">0</strong>
         </label>
-        <label class="filter-chip chip-flow" id="chip-flow" title="Power Automate Cloud Flows (Alt+Click to solo)">
+        <label class="dv-chip chip-flow" id="chip-flow" title="Power Automate Cloud Flows (Alt+Click to solo)">
           <input type="checkbox" id="chk-flow" checked>
           <span>⚡ Cloud Flows</span> <strong id="cnt-flow">0</strong>
         </label>
-        <label class="filter-chip chip-workflow" id="chip-workflow" title="Classic Background/Real-time Workflows & BPFs (Alt+Click to solo)">
+        <label class="dv-chip chip-workflow" id="chip-workflow" title="Classic Background/Real-time Workflows & BPFs (Alt+Click to solo)">
           <input type="checkbox" id="chk-workflow" checked>
           <span>⚙️ Workflows</span> <strong id="cnt-workflow">0</strong>
         </label>
-        <label class="filter-chip chip-action" id="chip-action" title="Custom Process Actions (Alt+Click to solo)">
+        <label class="dv-chip chip-action" id="chip-action" title="Custom Process Actions (Alt+Click to solo)">
           <input type="checkbox" id="chk-action" checked>
           <span>🎯 Actions</span> <strong id="cnt-action">0</strong>
         </label>
-        <label class="filter-chip chip-job" id="chip-job" title="System Jobs: Bulk Delete, Import, Rollup (Alt+Click to solo)">
+        <label class="dv-chip chip-job" id="chip-job" title="System Jobs: Bulk Delete, Import, Rollup (Alt+Click to solo)">
           <input type="checkbox" id="chk-job" checked>
           <span>🔧 Jobs</span> <strong id="cnt-job">0</strong>
         </label>
-        <label class="filter-chip chip-solution" id="chip-solution" title="Alt+Click to solo Solutions">
+        <label class="dv-chip chip-solution" id="chip-solution" title="Alt+Click to solo Solutions">
           <input type="checkbox" id="chk-solution" checked>
           <span>📦 Solutions</span> <strong id="cnt-solution">0</strong>
         </label>
-        <label class="filter-chip chip-sync" id="chip-sync" title="Alt+Click to solo Sync Logs">
+        <label class="dv-chip chip-sync" id="chip-sync" title="Alt+Click to solo Sync Logs">
           <input type="checkbox" id="chk-sync" checked>
           <span>📧 Sync Logs</span> <strong id="cnt-sync">0</strong>
         </label>
@@ -1114,7 +804,7 @@
   <main class="content-area">
     <div id="scope-banner" class="scope-banner" style="display:none;">
       <div id="scope-banner-text">Scoped to execution window</div>
-      <button class="btn btn-sm" id="btn-restore-scope">← Restore Full Window</button>
+      <button class="dv-btn dv-btn-sm" id="btn-restore-scope">← Restore Full Window</button>
     </div>
     <table class="timeline-table">
       <thead>
@@ -1139,54 +829,54 @@
   </main>
 
   <!-- ══════════════ EVENT DETAIL MODAL ══════════════ -->
-  <div class="modal-overlay" id="detail-modal">
-    <div class="modal-card">
-      <div class="modal-header">
+  <div class="dv-overlay" id="detail-modal">
+    <div class="dv-modal-card" style="width:980px;max-height:92vh;">
+      <div class="dv-modal-hdr" style="padding:14px 18px;">
         <div style="display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap;">
-          <button class="btn btn-sm" id="md-back-btn" style="display:none;">← Back</button>
+          <button class="dv-btn dv-btn-sm" id="md-back-btn" style="display:none;">← Back</button>
           <span id="md-cat-badge" class="badge-cat cat-plugin">Plugin</span>
           <span id="md-sev-badge" class="badge-sev error">Error</span>
           <strong id="md-title" style="font-size:14px;color:var(--text);">Event Title</strong>
         </div>
-        <button class="btn icon-only" id="md-close-btn">✕</button>
+        <button class="dv-btn dv-btn-icon" id="md-close-btn">✕</button>
       </div>
-      <div class="modal-body">
-        <div class="detail-grid">
-          <div class="detail-label">Start Time:</div>
-          <div class="detail-val" id="md-start">—</div>
+      <div class="dv-modal-body" style="padding:16px 18px;">
+        <div class="dv-detail-grid et-detail-grid">
+          <div class="dv-detail-lbl">Start Time:</div>
+          <div class="dv-detail-val" id="md-start">—</div>
 
-          <div class="detail-label">End Time:</div>
-          <div class="detail-val" id="md-end">—</div>
+          <div class="dv-detail-lbl">End Time:</div>
+          <div class="dv-detail-val" id="md-end">—</div>
 
-          <div class="detail-label">Timestamp:</div>
-          <div class="detail-val" id="md-time">—</div>
+          <div class="dv-detail-lbl">Timestamp:</div>
+          <div class="dv-detail-val" id="md-time">—</div>
 
-          <div class="detail-label">Duration:</div>
-          <div class="detail-val" id="md-duration">—</div>
+          <div class="dv-detail-lbl">Duration:</div>
+          <div class="dv-detail-val" id="md-duration">—</div>
 
-          <div class="detail-label">Entity / Scope:</div>
-          <div class="detail-val" id="md-entity">—</div>
+          <div class="dv-detail-lbl">Entity / Scope:</div>
+          <div class="dv-detail-val" id="md-entity">—</div>
 
-          <div class="detail-label">Initiated By:</div>
-          <div class="detail-val" id="md-user">—</div>
+          <div class="dv-detail-lbl">Initiated By:</div>
+          <div class="dv-detail-val" id="md-user">—</div>
 
-          <div class="detail-label">Event ID:</div>
-          <div class="detail-val" id="md-id" style="font-family:monospace;font-size:11px;grid-column:span 1;">—</div>
+          <div class="dv-detail-lbl">Event ID:</div>
+          <div class="dv-detail-val" id="md-id" style="font-family:monospace;font-size:11px;grid-column:span 1;">—</div>
         </div>
 
         <!-- Error Section -->
         <div id="md-error-sec" style="display:none;">
-          <div class="detail-label" style="color:var(--sev-error-color);margin-bottom:4px;">Error Details &amp; Stack Trace:</div>
-          <pre class="code-block error-block" id="md-error-text"></pre>
+          <div class="dv-detail-lbl" style="color:var(--sev-error-color);margin-bottom:4px;">Error Details &amp; Stack Trace:</div>
+          <pre class="dv-code err" id="md-error-text"></pre>
         </div>
 
         <!-- Traces or Custom Message Section -->
         <div id="md-trace-sec" style="display:none;">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
-            <div class="detail-label">Execution Traces / Message Block:</div>
-            <button class="btn" id="md-open-plugin-cascade" style="display:none;padding:2px 8px;font-size:11px;">🔗 Open Cascade in Plugin Trace Logs</button>
+            <div class="dv-detail-lbl">Execution Traces / Message Block:</div>
+            <button class="dv-btn" id="md-open-plugin-cascade" style="display:none;padding:2px 8px;font-size:11px;">🔗 Open Cascade in Plugin Trace Logs</button>
           </div>
-          <pre class="code-block" id="md-trace-text"></pre>
+          <pre class="dv-code" id="md-trace-text"></pre>
         </div>
 
         <!-- Audited Record Quick-Open Card -->
@@ -1199,9 +889,9 @@
               <div id="md-audit-rec-meta" style="font-size:11px;color:var(--text-sec);font-family:monospace;margin-top:2px;">—</div>
             </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-              <button class="btn btn-sm" id="md-audit-copy-url">📋 Copy Record URL</button>
-              <button class="btn btn-sm" id="md-audit-inspect-btn">🔎 Inspect in Record Inspector</button>
-              <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sm primary" id="md-audit-open-btn" style="text-decoration:none;display:inline-flex;align-items:center;gap:4px;">
+              <button class="dv-btn dv-btn-sm" id="md-audit-copy-url">📋 Copy Record URL</button>
+              <button class="dv-btn dv-btn-sm" id="md-audit-inspect-btn">🔎 Inspect in Record Inspector</button>
+              <a href="#" target="_blank" rel="noopener noreferrer" class="dv-btn dv-btn-sm dv-btn-primary" id="md-audit-open-btn" style="text-decoration:none;">
                 📄 Open Record ↗
               </a>
             </div>
@@ -1211,7 +901,7 @@
         <!-- Pre/Post Audit Field Changes Diff Section -->
         <div id="md-audit-diff-sec" style="display:none;margin-top:8px;">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
-            <div class="detail-label" style="font-weight:700;color:var(--text);display:flex;align-items:center;gap:6px;">
+            <div class="dv-detail-lbl" style="font-weight:700;color:var(--text);display:flex;align-items:center;gap:6px;">
               <span>🔄</span> Pre &amp; Post Data Changes (Diff):
             </div>
             <span id="md-audit-diff-status" style="font-size:11px;color:var(--text-sec);font-family:monospace;"></span>
@@ -1231,8 +921,8 @@
               </div>
             </div>
             <div style="display:flex;gap:6px;align-items:center;">
-              <button class="btn" id="md-flow-copy-url" style="font-size:11px;">📋 Copy Run URL</button>
-              <a href="#" target="_blank" rel="noopener noreferrer" class="btn primary" id="md-flow-open-btn" style="text-decoration:none;font-size:11px;display:inline-flex;align-items:center;gap:4px;">
+              <button class="dv-btn" id="md-flow-copy-url" style="font-size:11px;">📋 Copy Run URL</button>
+              <a href="#" target="_blank" rel="noopener noreferrer" class="dv-btn dv-btn-primary" id="md-flow-open-btn" style="text-decoration:none;font-size:11px;">
                 <span>🚀 Open Flow Run ↗</span>
               </a>
             </div>
@@ -1254,8 +944,8 @@
               <div id="md-drilldown-status" style="font-size:11px;color:var(--text-sec);margin-top:2px;">—</div>
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <button class="btn btn-sm" id="md-drilldown-refresh" title="Re-query Dataverse for this exact time window">↻ Re-query Window</button>
-              <button class="btn btn-sm primary" id="md-scope-btn" title="Filter the main timeline table to this exact execution window">🔍 Scope Main Timeline</button>
+              <button class="dv-btn dv-btn-sm" id="md-drilldown-refresh" title="Re-query Dataverse for this exact time window">↻ Re-query Window</button>
+              <button class="dv-btn dv-btn-sm dv-btn-primary" id="md-scope-btn" title="Filter the main timeline table to this exact execution window">🔍 Scope Main Timeline</button>
             </div>
           </div>
           <div class="dd-controls">
@@ -1293,42 +983,42 @@
 
         <!-- Raw JSON -->
         <div>
-          <div class="detail-label" style="margin-bottom:4px;">Raw Event Record:</div>
-          <pre class="code-block" id="md-raw-json"></pre>
+          <div class="dv-detail-lbl" style="margin-bottom:4px;">Raw Event Record:</div>
+          <pre class="dv-code" id="md-raw-json"></pre>
         </div>
       </div>
-      <div class="modal-footer">
-        <button class="btn" id="md-copy-id">📋 Copy ID</button>
-        <button class="btn primary" id="md-ok-btn">Close</button>
+      <div class="dv-modal-foot">
+        <button class="dv-btn" id="md-copy-id">📋 Copy ID</button>
+        <button class="dv-btn dv-btn-primary" id="md-ok-btn">Close</button>
       </div>
     </div>
   </div>
 
   <!-- ══════════════ HTTP HEADERS & TELEMETRY DRAWER ══════════════ -->
-  <aside class="inspector-panel" id="inspector-panel">
-    <div class="inspector-header">
+  <aside class="dv-inspector" id="inspector-panel" style="height:280px;">
+    <div class="dv-inspector-hdr">
       <strong>🌐 Dataverse HTTP Telemetry &amp; Response Headers</strong>
-      <div class="spacer"></div>
+      <div class="dv-spacer"></div>
       <span id="tel-summary" style="font-family:monospace;font-size:11px;color:var(--text-sec);">200 OK</span>
-      <button class="btn icon-only" id="inspector-close-btn">✕</button>
+      <button class="dv-btn dv-btn-icon" id="inspector-close-btn">✕</button>
     </div>
-    <div class="inspector-body">
-      <div class="inspector-col">
-        <div style="font-weight:700;font-size:11px;color:var(--text-muted);margin-bottom:6px;display:flex;justify-content:space-between;">
+    <div class="dv-inspector-body">
+      <div class="dv-inspector-col">
+        <div class="dv-inspector-col-title">
           <span>HTTP Response Headers</span>
-          <button class="btn icon-only" id="btn-copy-headers" title="Copy headers">📋</button>
+          <button class="dv-btn dv-btn-icon" id="btn-copy-headers" title="Copy headers">📋</button>
         </div>
-        <table class="headers-table">
+        <table class="dv-headers-table">
           <tbody id="headers-tbody"></tbody>
         </table>
       </div>
-      <div class="inspector-col">
+      <div class="dv-inspector-col">
         <div style="font-weight:700;font-size:11px;color:var(--text-muted);margin-bottom:6px;">Performance &amp; Throttling</div>
-        <div class="detail-grid">
-          <div class="detail-label">Status:</div><div class="detail-val" id="tel-status">200 OK</div>
-          <div class="detail-label">Latency:</div><div class="detail-val" id="tel-latency">110 ms</div>
-          <div class="detail-label">Rate Limit:</div><div class="detail-val" id="tel-rate">—</div>
-          <div class="detail-label">Endpoint:</div><div class="detail-val" id="tel-endpoint">/audits</div>
+        <div class="dv-detail-grid">
+          <div class="dv-detail-lbl">Status:</div><div class="dv-detail-val" id="tel-status">200 OK</div>
+          <div class="dv-detail-lbl">Latency:</div><div class="dv-detail-val" id="tel-latency">110 ms</div>
+          <div class="dv-detail-lbl">Rate Limit:</div><div class="dv-detail-val" id="tel-rate">—</div>
+          <div class="dv-detail-lbl">Endpoint:</div><div class="dv-detail-val" id="tel-endpoint">/audits</div>
         </div>
       </div>
     </div>
@@ -1921,7 +1611,7 @@
       }
 
       const spin = document.getElementById('spin-icon');
-      spin.style.animation = 'spin .7s linear infinite';
+      spin.style.animation = 'dv-spin .7s linear infinite';
       isSample = false;
 
       const uniqueEvents = await fetchEventsForWindow(fromIso, toIso, false);
@@ -2263,7 +1953,7 @@
       }
 
       // 4. Fallback: Generic JSON
-      container.innerHTML = `<pre class="code-block">${esc(JSON.stringify(detail, null, 2))}</pre>`;
+      container.innerHTML = `<pre class="dv-code">${esc(JSON.stringify(detail, null, 2))}</pre>`;
     }
 
     const ASYNC_OP_TYPES = {
@@ -2981,7 +2671,7 @@
       const dateStr = ev.time.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
       let actionHtml = `
-        <button class="btn icon-only" style="padding:2px 6px;font-size:11px;" title="View event details">🔍</button>
+        <button class="dv-btn dv-btn-icon" style="padding:2px 6px;font-size:11px;" title="View event details">🔍</button>
       `;
 
       const procUrl = getProcessUrl(ev);
@@ -2996,8 +2686,8 @@
           tooltip = 'Open Workflow in Dataverse (new tab)';
         }
         actionHtml = `
-          <a href="${esc(procUrl)}" target="_blank" rel="noopener noreferrer" class="btn icon-only" style="padding:2px 6px;font-size:11px;text-decoration:none;color:var(--primary);margin-right:2px;" title="${tooltip}" onclick="event.stopPropagation();">${icon}</a>
-          <button class="btn icon-only" style="padding:2px 6px;font-size:11px;" title="View event details">🔍</button>
+          <a href="${esc(procUrl)}" target="_blank" rel="noopener noreferrer" class="dv-btn dv-btn-icon" style="padding:2px 6px;font-size:11px;text-decoration:none;color:var(--primary);margin-right:2px;" title="${tooltip}" onclick="event.stopPropagation();">${icon}</a>
+          <button class="dv-btn dv-btn-icon" style="padding:2px 6px;font-size:11px;" title="View event details">🔍</button>
         `;
       } else if (ev.category === 'audit') {
         const auditTarget = getAuditRecordTarget(ev);
@@ -3007,13 +2697,13 @@
             ? `Open deleted ${auditTarget.entity} record in Dataverse (may no longer exist)`
             : `Open ${auditTarget.entity} record in Dataverse (new tab)`;
           actionHtml = `
-            <a href="${esc(auditUrl)}" target="_blank" rel="noopener noreferrer" class="btn icon-only" style="padding:2px 6px;font-size:11px;text-decoration:none;color:var(--primary);margin-right:2px;" title="${esc(tip)}" onclick="event.stopPropagation();">📄↗</a>
-            <button class="btn icon-only" style="padding:2px 6px;font-size:11px;" title="View event details">🔍</button>
+            <a href="${esc(auditUrl)}" target="_blank" rel="noopener noreferrer" class="dv-btn dv-btn-icon" style="padding:2px 6px;font-size:11px;text-decoration:none;color:var(--primary);margin-right:2px;" title="${esc(tip)}" onclick="event.stopPropagation();">📄↗</a>
+            <button class="dv-btn dv-btn-icon" style="padding:2px 6px;font-size:11px;" title="View event details">🔍</button>
           `;
         } else if (auditTarget) {
           actionHtml = `
-            <button type="button" class="btn icon-only btn-inspect-rec" style="padding:2px 6px;font-size:11px;color:var(--primary);margin-right:2px;" title="Inspect ${esc(auditTarget.entity)} record in Record Inspector">📄</button>
-            <button class="btn icon-only" style="padding:2px 6px;font-size:11px;" title="View event details">🔍</button>
+            <button type="button" class="dv-btn dv-btn-icon btn-inspect-rec" style="padding:2px 6px;font-size:11px;color:var(--primary);margin-right:2px;" title="Inspect ${esc(auditTarget.entity)} record in Record Inspector">📄</button>
+            <button class="dv-btn dv-btn-icon" style="padding:2px 6px;font-size:11px;" title="View event details">🔍</button>
           `;
         }
       }
@@ -3760,9 +3450,9 @@
     });
 
     // Severity segment
-    document.querySelectorAll('.seg-btn').forEach(btn => {
+    document.querySelectorAll('.dv-seg-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.dv-seg-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         activeSev = btn.dataset.sev;
         renderTimeline();
