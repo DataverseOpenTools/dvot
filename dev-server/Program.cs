@@ -1293,11 +1293,13 @@ Options:
             var contentType = proxyRes.Content.Headers.ContentType?.ToString() ?? "application/octet-stream";
             if (proxyRes.StatusCode == HttpStatusCode.Unauthorized && respBytes.Length == 0)
             {
+                var cached = _cachedToken;
                 var wwwAuth = proxyRes.Headers.WwwAuthenticate.Count > 0 ? $", www-authenticate: {string.Join(", ", proxyRes.Headers.WwwAuthenticate)}" : "";
-                var audInfo = !string.IsNullOrEmpty(_cachedToken?.Aud) ? $", aud: {_cachedToken.Aud}" : "";
-                var srcInfo = _cachedToken?.Source ?? opts.Auth;
-                var msg = $"Dataverse returned HTTP 401 Unauthorized (token source: {srcInfo}{audInfo}, target: {opts.EnvUrl}{wwwAuth}). Run `az login` (or `pac auth create --url {opts.EnvUrl}`) and click Test & Retry Connection.";
-                respBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = new { message = msg } }));
+                var cachedAud = cached?.Aud ?? "";
+                var audInfo = cachedAud.Length > 0 ? $", aud: {cachedAud}" : "";
+                var srcInfo = cached?.Source ?? opts.Auth;
+                var err401Msg = $"Dataverse returned HTTP 401 Unauthorized (token source: {srcInfo}{audInfo}, target: {opts.EnvUrl}{wwwAuth}). Run `az login` (or `pac auth create --url {opts.EnvUrl}`) and click Test & Retry Connection.";
+                respBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = new { message = err401Msg } }));
                 contentType = "application/json; charset=utf-8";
             }
             await WriteBytesAsync(res, (int)proxyRes.StatusCode, contentType, respBytes);

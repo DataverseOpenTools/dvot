@@ -6,7 +6,7 @@
       "path": "dev-server/dev-server.ps1",
       "archivePath": "dev-server/dev-server.ps1",
       "group": "ps",
-      "sizeBytes": 50403
+      "sizeBytes": 50400
     },
     {
       "path": "dev-server/DvOpenTools.Proxy.csproj",
@@ -24,7 +24,7 @@
       "path": "dev-server/Program.cs",
       "archivePath": "dev-server/Program.cs",
       "group": "dotnet",
-      "sizeBytes": 62365
+      "sizeBytes": 62438
     },
     {
       "path": "dev-server/dev-server.js",
