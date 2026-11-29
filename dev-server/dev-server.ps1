@@ -16,8 +16,10 @@ param(
     [string]$Env = '',
     [string]$Config = $(if ($env:DV_CONFIG) { $env:DV_CONFIG } else { '' }),
     [int]$Port = 0,
-    [ValidateSet('', 'auto', 'pac', 'az', 'env', 'config')]
+    [ValidateSet('', 'auto', 'oauth', 'login', 'interactive', 'device', 'devicecode', 'pac', 'az', 'env', 'config')]
     [string]$Auth = $(if ($env:DV_AUTH_MODE) { '' } else { '' }),
+    [string]$ClientId = '',
+    [string]$Tenant = '',
     [ValidateSet('', 'api', 'all', 'quiet')]
     [string]$LogMode = '',
     [switch]$Quiet,
@@ -63,6 +65,11 @@ if ($ExtraArgs) {
         elseif ($a.StartsWith('--port=')) { $Port = [int]$a.Substring(7) }
         elseif ($a -eq '--auth' -and ($i + 1) -lt $ExtraArgs.Count) { $Auth = $ExtraArgs[++$i].ToLowerInvariant() }
         elseif ($a.StartsWith('--auth=')) { $Auth = $a.Substring(7).ToLowerInvariant() }
+        elseif ($a -eq '--client-id' -and ($i + 1) -lt $ExtraArgs.Count) { $ClientId = $ExtraArgs[++$i].Trim() }
+        elseif ($a.StartsWith('--client-id=')) { $ClientId = $a.Substring(12).Trim() }
+        elseif (($a -eq '--tenant' -or $a -eq '--tenant-id') -and ($i + 1) -lt $ExtraArgs.Count) { $Tenant = $ExtraArgs[++$i].Trim() }
+        elseif ($a.StartsWith('--tenant=')) { $Tenant = $a.Substring(9).Trim() }
+        elseif ($a.StartsWith('--tenant-id=')) { $Tenant = $a.Substring(12).Trim() }
         elseif ($a -in @('--verbose', '-v')) { $LogMode = 'all' }
         elseif ($a -in @('--quiet', '-q')) { $Quiet = $true; $LogMode = 'quiet' }
         elseif ($a -eq '--log' -and ($i + 1) -lt $ExtraArgs.Count) { $LogMode = $ExtraArgs[++$i].ToLowerInvariant() }
@@ -75,13 +82,15 @@ if ($Help) {
 Dataverse Open Tools — PowerShell Local Dev Server & Auth Proxy
 
 Usage:
-  .\dev-server\dev-server.ps1 [-Env <url|profile>] [-Config dev-server.config.json] [-Port 8787] [-Auth auto|pac|az|env|config] [-Verbose|-Quiet] [-LocalOnly]
+  .\dev-server\dev-server.ps1 [-Env <url|profile>] [-Config dev-server.config.json] [-Port 8787] [-Auth auto|oauth|device|pac|az|env|config] [-Verbose|-Quiet] [-LocalOnly]
 
 Options:
-  -Env <val>        Target Dataverse org URL or named environment in dev-server.config.json (auto-detected via ``pac org who`` if omitted)
+  -Env <val>        Target Dataverse org URL or named environment in dev-server.config.json (auto-detected via active PAC profile if omitted)
   -Config <path>    Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
   -Port <num>       Local HTTP port (default: 8787)
-  -Auth <mode>      Token source: auto (default), config (JSON token), pac (``pac auth token``), az (``az account get-access-token``), or env (DV_TOKEN)
+  -Auth <mode>      Token source: auto (default), oauth/login (browser PKCE), device (headless code), pac, az, config (JSON token), or env (DV_TOKEN)
+  -ClientId <id>    Custom Microsoft Entra application (client) ID for OAuth/device flows (optional)
+  -Tenant <id>      Entra tenant ID or domain for OAuth/device flows (default: organizations)
   -Policy <mode>    Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
   -ReadOnly         Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
   -AllowOrigin      Allowed browser Origin(s), comma-separated (default: localhost, 127.0.0.1, dataverseopentools.github.io)
@@ -102,11 +111,19 @@ try {
 
 $RootDir = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $ToolsDir = Join-Path $RootDir 'tools'
+$Script:DefaultEntraClientId = '51f81489-12ee-4a9e-aaae-a2591f45987d'
+$Script:DefaultEntraTenant = 'organizations'
 $Script:TokenTtlSeconds = 40 * 60
 $Script:CachedToken = $null
+$Script:PendingAuth = $null
+$Script:UserOAuthActive = $false
+$Script:OAuthSync = $null
+$Script:OAuthBg = $null
 $Script:ConfigToken = ''
 $Script:LoadedConfigPath = ''
 $Script:ActiveEnvName = ''
+$Script:EntraClientId = $Script:DefaultEntraClientId
+$Script:EntraTenantId = $Script:DefaultEntraTenant
 
 function Normalize-EnvUrl([string]$Raw) {
     $s = if ($Raw) { $Raw.Trim() } else { '' }
@@ -226,9 +243,9 @@ function Validate-JwtForDataverse([string]$Token, [string]$EnvUrl, [string]$Sour
         if (-not $matched) {
             $isPp = ($joinedAud -match '(?i)powerplatform\.com|powerapps\.com|bap\.microsoft\.com|graph\.microsoft\.com')
             $fixHint = if ($isPp) {
-                "Newer PAC CLI profiles (UNIVERSAL) return a Power Platform API token ($joinedAud) from ``pac auth token`` instead of a Dataverse org token. Fix: run ``az login`` and start with ``-Auth az``, or provide a Dataverse token in dev-server.config.json / DV_TOKEN."
+                "Newer PAC CLI profiles (UNIVERSAL) return a Power Platform API token ($joinedAud) from ``pac auth token`` instead of a Dataverse org token. Fix: sign in via built-in Entra OAuth (``-Auth oauth`` or ``-Auth device``), run ``az login`` with ``-Auth az``, or provide a Dataverse token in dev-server.config.json / DV_TOKEN."
             } else {
-                "Switch your active PAC profile (``pac auth list`` / ``pac auth select`` / ``pac auth create --environment $EnvUrl``) or start with ``-Auth az``."
+                "Switch your active PAC profile (``pac auth list`` / ``pac auth select`` / ``pac auth create --environment $EnvUrl``), use ``-Auth oauth``, or start with ``-Auth az``."
             }
             return @{ Ok = $false; Aud = $joinedAud; Reason = "Token from $SourceLabel has audience '$joinedAud' which does not match target Dataverse URL '$EnvUrl'. $fixHint" }
         }
@@ -239,6 +256,423 @@ function Validate-JwtForDataverse([string]$Token, [string]$EnvUrl, [string]$Sour
 function Clean-BearerToken([string]$Raw) {
     if (-not $Raw) { return '' }
     return ($Raw.Trim() -replace '^(?i)Bearer\s+', '')
+}
+
+function Test-PkceAuthMode([string]$Mode) {
+    return $Mode -in @('oauth', 'login', 'interactive')
+}
+
+function Test-DeviceAuthMode([string]$Mode) {
+    return $Mode -in @('device', 'devicecode')
+}
+
+function ConvertTo-Base64Url([byte[]]$Bytes) {
+    return ([Convert]::ToBase64String($Bytes)).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+}
+
+function Get-EntraAuthority([string]$EnvUrl, [string]$TenantId) {
+    $t = if ($TenantId) { [System.Uri]::EscapeDataString($TenantId.Trim()) } else { $Script:DefaultEntraTenant }
+    $authHost = 'https://login.microsoftonline.com'
+    if ($EnvUrl) {
+        try {
+            $h = ([System.Uri]$EnvUrl).Host.ToLowerInvariant()
+            if ($h.EndsWith('.dynamics.cn')) { $authHost = 'https://login.chinacloudapi.cn' }
+            elseif ($h.EndsWith('.microsoftdynamics.us') -or $h.EndsWith('.appsplatform.us')) { $authHost = 'https://login.microsoftonline.us' }
+        } catch {}
+    }
+    return "$authHost/$t"
+}
+
+function Open-SystemBrowser([string]$TargetUrl) {
+    if ($env:DV_NO_BROWSER -eq '1') { return $false }
+    try {
+        if ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Unix) {
+            $uname = (& uname 2>$null | Out-String).Trim()
+            if ($uname -eq 'Darwin') { Start-Process -FilePath 'open' -ArgumentList $TargetUrl | Out-Null; return $true }
+            Start-Process -FilePath 'xdg-open' -ArgumentList $TargetUrl | Out-Null
+            return $true
+        }
+        Start-Process -FilePath $TargetUrl | Out-Null
+        return $true
+    } catch { return $false }
+}
+
+function Invoke-OAuthFormPost([string]$Url, [hashtable]$FormFields) {
+    $pairs = @()
+    foreach ($k in $FormFields.Keys) {
+        $pairs += "$([System.Uri]::EscapeDataString([string]$k))=$([System.Uri]::EscapeDataString([string]$FormFields[$k]))"
+    }
+    $bodyStr = $pairs -join '&'
+    $reqMsg = New-Object System.Net.Http.HttpRequestMessage ([System.Net.Http.HttpMethod]::Post, $Url)
+    $reqMsg.Content = New-Object System.Net.Http.StringContent ($bodyStr, [System.Text.Encoding]::UTF8, 'application/x-www-form-urlencoded')
+    $reqMsg.Headers.Accept.Add((New-Object System.Net.Http.Headers.MediaTypeWithQualityHeaderValue 'application/json'))
+    try {
+        $resp = $Script:HttpClient.SendAsync($reqMsg).GetAwaiter().GetResult()
+        $text = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+        $jsonObj = $null
+        try { $jsonObj = $text | ConvertFrom-Json } catch {}
+        return @{ Status = [int]$resp.StatusCode; Json = $jsonObj; Raw = $text }
+    } finally {
+        $reqMsg.Dispose()
+    }
+}
+
+function Stop-OAuthBackground {
+    if ($Script:OAuthSync) {
+        $Script:OAuthSync.Stop = $true
+        try { if ($Script:OAuthSync.Listener) { $Script:OAuthSync.Listener.Stop() } } catch {}
+        try { if ($Script:OAuthSync.Listener6) { $Script:OAuthSync.Listener6.Stop() } } catch {}
+    }
+    if ($Script:OAuthBg) {
+        try { $Script:OAuthBg.Ps.Stop() } catch {}
+        try { $Script:OAuthBg.Ps.Dispose() } catch {}
+        $Script:OAuthBg = $null
+    }
+}
+
+function Sync-OAuthBackgroundState([string]$EnvUrl) {
+    if (-not $Script:OAuthSync) { return }
+    if ($Script:OAuthSync.Done) {
+        if ($Script:OAuthSync.Result) {
+            $r = $Script:OAuthSync.Result
+            $chk = Validate-JwtForDataverse $r.AccessToken $EnvUrl $r.Source
+            if ($chk.Ok) {
+                $prevRef = if ($Script:CachedToken -and $Script:CachedToken.ContainsKey('RefreshToken')) { $Script:CachedToken.RefreshToken } else { '' }
+                $Script:CachedToken = @{
+                    Value        = $r.AccessToken
+                    RefreshToken = if ($r.RefreshToken) { $r.RefreshToken } else { $prevRef }
+                    Source       = $r.Source
+                    Aud          = $chk.Aud
+                    FetchedAt    = [DateTimeOffset]::UtcNow
+                    Authority    = $r.Authority
+                    ClientId     = $r.ClientId
+                    TenantId     = $r.TenantId
+                }
+                if ($r.UserInitiated) { $Script:UserOAuthActive = $true }
+                $Script:PendingAuth = $null
+                Write-Host "[dev-server] Entra OAuth sign-in succeeded ($($chk.Aud), kept in PowerShell memory only)."
+            } else {
+                $Script:PendingAuth = @{ flow = $Script:PendingAuth.flow; status = 'error'; error = $chk.Reason }
+            }
+        } elseif ($Script:OAuthSync.Error) {
+            if ($Script:PendingAuth) {
+                $Script:PendingAuth.status = 'error'
+                $Script:PendingAuth.error = $Script:OAuthSync.Error
+            }
+        }
+        Stop-OAuthBackground
+        $Script:OAuthSync = $null
+    }
+}
+
+function Invoke-OAuthRefresh([string]$EnvUrl) {
+    if (-not $Script:CachedToken -or -not $Script:CachedToken.ContainsKey('RefreshToken') -or -not $Script:CachedToken.RefreshToken -or -not $EnvUrl) {
+        return $null
+    }
+    $prev = $Script:CachedToken
+    $cid = if ($prev.ClientId) { $prev.ClientId } else { $Script:EntraClientId }
+    $tid = if ($prev.TenantId) { $prev.TenantId } else { $Script:EntraTenantId }
+    $auth = if ($prev.Authority) { $prev.Authority } else { Get-EntraAuthority $EnvUrl $tid }
+    $scope = "$(Normalize-EnvUrl $EnvUrl)/.default offline_access"
+    $resp = Invoke-OAuthFormPost "$auth/oauth2/v2.0/token" @{
+        client_id     = $cid
+        grant_type    = 'refresh_token'
+        refresh_token = $prev.RefreshToken
+        scope         = $scope
+    }
+    if (-not $resp.Json -or -not $resp.Json.PSObject.Properties['access_token'] -or -not $resp.Json.access_token) {
+        $Script:CachedToken = $null
+        $desc = if ($resp.Json -and $resp.Json.PSObject.Properties['error_description']) { $resp.Json.error_description } elseif ($resp.Json -and $resp.Json.PSObject.Properties['error']) { $resp.Json.error } else { "HTTP $($resp.Status)" }
+        throw "Entra OAuth refresh failed: $((([string]$desc) -split "`r?`n")[0])"
+    }
+    $tok = [string]$resp.Json.access_token
+    $chk = Validate-JwtForDataverse $tok $EnvUrl $prev.Source
+    if (-not $chk.Ok) { throw $chk.Reason }
+    $newRef = if ($resp.Json.PSObject.Properties['refresh_token'] -and $resp.Json.refresh_token) { [string]$resp.Json.refresh_token } else { $prev.RefreshToken }
+    return @{
+        Value        = $tok
+        RefreshToken = $newRef
+        Source       = $prev.Source
+        Aud          = $chk.Aud
+        Authority    = $auth
+        ClientId     = $cid
+        TenantId     = $tid
+    }
+}
+
+function Get-PublicAuthStatus([string]$EnvUrl, [string]$AuthMode, [bool]$IsLocalOnly) {
+    Sync-OAuthBackgroundState $EnvUrl
+    $valid = $false
+    $src = ''
+    if ($Script:CachedToken) {
+        $age = ([DateTimeOffset]::UtcNow - $Script:CachedToken.FetchedAt).TotalSeconds
+        if ($age -lt $Script:TokenTtlSeconds) {
+            $valid = $true
+            $src = [string]$Script:CachedToken.Source
+        }
+    }
+    return @{
+        authMode       = $AuthMode
+        oauthSupported = (-not $IsLocalOnly) -and [bool]$EnvUrl
+        authenticated  = $valid
+        tokenSource    = $src
+        pendingAuth    = $Script:PendingAuth
+    }
+}
+
+function Start-OAuthPkceFlow([string]$EnvUrl, [bool]$OpenBrowser = $true, [bool]$UserInitiated = $false) {
+    if (-not $EnvUrl) { throw 'Target Dataverse Environment URL is required for Entra OAuth sign-in.' }
+    Sync-OAuthBackgroundState $EnvUrl
+    if ($Script:PendingAuth -and $Script:PendingAuth.flow -eq 'pkce' -and $Script:PendingAuth.status -eq 'pending' -and $Script:OAuthBg) {
+        if ($OpenBrowser -and $Script:PendingAuth.authorizeUrl) { [void](Open-SystemBrowser $Script:PendingAuth.authorizeUrl) }
+        return $Script:PendingAuth
+    }
+    Stop-OAuthBackground
+
+    $cid = if ($Script:EntraClientId) { $Script:EntraClientId } else { $Script:DefaultEntraClientId }
+    $tid = if ($Script:EntraTenantId) { $Script:EntraTenantId } else { $Script:DefaultEntraTenant }
+    $authority = Get-EntraAuthority $EnvUrl $tid
+    $scope = "$(Normalize-EnvUrl $EnvUrl)/.default offline_access"
+
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $vBytes = New-Object byte[] 32
+    $sBytes = New-Object byte[] 16
+    $rng.GetBytes($vBytes); $rng.GetBytes($sBytes)
+    $rng.Dispose()
+    $codeVerifier = ConvertTo-Base64Url $vBytes
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $codeChallenge = ConvertTo-Base64Url ($sha.ComputeHash([System.Text.Encoding]::ASCII.GetBytes($codeVerifier)))
+    $sha.Dispose()
+    $expectedState = ConvertTo-Base64Url $sBytes
+
+    $tcp4 = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback, 0)
+    $tcp4.Start()
+    $cbPort = ([System.Net.IPEndPoint]$tcp4.LocalEndpoint).Port
+    $tcp6 = $null
+    try {
+        $tcp6 = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::IPv6Loopback, $cbPort)
+        $tcp6.Start()
+    } catch {
+        try { if ($tcp6) { $tcp6.Stop() } } catch {}
+        $tcp6 = $null
+    }
+
+    $redirectUri = "http://localhost:$cbPort/callback"
+    $authorizeUrl = "$authority/oauth2/v2.0/authorize?client_id=$([System.Uri]::EscapeDataString($cid))&response_type=code&redirect_uri=$([System.Uri]::EscapeDataString($redirectUri))&response_mode=query&scope=$([System.Uri]::EscapeDataString($scope))&state=$([System.Uri]::EscapeDataString($expectedState))&code_challenge=$([System.Uri]::EscapeDataString($codeChallenge))&code_challenge_method=S256&prompt=select_account"
+
+    $Script:OAuthSync = [hashtable]::Synchronized(@{
+        Done      = $false
+        Stop      = $false
+        Result    = $null
+        Error     = ''
+        Listener  = $tcp4
+        Listener6 = $tcp6
+    })
+
+    $ps = [PowerShell]::Create()
+    [void]$ps.AddScript({
+        param($Sync, $Tcp4, $Tcp6, $ExpectedState, $RedirectUri, $CodeVerifier, $Authority, $ClientId, $TenantId, $Scope, $UserInitiated)
+        function Write-CbHttp($Stream, [int]$Code, [string]$Reason, [string]$BodyHtml, [string]$Ct = 'text/html; charset=utf-8') {
+            $b = [System.Text.Encoding]::UTF8.GetBytes($BodyHtml)
+            $h = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $Code $Reason`r`nContent-Type: $Ct`r`nContent-Length: $($b.Length)`r`nConnection: close`r`n`r`n")
+            $Stream.Write($h, 0, $h.Length)
+            if ($b.Length -gt 0) { $Stream.Write($b, 0, $b.Length) }
+            $Stream.Flush()
+        }
+        try {
+            $deadline = [DateTimeOffset]::UtcNow.AddMinutes(5)
+            while (-not $Sync.Stop -and [DateTimeOffset]::UtcNow -lt $deadline) {
+                $pending = $null
+                if ($Tcp4.Pending()) { $pending = $Tcp4 }
+                elseif ($Tcp6 -and $Tcp6.Pending()) { $pending = $Tcp6 }
+                if (-not $pending) { Start-Sleep -Milliseconds 100; continue }
+                $client = $pending.AcceptTcpClient()
+                try {
+                    $stream = $client.GetStream()
+                    $reader = New-Object System.IO.StreamReader ($stream, [System.Text.Encoding]::ASCII, $false, 1024, $true)
+                    $reqLine = $reader.ReadLine()
+                    if (-not $reqLine) { continue }
+                    while ($reader.ReadLine()) {}
+                    $parts = $reqLine -split ' '
+                    $rawTarget = if ($parts.Count -ge 2) { $parts[1] } else { '/' }
+                    $qIdx = $rawTarget.IndexOf('?')
+                    $pathOnly = if ($qIdx -ge 0) { $rawTarget.Substring(0, $qIdx) } else { $rawTarget }
+                    if ($pathOnly -ne '/callback') {
+                        Write-CbHttp $stream 404 'Not Found' 'Not Found' 'text/plain; charset=utf-8'
+                        continue
+                    }
+                    $qMap = @{}
+                    if ($qIdx -ge 0) {
+                        foreach ($pair in ($rawTarget.Substring($qIdx + 1) -split '&')) {
+                            if (-not $pair) { continue }
+                            $eq = $pair.IndexOf('=')
+                            if ($eq -ge 0) {
+                                $k = [System.Uri]::UnescapeDataString($pair.Substring(0, $eq).Replace('+', ' '))
+                                $v = [System.Uri]::UnescapeDataString($pair.Substring($eq + 1).Replace('+', ' '))
+                                $qMap[$k] = $v
+                            }
+                        }
+                    }
+                    if ($qMap.ContainsKey('error') -or -not $qMap['code'] -or $qMap['state'] -cne $ExpectedState) {
+                        $errMsg = if ($qMap['error_description']) { $qMap['error_description'] } elseif ($qMap['error']) { $qMap['error'] } elseif ($qMap['state'] -cne $ExpectedState) { 'OAuth state validation failed.' } else { 'Missing authorization code.' }
+                        $enc = [System.Net.WebUtility]::HtmlEncode($errMsg)
+                        Write-CbHttp $stream 400 'Bad Request' "<!DOCTYPE html><html><body style='font-family:Segoe UI,sans-serif;margin:48px'><h3>Dataverse sign-in failed</h3><p>$enc</p></body></html>"
+                        $Sync.Error = $errMsg
+                        break
+                    }
+                    $http = New-Object System.Net.Http.HttpClient
+                    try {
+                        $bodyStr = "client_id=$([System.Uri]::EscapeDataString($ClientId))&grant_type=authorization_code&code=$([System.Uri]::EscapeDataString($qMap['code']))&redirect_uri=$([System.Uri]::EscapeDataString($RedirectUri))&code_verifier=$([System.Uri]::EscapeDataString($CodeVerifier))&scope=$([System.Uri]::EscapeDataString($Scope))"
+                        $msg = New-Object System.Net.Http.HttpRequestMessage ([System.Net.Http.HttpMethod]::Post, "$Authority/oauth2/v2.0/token")
+                        $msg.Content = New-Object System.Net.Http.StringContent ($bodyStr, [System.Text.Encoding]::UTF8, 'application/x-www-form-urlencoded')
+                        $resp = $http.SendAsync($msg).GetAwaiter().GetResult()
+                        $jsonText = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+                        $json = $jsonText | ConvertFrom-Json
+                        if ($json -and $json.PSObject.Properties['access_token'] -and $json.access_token) {
+                            Write-CbHttp $stream 200 'OK' "<!DOCTYPE html><html><body style='font-family:Segoe UI,sans-serif;margin:48px'><h3 style='color:#107c10'>Signed in to Dataverse Open Tools</h3><p>Authentication succeeded. You can close this browser tab and return to the workbench.</p></body></html>"
+                            $Sync.Result = @{
+                                AccessToken   = [string]$json.access_token
+                                RefreshToken  = if ($json.PSObject.Properties['refresh_token'] -and $json.refresh_token) { [string]$json.refresh_token } else { '' }
+                                Source        = 'Entra OAuth (browser)'
+                                Authority     = $Authority
+                                ClientId      = $ClientId
+                                TenantId      = $TenantId
+                                UserInitiated = [bool]$UserInitiated
+                            }
+                        } else {
+                            $errMsg = if ($json -and $json.PSObject.Properties['error_description']) { [string]$json.error_description } else { "HTTP $([int]$resp.StatusCode)" }
+                            $enc = [System.Net.WebUtility]::HtmlEncode($errMsg)
+                            Write-CbHttp $stream 500 'Error' "<!DOCTYPE html><html><body style='font-family:Segoe UI,sans-serif;margin:48px'><h3>Dataverse sign-in failed</h3><p>$enc</p></body></html>"
+                            $Sync.Error = $errMsg
+                        }
+                    } finally { $http.Dispose() }
+                    break
+                } finally { $client.Close() }
+            }
+            if (-not $Sync.Result -and -not $Sync.Error -and -not $Sync.Stop) {
+                $Sync.Error = 'Timed out waiting for browser sign-in callback (5 min).'
+            }
+        } catch {
+            if (-not $Sync.Stop) { $Sync.Error = $_.Exception.Message }
+        } finally {
+            try { $Tcp4.Stop() } catch {}
+            try { if ($Tcp6) { $Tcp6.Stop() } } catch {}
+            $Sync.Done = $true
+        }
+    })
+    [void]$ps.AddArgument($Script:OAuthSync).AddArgument($tcp4).AddArgument($tcp6).AddArgument($expectedState).AddArgument($redirectUri).AddArgument($codeVerifier).AddArgument($authority).AddArgument($cid).AddArgument($tid).AddArgument($scope).AddArgument($UserInitiated)
+    $ar = $ps.BeginInvoke()
+    $Script:OAuthBg = @{ Ps = $ps; Handle = $ar }
+
+    $Script:PendingAuth = @{
+        flow         = 'pkce'
+        status       = 'pending'
+        authorizeUrl = $authorizeUrl
+        message      = 'Complete Microsoft Entra sign-in in your browser, then return here.'
+        error        = ''
+    }
+    $opened = if ($OpenBrowser) { Open-SystemBrowser $authorizeUrl } else { $false }
+    Write-Host "`n[dev-server] Microsoft Entra Browser Sign-In ($EnvUrl):"
+    Write-Host "  $(if ($opened) { 'Opened browser tab. If needed, open' } else { 'Open' }) URL: $authorizeUrl`n"
+    return $Script:PendingAuth
+}
+
+function Start-OAuthDeviceCodeFlow([string]$EnvUrl, [bool]$UserInitiated = $false) {
+    if (-not $EnvUrl) { throw 'Target Dataverse Environment URL is required for Entra Device Code sign-in.' }
+    Sync-OAuthBackgroundState $EnvUrl
+    if ($Script:PendingAuth -and $Script:PendingAuth.flow -eq 'device' -and $Script:PendingAuth.status -eq 'pending' -and $Script:OAuthBg) {
+        return $Script:PendingAuth
+    }
+    Stop-OAuthBackground
+
+    $cid = if ($Script:EntraClientId) { $Script:EntraClientId } else { $Script:DefaultEntraClientId }
+    $tid = if ($Script:EntraTenantId) { $Script:EntraTenantId } else { $Script:DefaultEntraTenant }
+    $authority = Get-EntraAuthority $EnvUrl $tid
+    $scope = "$(Normalize-EnvUrl $EnvUrl)/.default offline_access"
+
+    $dcResp = Invoke-OAuthFormPost "$authority/oauth2/v2.0/devicecode" @{
+        client_id = $cid
+        scope     = $scope
+    }
+    $dc = $dcResp.Json
+    if (-not $dc -or -not $dc.PSObject.Properties['device_code'] -or -not $dc.PSObject.Properties['user_code']) {
+        $err = if ($dc -and $dc.PSObject.Properties['error_description']) { $dc.error_description } else { "HTTP $($dcResp.Status)" }
+        throw "Device code request failed: $((([string]$err) -split "`r?`n")[0])"
+    }
+
+    $verUri = if ($dc.PSObject.Properties['verification_uri'] -and $dc.verification_uri) { [string]$dc.verification_uri } else { 'https://microsoft.com/devicelogin' }
+    $userCode = [string]$dc.user_code
+    $msg = if ($dc.PSObject.Properties['message'] -and $dc.message) { [string]$dc.message } else { "Open $verUri and enter code $userCode." }
+    $expiresSec = if ($dc.PSObject.Properties['expires_in'] -and [int]$dc.expires_in -gt 0) { [int]$dc.expires_in } else { 900 }
+    $intervalSec = if ($dc.PSObject.Properties['interval'] -and [int]$dc.interval -gt 0) { [int]$dc.interval } else { 5 }
+
+    $Script:OAuthSync = [hashtable]::Synchronized(@{ Done = $false; Stop = $false; Result = $null; Error = ''; Listener = $null; Listener6 = $null })
+    $ps = [PowerShell]::Create()
+    [void]$ps.AddScript({
+        param($Sync, $Authority, $ClientId, $TenantId, $DeviceCode, $ExpiresSec, $IntervalSec, $UserInitiated)
+        $http = New-Object System.Net.Http.HttpClient
+        try {
+            $deadline = [DateTimeOffset]::UtcNow.AddSeconds($ExpiresSec)
+            $delayMs = [Math]::Max(1000, $IntervalSec * 1000)
+            while (-not $Sync.Stop -and [DateTimeOffset]::UtcNow -lt $deadline) {
+                Start-Sleep -Milliseconds $delayMs
+                if ($Sync.Stop) { break }
+                $bodyStr = "grant_type=$([System.Uri]::EscapeDataString('urn:ietf:params:oauth:grant-type:device_code'))&client_id=$([System.Uri]::EscapeDataString($ClientId))&device_code=$([System.Uri]::EscapeDataString($DeviceCode))"
+                $msgReq = New-Object System.Net.Http.HttpRequestMessage ([System.Net.Http.HttpMethod]::Post, "$Authority/oauth2/v2.0/token")
+                $msgReq.Content = New-Object System.Net.Http.StringContent ($bodyStr, [System.Text.Encoding]::UTF8, 'application/x-www-form-urlencoded')
+                $resp = $http.SendAsync($msgReq).GetAwaiter().GetResult()
+                $json = $null
+                try { $json = ($resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()) | ConvertFrom-Json } catch {}
+                if ($json -and $json.PSObject.Properties['access_token'] -and $json.access_token) {
+                    $Sync.Result = @{
+                        AccessToken   = [string]$json.access_token
+                        RefreshToken  = if ($json.PSObject.Properties['refresh_token'] -and $json.refresh_token) { [string]$json.refresh_token } else { '' }
+                        Source        = 'Entra OAuth (device code)'
+                        Authority     = $Authority
+                        ClientId      = $ClientId
+                        TenantId      = $TenantId
+                        UserInitiated = [bool]$UserInitiated
+                    }
+                    break
+                }
+                $errCode = if ($json -and $json.PSObject.Properties['error']) { [string]$json.error } else { '' }
+                if ($errCode -eq 'authorization_pending') { continue }
+                if ($errCode -eq 'slow_down') { $delayMs += 5000; continue }
+                $Sync.Error = if ($json -and $json.PSObject.Properties['error_description']) { [string]$json.error_description } elseif ($errCode) { $errCode } else { "HTTP $([int]$resp.StatusCode)" }
+                break
+            }
+            if (-not $Sync.Result -and -not $Sync.Error -and -not $Sync.Stop) {
+                $Sync.Error = 'Device code expired before sign-in completed.'
+            }
+        } catch {
+            if (-not $Sync.Stop) { $Sync.Error = $_.Exception.Message }
+        } finally {
+            $http.Dispose()
+            $Sync.Done = $true
+        }
+    })
+    [void]$ps.AddArgument($Script:OAuthSync).AddArgument($authority).AddArgument($cid).AddArgument($tid).AddArgument([string]$dc.device_code).AddArgument($expiresSec).AddArgument($intervalSec).AddArgument($UserInitiated)
+    $ar = $ps.BeginInvoke()
+    $Script:OAuthBg = @{ Ps = $ps; Handle = $ar }
+
+    $Script:PendingAuth = @{
+        flow            = 'device'
+        status          = 'pending'
+        verificationUri = $verUri
+        userCode        = $userCode
+        message         = $msg
+        error           = ''
+    }
+    Write-Host "`n[dev-server] Microsoft Entra Device Code Sign-In ($EnvUrl):"
+    Write-Host "  1. Open: $verUri"
+    Write-Host "  2. Enter code: $userCode`n"
+    return $Script:PendingAuth
+}
+
+function Start-InteractiveAuth([string]$EnvUrl, [string]$AuthMode, [string]$Flow = '', [bool]$OpenBrowser = $true, [bool]$UserInitiated = $false) {
+    $chosen = if ($Flow) { $Flow } elseif (Test-DeviceAuthMode $AuthMode) { 'device' } elseif ($env:SSH_CONNECTION -and [System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Unix -and -not $env:DISPLAY -and -not $env:WAYLAND_DISPLAY) { 'device' } else { 'pkce' }
+    if ($chosen -eq 'device') { return (Start-OAuthDeviceCodeFlow $EnvUrl $UserInitiated) }
+    return (Start-OAuthPkceFlow $EnvUrl $OpenBrowser $UserInitiated)
 }
 
 function Reload-ConfigTokenFromDisk {
@@ -288,7 +722,7 @@ function Acquire-TokenFromCli([string]$EnvUrl, [string]$AuthMode, [bool]$ForceRe
         $jwt = Extract-JwtFromOutput $out
         if (-not $jwt) {
             $hintUrl = if ($EnvUrl) { $EnvUrl } else { 'https://yourorg.crm.dynamics.com' }
-            throw "Could not find JWT in ``pac auth token`` output. Run ``pac auth create --environment $hintUrl`` or try ``-Auth az``."
+            throw "Could not find JWT in ``pac auth token`` output. Run ``pac auth create --environment $hintUrl`` or try ``-Auth oauth`` / ``-Auth az``."
         }
         $chk = Validate-JwtForDataverse $jwt $EnvUrl 'pac auth token'
         if (-not $chk.Ok) { throw $chk.Reason }
@@ -320,6 +754,9 @@ function Acquire-TokenFromCli([string]$EnvUrl, [string]$AuthMode, [bool]$ForceRe
     }
     if ($AuthMode -eq 'pac') { return (& $tryPac) }
     if ($AuthMode -eq 'az') { return (& $tryAz) }
+    if ((Test-PkceAuthMode $AuthMode) -or (Test-DeviceAuthMode $AuthMode)) {
+        throw 'Entra OAuth sign-in is required (click "Sign in with Microsoft Entra" in the UI or restart with -Auth oauth / -Auth device).'
+    }
 
     $envTok = & $tryEnv
     if ($envTok) { return $envTok }
@@ -330,14 +767,40 @@ function Acquire-TokenFromCli([string]$EnvUrl, [string]$AuthMode, [bool]$ForceRe
     foreach ($fn in @($tryPac, $tryAz)) {
         try { return (& $fn) } catch { $errs += $_.Exception.Message }
     }
-    throw "No token source succeeded:`n  - $($errs -join "`n  - ")"
+    throw "No non-interactive token source succeeded:`n  - $($errs -join "`n  - ")`n  - Built-in Entra OAuth: start with -Auth oauth / -Auth device, or click `"Sign in with Microsoft Entra`" in the workbench."
 }
 
 function Get-BearerToken([string]$EnvUrl, [string]$AuthMode, [bool]$IsLocalOnly, [bool]$ForceRefresh = $false) {
     if ($IsLocalOnly -or -not $EnvUrl) { return $null }
+    Sync-OAuthBackgroundState $EnvUrl
     if (-not $ForceRefresh -and $Script:CachedToken) {
         $age = ([DateTimeOffset]::UtcNow - $Script:CachedToken.FetchedAt).TotalSeconds
         if ($age -lt $Script:TokenTtlSeconds) { return $Script:CachedToken.Value }
+    }
+    if ($Script:CachedToken -and $Script:CachedToken.ContainsKey('RefreshToken') -and $Script:CachedToken.RefreshToken -and ($AuthMode -eq 'auto' -or (Test-PkceAuthMode $AuthMode) -or (Test-DeviceAuthMode $AuthMode) -or $Script:UserOAuthActive)) {
+        try {
+            $refreshed = Invoke-OAuthRefresh $EnvUrl
+            if ($refreshed) {
+                $Script:CachedToken = @{
+                    Value        = $refreshed.Value
+                    RefreshToken = $refreshed.RefreshToken
+                    Source       = $refreshed.Source
+                    Aud          = $refreshed.Aud
+                    FetchedAt    = [DateTimeOffset]::UtcNow
+                    Authority    = $refreshed.Authority
+                    ClientId     = $refreshed.ClientId
+                    TenantId     = $refreshed.TenantId
+                }
+                return $Script:CachedToken.Value
+            }
+        } catch {
+            if ((Test-PkceAuthMode $AuthMode) -or (Test-DeviceAuthMode $AuthMode) -or $Script:UserOAuthActive) { throw }
+        }
+    }
+    if ($Script:UserOAuthActive -and -not $ForceRefresh -and $Script:CachedToken) { return $Script:CachedToken.Value }
+    if (((Test-PkceAuthMode $AuthMode) -or (Test-DeviceAuthMode $AuthMode)) -and $Script:PendingAuth -and $Script:PendingAuth.status -eq 'pending') {
+        $hint = if ($Script:PendingAuth.flow -eq 'device') { "Open $($Script:PendingAuth.verificationUri) and enter code $($Script:PendingAuth.userCode)" } else { "Complete browser login at $($Script:PendingAuth.authorizeUrl)" }
+        throw "Microsoft Entra sign-in in progress ($hint)."
     }
     $acq = Acquire-TokenFromCli $EnvUrl $AuthMode $ForceRefresh
     if (-not $acq) { return $null }
@@ -671,7 +1134,7 @@ function Invoke-DataverseProxy($Req, $Res, [string]$RawUrl, [string]$EnvUrl, [st
                 $wwwAuth = if ($proxyRes.Headers.WwwAuthenticate.Count -gt 0) { ", www-authenticate: $($proxyRes.Headers.WwwAuthenticate -join ', ')" } else { '' }
                 $srcInfo = if ($Script:CachedToken -and $Script:CachedToken.Source) { $Script:CachedToken.Source } else { $AuthMode }
                 $audInfo = if ($Script:CachedToken -and $Script:CachedToken.Aud) { ", aud: $($Script:CachedToken.Aud)" } else { '' }
-                $msg = "Dataverse returned HTTP 401 Unauthorized (token source: $srcInfo$audInfo, target: $EnvUrl$wwwAuth). Run ``az login`` with ``-Auth az`` (or update your PAC profile with ``pac auth create --environment $EnvUrl``, or set a token in dev-server.config.json / DV_TOKEN) and click Test & Retry Connection."
+                $msg = "Dataverse returned HTTP 401 Unauthorized (token source: $srcInfo$audInfo, target: $EnvUrl$wwwAuth). Sign in via built-in Entra OAuth (``-Auth oauth`` or click `"Sign in with Microsoft Entra`"), run ``az login`` with ``-Auth az``, or update dev-server.config.json / DV_TOKEN, then click Test & Retry Connection."
                 $respBytes = [System.Text.Encoding]::UTF8.GetBytes((@{ error = @{ message = $msg } } | ConvertTo-Json -Compress))
                 $ct = 'application/json; charset=utf-8'
             }
@@ -857,6 +1320,13 @@ $Script:ConfigToken = Clean-BearerToken ([string]$rawCfgTok)
 $Script:LoadedConfigPath = if ($loadedCfg) { $loadedCfg.Path } else { '' }
 $Script:ActiveEnvName = $activeEnvName
 
+$cfgClientId = [string](Get-ObjProp $profileObj 'clientId')
+if (-not $cfgClientId) { $cfgClientId = [string](Get-ObjProp $cfg 'clientId') }
+$cfgTenantId = [string](Get-ObjProp $profileObj 'tenantId')
+if (-not $cfgTenantId) { $cfgTenantId = [string](Get-ObjProp $cfg 'tenantId') }
+$Script:EntraClientId = if ($ClientId) { $ClientId } elseif ($env:DV_CLIENT_ID) { $env:DV_CLIENT_ID.Trim() } elseif ($cfgClientId) { $cfgClientId.Trim() } else { $Script:DefaultEntraClientId }
+$Script:EntraTenantId = if ($Tenant) { $Tenant } elseif ($env:DV_TENANT_ID) { $env:DV_TENANT_ID.Trim() } elseif ($cfgTenantId) { $cfgTenantId.Trim() } else { $Script:DefaultEntraTenant }
+
 if ($loadedCfg) {
     $profSuffix = if ($activeEnvName) { " (profile: $activeEnvName)" } else { '' }
     Write-Host "[dev-server] Loaded config: $($loadedCfg.Path)$profSuffix"
@@ -867,19 +1337,21 @@ if (-not $LocalOnly -and -not $Env) {
     $detected = Detect-PacOrgUrl
     if ($detected) {
         $Env = $detected
-        Write-Host "[dev-server] Auto-detected Dataverse org from ``pac org who``: $detected"
+        Write-Host "[dev-server] Auto-detected Dataverse org from active PAC profile: $detected"
     } else {
-        Write-Host '[dev-server] No -Env provided and `pac org who` unavailable; starting in -LocalOnly UI mode.'
+        Write-Host '[dev-server] No -Env provided and no active PAC org found; starting in -LocalOnly UI mode.'
         $LocalOnly = $true
     }
 }
 
-if (-not $LocalOnly) {
+$initialErr = $null
+if (-not $LocalOnly -and -not (Test-PkceAuthMode $Auth) -and -not (Test-DeviceAuthMode $Auth)) {
     try {
         [void](Get-BearerToken $Env $Auth $false $false)
         Write-Host "[dev-server] Server-side Bearer token acquired via $($Script:CachedToken.Source) (kept in PowerShell memory only)."
     } catch {
-        Write-Warning "[dev-server] Initial token fetch failed ($($_.Exception.Message)). API calls will retry when requested."
+        $initialErr = $_.Exception
+        Write-Warning "[dev-server] Initial non-interactive token fetch failed ($($_.Exception.Message))."
     }
 }
 
@@ -895,6 +1367,15 @@ try {
     Write-Host "   Trust: $trustSummary"
     Write-Host "   Request log: $LogMode · Local tools auto-discovered: $((Get-LocalToolWebResources).Count)"
     Write-Host "   Press Ctrl+C to stop.`n"
+
+    if (-not $LocalOnly -and -not $Script:CachedToken) {
+        $explicitOAuth = (Test-PkceAuthMode $Auth) -or (Test-DeviceAuthMode $Auth)
+        $isTty = (-not [Console]::IsOutputRedirected) -and ($env:DV_NO_INTERACTIVE -ne '1')
+        if ($explicitOAuth -or ($Auth -eq 'auto' -and $null -ne $initialErr -and $isTty)) {
+            try { [void](Start-InteractiveAuth $Env $Auth '' $true $explicitOAuth) }
+            catch { Write-Warning "[dev-server] Could not start Entra sign-in: $($_.Exception.Message)" }
+        }
+    }
 
     while ($listener.IsListening) {
         $ctx = $listener.GetContext()
@@ -926,6 +1407,7 @@ try {
             if ($reqPath -eq '/_proxy/status') {
                 $targetHost = ''
                 if ($Env) { try { $targetHost = ([System.Uri]$Env).Host } catch {} }
+                $authSt = Get-PublicAuthStatus $Env $Auth ([bool]$LocalOnly)
                 $statusJson = (@{
                     ok                = $true
                     localOnly         = [bool]$LocalOnly
@@ -936,8 +1418,45 @@ try {
                     targetUrl         = if ($Env) { $Env } else { '' }
                     targetHost        = $targetHost
                     localToolsCount   = (Get-LocalToolWebResources).Count
-                } | ConvertTo-Json -Compress)
+                    authMode          = $authSt.authMode
+                    oauthSupported    = $authSt.oauthSupported
+                    authenticated     = $authSt.authenticated
+                    tokenSource       = $authSt.tokenSource
+                    pendingAuth       = $authSt.pendingAuth
+                } | ConvertTo-Json -Depth 5 -Compress)
                 Write-ResponseBytes $res 200 'application/json; charset=utf-8' ([System.Text.Encoding]::UTF8.GetBytes($statusJson)) 'no-store'
+                continue
+            }
+
+            if ($reqPath -eq '/_proxy/auth/start' -and $req.HttpMethod -ieq 'POST') {
+                $logCat = 'api'
+                if ($LocalOnly -or -not $Env) {
+                    $Script:LastProxyNote = 'oauth local-only'
+                    $errJson = (@{ error = @{ message = 'Interactive Entra sign-in requires a target Dataverse -Env (disabled in -LocalOnly mode).' } } | ConvertTo-Json -Compress)
+                    Write-ResponseBytes $res 400 'application/json; charset=utf-8' ([System.Text.Encoding]::UTF8.GetBytes($errJson))
+                    continue
+                }
+                $bodyBytes = Read-RequestBody $req
+                $reqFlow = ''
+                $openBr = $true
+                if ($bodyBytes.Length -gt 0) {
+                    try {
+                        $bj = ([System.Text.Encoding]::UTF8.GetString($bodyBytes)) | ConvertFrom-Json
+                        if ($bj.PSObject.Properties['flow'] -and $bj.flow -in @('pkce', 'device')) { $reqFlow = [string]$bj.flow }
+                        if ($bj.PSObject.Properties['openBrowser']) { $openBr = [bool]$bj.openBrowser }
+                    } catch {}
+                }
+                $started = Start-InteractiveAuth $Env $Auth $reqFlow $openBr $true
+                $Script:LastProxyNote = "oauth start ($($started.flow))"
+                $okJson = (@{
+                    ok              = $true
+                    flow            = $started.flow
+                    authorizeUrl    = $(if ($started.ContainsKey('authorizeUrl')) { $started.authorizeUrl } else { '' })
+                    verificationUri = $(if ($started.ContainsKey('verificationUri')) { $started.verificationUri } else { '' })
+                    userCode        = $(if ($started.ContainsKey('userCode')) { $started.userCode } else { '' })
+                    message         = $(if ($started.ContainsKey('message')) { $started.message } else { '' })
+                } | ConvertTo-Json -Compress)
+                Write-ResponseBytes $res 200 'application/json; charset=utf-8' ([System.Text.Encoding]::UTF8.GetBytes($okJson)) 'no-store'
                 continue
             }
 
@@ -1015,6 +1534,7 @@ try {
         }
     }
 } finally {
+    Stop-OAuthBackground
     if ($listener.IsListening) { $listener.Stop() }
     $listener.Close()
     $Script:HttpClient.Dispose()

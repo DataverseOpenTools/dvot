@@ -14,21 +14,21 @@
   "environments": {
     "dev": {
       "url": "https://yourorg-dev.crm.dynamics.com",
-      "auth": "pac",
+      "auth": "auto",
       "token": "",
       "minSecurityPolicy": "SAFE",
       "readOnly": false
     },
     "uat": {
       "url": "https://yourorg-uat.crm.dynamics.com",
-      "auth": "az",
+      "auth": "oauth",
       "bearerToken": "",
       "minSecurityPolicy": "SAFE",
       "readOnly": false
     },
     "prod": {
       "url": "https://yourorg-prod.crm.dynamics.com",
-      "auth": "pac",
+      "auth": "auto",
       "minSecurityPolicy": "STRICT",
       "readOnly": true
     }

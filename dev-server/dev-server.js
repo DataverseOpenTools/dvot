@@ -21,11 +21,14 @@ const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
-const { execFileSync } = require('child_process');
+const crypto = require('crypto');
+const { execFileSync, spawn } = require('child_process');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const TOOLS_DIR = path.join(ROOT_DIR, 'tools');
 const TOKEN_TTL_MS = 40 * 60 * 1000;
+const DEFAULT_ENTRA_CLIENT_ID = '51f81489-12ee-4a9e-aaae-a2591f45987d';
+const DEFAULT_ENTRA_TENANT = 'organizations';
 
 /* ─── CLI Argument & JSON Config Parsing ──────────────────── */
 function loadDevServerConfig(explicitPath = '') {
@@ -86,6 +89,8 @@ function parseArgs(argv) {
     rawEnv: '',
     port: null,
     auth: '',
+    clientId: '',
+    tenantId: '',
     logMode: '',
     localOnly: null,
     readOnly: null,
@@ -118,6 +123,11 @@ function parseArgs(argv) {
     else if (arg.startsWith('--port=')) cli.port = parseInt(arg.slice(7), 10) || null;
     else if (arg === '--auth' && argv[i + 1]) cli.auth = argv[++i].toLowerCase();
     else if (arg.startsWith('--auth=')) cli.auth = arg.slice(7).toLowerCase();
+    else if (arg === '--client-id' && argv[i + 1]) cli.clientId = argv[++i].trim();
+    else if (arg.startsWith('--client-id=')) cli.clientId = arg.slice(12).trim();
+    else if ((arg === '--tenant' || arg === '--tenant-id') && argv[i + 1]) cli.tenantId = argv[++i].trim();
+    else if (arg.startsWith('--tenant=')) cli.tenantId = arg.slice(9).trim();
+    else if (arg.startsWith('--tenant-id=')) cli.tenantId = arg.slice(12).trim();
     else if (arg === '--policy' && argv[i + 1]) cli.policy = argv[++i].trim().toLowerCase();
     else if (arg.startsWith('--policy=')) cli.policy = arg.slice(9).trim().toLowerCase();
     else if (arg === '--allow-origin' && argv[i + 1]) cli.allowOrigins.push(...parseOriginsList(argv[++i]));
@@ -134,6 +144,8 @@ function parseArgs(argv) {
   const envVarUrl = (process.env.DV_ENV_URL || '').trim();
   const envVarPort = parseInt(process.env.PORT || '', 10) || null;
   const envVarAuth = (process.env.DV_AUTH_MODE || '').trim().toLowerCase();
+  const envVarClientId = (process.env.DV_CLIENT_ID || '').trim();
+  const envVarTenantId = (process.env.DV_TENANT_ID || '').trim();
   const envVarLog = (process.env.DV_LOG_MODE || '').trim().toLowerCase();
   const envVarReadOnly = parseBoolEnv(process.env.DV_READ_ONLY);
   const envVarPolicy = (process.env.DV_SECURITY_POLICY || '').trim().toLowerCase();
@@ -192,6 +204,8 @@ function parseArgs(argv) {
     envUrl: rawResolvedEnv ? normalizeEnvUrl(rawResolvedEnv) : '',
     port,
     auth: cli.auth || envVarAuth || (profile && String(profile.auth || '').toLowerCase()) || String(cfg.auth || 'auto').toLowerCase(),
+    clientId: cli.clientId || envVarClientId || String(profile?.clientId ?? cfg.clientId ?? '').trim() || DEFAULT_ENTRA_CLIENT_ID,
+    tenantId: cli.tenantId || envVarTenantId || String(profile?.tenantId ?? cfg.tenantId ?? '').trim() || DEFAULT_ENTRA_TENANT,
     logMode: cli.logMode || envVarLog || (profile && String(profile.logMode || '').toLowerCase()) || String(cfg.logMode || 'api').toLowerCase(),
     localOnly: cli.localOnly !== null ? cli.localOnly : Boolean(profile?.localOnly ?? cfg.localOnly ?? false),
     readOnly,
@@ -285,8 +299,105 @@ function detectPacOrgUrl() {
   }
 }
 
-/* ─── Server-Side Token Acquisition & JWT Validation ───────── */
-let cachedToken = null; // { value, source, aud, fetchedAt }
+/* ─── Server-Side Token Acquisition, OAuth & JWT Validation ── */
+function createAuthState() {
+  return {
+    cachedToken: null, // { value, refreshToken?, source, aud, fetchedAt, authority?, clientId?, tenantId? }
+    pendingAuth: null, // scrubbed public metadata: { flow, status, authorizeUrl?, verificationUri?, userCode?, message?, error?, expiresAt? }
+    authPromise: null,
+    userOAuthActive: false,
+    cleanupFn: null
+  };
+}
+
+const defaultAuthState = createAuthState();
+
+function isPkceAuthMode(mode) {
+  return mode === 'oauth' || mode === 'login' || mode === 'interactive';
+}
+
+function isDeviceAuthMode(mode) {
+  return mode === 'device' || mode === 'devicecode';
+}
+
+function cleanupPendingAuth(state = defaultAuthState) {
+  if (!state) return;
+  try { state.cleanupFn?.(); } catch {}
+  state.cleanupFn = null;
+}
+
+function getEntraAuthority(envUrl, tenantId = DEFAULT_ENTRA_TENANT, overrideBase = '') {
+  const tenant = encodeURIComponent(String(tenantId || DEFAULT_ENTRA_TENANT).trim() || DEFAULT_ENTRA_TENANT);
+  if (overrideBase) return `${String(overrideBase).replace(/\/+$/, '')}/${tenant}`;
+  let host = 'https://login.microsoftonline.com';
+  try {
+    const h = new URL(envUrl).hostname.toLowerCase();
+    if (h.endsWith('.dynamics.cn')) host = 'https://login.chinacloudapi.cn';
+    else if (h.endsWith('.microsoftdynamics.us') || h.endsWith('.appsplatform.us')) host = 'https://login.microsoftonline.us';
+  } catch {}
+  return `${host}/${tenant}`;
+}
+
+function openSystemBrowser(targetUrl) {
+  if (process.env.DV_NO_BROWSER === '1') return false;
+  try {
+    let child;
+    if (process.platform === 'darwin') {
+      child = spawn('open', [targetUrl], { detached: true, stdio: 'ignore' });
+    } else if (process.platform === 'win32') {
+      child = spawn('cmd', ['/c', 'start', '', targetUrl], { detached: true, stdio: 'ignore', windowsHide: true });
+    } else {
+      child = spawn('xdg-open', [targetUrl], { detached: true, stdio: 'ignore' });
+    }
+    child.on('error', () => {});
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function formPostJson(targetUrl, formParams) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(targetUrl);
+    const body = Buffer.from(new URLSearchParams(formParams).toString(), 'utf8');
+    const mod = u.protocol === 'http:' ? http : https;
+    const req = mod.request(u, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Accept': 'application/json',
+        'Content-Length': body.length
+      }
+    }, res => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        let json = null;
+        try { json = JSON.parse(text); } catch {}
+        resolve({ status: res.statusCode || 0, json, raw: text });
+      });
+    });
+    req.on('error', reject);
+    req.setTimeout(20000, () => req.destroy(new Error('OAuth HTTP request timed out')));
+    req.write(body);
+    req.end();
+  });
+}
+
+function escapeOAuthHtml(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function renderOAuthCallbackHtml(ok, title, detail) {
+  const accent = ok ? '#107c10' : '#d13438';
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${escapeOAuthHtml(title)}</title>
+<style>body{font-family:Segoe UI,system-ui,sans-serif;max-width:520px;margin:64px auto;padding:0 20px;color:#1e293b}
+.card{border:1px solid #e2e8f0;border-top:4px solid ${accent};border-radius:10px;padding:24px;box-shadow:0 4px 16px rgba(0,0,0,.06)}
+h1{font-size:19px;margin:0 0 10px}p{font-size:14px;line-height:1.55;color:#475569;margin:0}</style></head>
+<body><div class="card"><h1>${escapeOAuthHtml(title)}</h1><p>${escapeOAuthHtml(detail)}</p></div></body></html>`;
+}
 
 function extractJwtFromOutput(out) {
   const clean = String(out || '').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
@@ -326,7 +437,7 @@ function validateJwtForDataverse(token, envUrl, sourceLabel = 'token') {
       ok: false,
       aud: String(claims.aud || ''),
       claims,
-      reason: `Token from ${sourceLabel} expired at ${new Date(claims.exp * 1000).toISOString()}. Re-authenticate (\`pac auth create --environment ${envUrl || 'https://yourorg.crm.dynamics.com'}\` or \`az login\`).`
+      reason: `Token from ${sourceLabel} expired at ${new Date(claims.exp * 1000).toISOString()}. Re-authenticate (\`--auth oauth\`, \`--auth az\`, or \`pac auth create --environment ${envUrl || 'https://yourorg.crm.dynamics.com'}\`).`
     };
   }
 
@@ -340,8 +451,8 @@ function validateJwtForDataverse(token, envUrl, sourceLabel = 'token') {
     if (!matchesTarget) {
       const isPowerPlatformApi = rawAuds.some(a => /powerplatform\.com|powerapps\.com|bap\.microsoft\.com|graph\.microsoft\.com/i.test(a));
       const fixHint = isPowerPlatformApi
-        ? `Newer PAC CLI profiles (UNIVERSAL) return a Power Platform API token (${rawAuds.join(', ')}) from \`pac auth token\` instead of a Dataverse org token. Fix: run \`az login\` and start with \`--auth az\`, or provide a Dataverse token in \`dev-server.config.json\` / \`DV_TOKEN\`.`
-        : `Switch your active PAC profile (\`pac auth list\` / \`pac auth select\` / \`pac auth create --environment ${envUrl}\`) or start with \`--auth az\`.`;
+        ? `Newer PAC CLI profiles (UNIVERSAL) return a Power Platform API token (${rawAuds.join(', ')}) from \`pac auth token\` instead of a Dataverse org token. Fix: sign in via built-in Entra OAuth (\`--auth oauth\` or \`--auth device\`), run \`az login\` with \`--auth az\`, or set a Dataverse token in \`dev-server.config.json\` / \`DV_TOKEN\`.`
+        : `Switch your active PAC profile (\`pac auth list\` / \`pac auth select\` / \`pac auth create --environment ${envUrl}\`), use \`--auth oauth\`, or start with \`--auth az\`.`;
       return {
         ok: false,
         aud: rawAuds.join(', '),
@@ -366,7 +477,355 @@ function reloadConfigTokenFromDisk(opts) {
   }
 }
 
-function acquireToken(opts, forceRefresh = false) {
+function cacheOAuthTokenResponse(opts, state, json, sourceLabel, authority, clientId, tenantId, userInitiated) {
+  if (!json || !json.access_token) {
+    const desc = json?.error_description || json?.error || 'OAuth token endpoint returned no access_token.';
+    throw new Error(String(desc).split(/\r?\n/)[0]);
+  }
+  const chk = validateJwtForDataverse(json.access_token, opts.envUrl, sourceLabel);
+  if (!chk.ok) throw new Error(chk.reason);
+  const existingRefresh = state.cachedToken?.refreshToken || '';
+  state.cachedToken = {
+    value: json.access_token,
+    refreshToken: json.refresh_token || existingRefresh,
+    source: sourceLabel,
+    aud: chk.aud,
+    fetchedAt: Date.now(),
+    authority,
+    clientId,
+    tenantId
+  };
+  if (userInitiated) state.userOAuthActive = true;
+  state.pendingAuth = null;
+  cleanupPendingAuth(state);
+  return state.cachedToken;
+}
+
+async function refreshOAuthTokenAsync(opts, state = defaultAuthState) {
+  const prev = state.cachedToken;
+  if (!prev?.refreshToken || !opts.envUrl) return null;
+  const clientId = prev.clientId || opts.clientId || DEFAULT_ENTRA_CLIENT_ID;
+  const tenantId = prev.tenantId || opts.tenantId || DEFAULT_ENTRA_TENANT;
+  const authority = prev.authority || getEntraAuthority(opts.envUrl, tenantId, opts.oauthAuthority);
+  const scope = `${normalizeEnvUrl(opts.envUrl)}/.default offline_access`;
+  const resp = await formPostJson(`${authority}/oauth2/v2.0/token`, {
+    client_id: clientId,
+    grant_type: 'refresh_token',
+    refresh_token: prev.refreshToken,
+    scope
+  });
+  if (!resp.json?.access_token) {
+    state.cachedToken = null;
+    const msg = resp.json?.error_description || resp.json?.error || `HTTP ${resp.status}`;
+    throw new Error(`Entra OAuth refresh failed: ${String(msg).split(/\r?\n/)[0]}`);
+  }
+  return cacheOAuthTokenResponse(opts, state, resp.json, prev.source || 'Entra OAuth (refresh)', authority, clientId, tenantId, state.userOAuthActive);
+}
+
+function getPublicAuthStatus(opts, state = defaultAuthState) {
+  const cached = state?.cachedToken;
+  const hasValidToken = Boolean(cached && cached.value && (Date.now() - cached.fetchedAt < TOKEN_TTL_MS));
+  const p = state?.pendingAuth;
+  const pendingAuth = p ? {
+    flow: p.flow,
+    status: p.status,
+    authorizeUrl: p.authorizeUrl || '',
+    verificationUri: p.verificationUri || '',
+    userCode: p.userCode || '',
+    message: p.message || '',
+    error: p.error || ''
+  } : null;
+  return {
+    authMode: opts.auth || 'auto',
+    oauthSupported: !opts.localOnly && Boolean(opts.envUrl),
+    authenticated: hasValidToken,
+    tokenSource: hasValidToken ? (cached.source || '') : '',
+    pendingAuth
+  };
+}
+
+function startPkceAuthFlow(opts, state = defaultAuthState, { openBrowser = true, userInitiated = false } = {}) {
+  if (!opts.envUrl) throw new Error('Target Dataverse Environment URL is required for Entra OAuth sign-in.');
+  if (state.authPromise && state.pendingAuth?.flow === 'pkce' && state.pendingAuth?.status === 'pending') {
+    if (openBrowser && state.pendingAuth.authorizeUrl) openSystemBrowser(state.pendingAuth.authorizeUrl);
+    return Promise.resolve({
+      flow: 'pkce',
+      authorizeUrl: state.pendingAuth.authorizeUrl,
+      completionPromise: state.authPromise
+    });
+  }
+
+  cleanupPendingAuth(state);
+
+  const clientId = opts.clientId || DEFAULT_ENTRA_CLIENT_ID;
+  const tenantId = opts.tenantId || DEFAULT_ENTRA_TENANT;
+  const authority = getEntraAuthority(opts.envUrl, tenantId, opts.oauthAuthority);
+  const scope = `${normalizeEnvUrl(opts.envUrl)}/.default offline_access`;
+  const codeVerifier = crypto.randomBytes(32).toString('base64url');
+  const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+  const expectedState = crypto.randomBytes(16).toString('base64url');
+
+  return new Promise((resolveStart, rejectStart) => {
+    let settled = false;
+    let timeoutId = null;
+    let cbServer = null;
+
+    let resolveDone, rejectDone;
+    const completionPromise = new Promise((res, rej) => { resolveDone = res; rejectDone = rej; });
+    completionPromise.catch(() => {});
+
+    const teardown = () => {
+      if (timeoutId) { clearTimeout(timeoutId); timeoutId = null; }
+      if (cbServer) {
+        try { cbServer.close(); } catch {}
+        cbServer = null;
+      }
+      if (state.cleanupFn === teardown) state.cleanupFn = null;
+    };
+
+    cbServer = http.createServer(async (cbReq, cbRes) => {
+      const reqUrl = new URL(cbReq.url || '/', 'http://localhost');
+      if (reqUrl.pathname !== '/callback') {
+        cbRes.writeHead(404, { 'Content-Type': 'text/plain', 'Connection': 'close' });
+        cbRes.end('Not Found');
+        return;
+      }
+      if (settled) {
+        cbRes.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Connection': 'close' });
+        cbRes.end(renderOAuthCallbackHtml(true, 'Sign-in already handled', 'You can close this browser tab and return to Dataverse Open Tools.'));
+        return;
+      }
+      settled = true;
+
+      const errCode = reqUrl.searchParams.get('error');
+      const errDesc = reqUrl.searchParams.get('error_description') || errCode || '';
+      const code = reqUrl.searchParams.get('code') || '';
+      const returnedState = reqUrl.searchParams.get('state') || '';
+      const a = Buffer.from(returnedState, 'utf8');
+      const b = Buffer.from(expectedState, 'utf8');
+      const stateOk = a.length === b.length && a.length > 0 && crypto.timingSafeEqual(a, b);
+
+      if (errCode || !code || !stateOk) {
+        const msg = errDesc || (!stateOk ? 'OAuth state validation failed.' : 'Missing authorization code.');
+        cbRes.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8', 'Connection': 'close' });
+        cbRes.end(renderOAuthCallbackHtml(false, 'Dataverse sign-in failed', msg));
+        state.pendingAuth = { flow: 'pkce', status: 'error', authorizeUrl: state.pendingAuth?.authorizeUrl || '', error: msg };
+        state.authPromise = null;
+        teardown();
+        rejectDone(new Error(msg));
+        return;
+      }
+
+      try {
+        const redirectUri = `http://localhost:${cbServer.address().port}/callback`;
+        const tokResp = await formPostJson(`${authority}/oauth2/v2.0/token`, {
+          client_id: clientId,
+          grant_type: 'authorization_code',
+          code,
+          redirect_uri: redirectUri,
+          code_verifier: codeVerifier,
+          scope
+        });
+        const cached = cacheOAuthTokenResponse(opts, state, tokResp.json, 'Entra OAuth (browser)', authority, clientId, tenantId, userInitiated);
+        cbRes.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Connection': 'close' });
+        cbRes.end(renderOAuthCallbackHtml(true, 'Signed in to Dataverse Open Tools', 'Authentication succeeded. You can close this tab and return to the workbench.'));
+        state.authPromise = null;
+        teardown();
+        console.log(`[dev-server] Entra OAuth browser sign-in succeeded (${cached.aud || opts.envUrl}, kept in Node memory only).`);
+        resolveDone(cached);
+      } catch (ex) {
+        cbRes.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8', 'Connection': 'close' });
+        cbRes.end(renderOAuthCallbackHtml(false, 'Dataverse sign-in failed', ex.message));
+        state.pendingAuth = { flow: 'pkce', status: 'error', authorizeUrl: state.pendingAuth?.authorizeUrl || '', error: ex.message };
+        state.authPromise = null;
+        teardown();
+        rejectDone(ex);
+      }
+    });
+
+    cbServer.on('error', err => {
+      teardown();
+      if (!settled) {
+        settled = true;
+        state.authPromise = null;
+        rejectStart(err);
+        rejectDone(err);
+      }
+    });
+
+    cbServer.listen(0, 'localhost', () => {
+      const addr = cbServer.address();
+      const redirectUri = `http://localhost:${addr.port}/callback`;
+      const authParams = new URLSearchParams({
+        client_id: clientId,
+        response_type: 'code',
+        redirect_uri: redirectUri,
+        response_mode: 'query',
+        scope,
+        state: expectedState,
+        code_challenge: codeChallenge,
+        code_challenge_method: 'S256',
+        prompt: 'select_account'
+      });
+      const authorizeUrl = `${authority}/oauth2/v2.0/authorize?${authParams.toString()}`;
+      state.cleanupFn = teardown;
+      state.authPromise = completionPromise;
+      state.pendingAuth = {
+        flow: 'pkce',
+        status: 'pending',
+        authorizeUrl,
+        message: 'Complete Microsoft Entra sign-in in your browser, then return here.',
+        error: ''
+      };
+
+      timeoutId = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          const msg = 'Timed out waiting for browser sign-in callback (5 min).';
+          state.pendingAuth = { flow: 'pkce', status: 'error', authorizeUrl, error: msg };
+          state.authPromise = null;
+          teardown();
+          rejectDone(new Error(msg));
+        }
+      }, 5 * 60 * 1000);
+      timeoutId.unref();
+
+      const opened = openBrowser ? openSystemBrowser(authorizeUrl) : false;
+      console.log(`\n[dev-server] Microsoft Entra Browser Sign-In (${opts.envUrl}):`);
+      console.log(`  ${opened ? 'Opened browser tab. If needed, open' : 'Open'} URL: ${authorizeUrl}\n`);
+      resolveStart({ flow: 'pkce', authorizeUrl, opened, completionPromise });
+    });
+  });
+}
+
+async function startDeviceCodeAuthFlow(opts, state = defaultAuthState, { userInitiated = false } = {}) {
+  if (!opts.envUrl) throw new Error('Target Dataverse Environment URL is required for Entra Device Code sign-in.');
+  if (state.authPromise && state.pendingAuth?.flow === 'device' && state.pendingAuth?.status === 'pending') {
+    return {
+      flow: 'device',
+      verificationUri: state.pendingAuth.verificationUri,
+      userCode: state.pendingAuth.userCode,
+      message: state.pendingAuth.message,
+      completionPromise: state.authPromise
+    };
+  }
+
+  cleanupPendingAuth(state);
+
+  const clientId = opts.clientId || DEFAULT_ENTRA_CLIENT_ID;
+  const tenantId = opts.tenantId || DEFAULT_ENTRA_TENANT;
+  const authority = getEntraAuthority(opts.envUrl, tenantId, opts.oauthAuthority);
+  const scope = `${normalizeEnvUrl(opts.envUrl)}/.default offline_access`;
+
+  const dcResp = await formPostJson(`${authority}/oauth2/v2.0/devicecode`, {
+    client_id: clientId,
+    scope
+  });
+  const dc = dcResp.json;
+  if (!dc || !dc.device_code || !dc.user_code) {
+    const msg = dc?.error_description || dc?.error || `HTTP ${dcResp.status}`;
+    throw new Error(`Device code request failed: ${String(msg).split(/\r?\n/)[0]}`);
+  }
+
+  const verificationUri = dc.verification_uri || dc.verification_url || 'https://microsoft.com/devicelogin';
+  const userCode = dc.user_code;
+  const expiresMs = (Number(dc.expires_in) || 900) * 1000;
+  let intervalMs = Math.max(1000, (Number(dc.interval) || 5) * 1000);
+  const deadline = Date.now() + expiresMs;
+  let stopped = false;
+  let timer = null;
+
+  let resolveDone, rejectDone;
+  const completionPromise = new Promise((res, rej) => { resolveDone = res; rejectDone = rej; });
+  completionPromise.catch(() => {});
+
+  const teardown = () => {
+    stopped = true;
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (state.cleanupFn === teardown) state.cleanupFn = null;
+  };
+  state.cleanupFn = teardown;
+  state.authPromise = completionPromise;
+  state.pendingAuth = {
+    flow: 'device',
+    status: 'pending',
+    verificationUri,
+    userCode,
+    message: dc.message || `Open ${verificationUri} and enter code ${userCode}.`,
+    error: ''
+  };
+
+  console.log(`\n[dev-server] Microsoft Entra Device Code Sign-In (${opts.envUrl}):`);
+  console.log(`  1. Open: ${verificationUri}`);
+  console.log(`  2. Enter code: ${userCode}\n`);
+
+  const poll = async () => {
+    if (stopped) return;
+    if (Date.now() >= deadline) {
+      const msg = 'Device code expired before sign-in completed.';
+      state.pendingAuth = { flow: 'device', status: 'error', verificationUri, userCode, error: msg };
+      state.authPromise = null;
+      teardown();
+      rejectDone(new Error(msg));
+      return;
+    }
+    try {
+      const tokResp = await formPostJson(`${authority}/oauth2/v2.0/token`, {
+        grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+        client_id: clientId,
+        device_code: dc.device_code
+      });
+      const body = tokResp.json || {};
+      if (body.access_token) {
+        const cached = cacheOAuthTokenResponse(opts, state, body, 'Entra OAuth (device code)', authority, clientId, tenantId, userInitiated);
+        state.authPromise = null;
+        teardown();
+        console.log(`[dev-server] Entra Device Code sign-in succeeded (${cached.aud || opts.envUrl}, kept in Node memory only).`);
+        resolveDone(cached);
+        return;
+      }
+      if (body.error === 'authorization_pending') {
+        timer = setTimeout(poll, intervalMs);
+        timer.unref();
+        return;
+      }
+      if (body.error === 'slow_down') {
+        intervalMs += 5000;
+        timer = setTimeout(poll, intervalMs);
+        timer.unref();
+        return;
+      }
+      const errMsg = body.error_description || body.error || `HTTP ${tokResp.status}`;
+      state.pendingAuth = { flow: 'device', status: 'error', verificationUri, userCode, error: String(errMsg).split(/\r?\n/)[0] };
+      state.authPromise = null;
+      teardown();
+      rejectDone(new Error(state.pendingAuth.error));
+    } catch (ex) {
+      timer = setTimeout(poll, intervalMs);
+      timer.unref();
+    }
+  };
+
+  timer = setTimeout(poll, intervalMs);
+  timer.unref();
+
+  return { flow: 'device', verificationUri, userCode, message: state.pendingAuth.message, completionPromise };
+}
+
+function shouldPreferDeviceCode(opts) {
+  if (isDeviceAuthMode(opts.auth)) return true;
+  if (process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) return true;
+  if (process.env.SSH_CONNECTION && process.platform !== 'darwin' && process.platform !== 'win32') return true;
+  return false;
+}
+
+async function startInteractiveAuth(opts, state = defaultAuthState, { flow = '', openBrowser = true, userInitiated = false } = {}) {
+  const chosen = flow || (shouldPreferDeviceCode(opts) ? 'device' : 'pkce');
+  if (chosen === 'device') return startDeviceCodeAuthFlow(opts, state, { userInitiated });
+  return startPkceAuthFlow(opts, state, { openBrowser, userInitiated });
+}
+
+function acquireToken(opts, forceRefresh = false, state = defaultAuthState) {
   const { envUrl, auth: authMode } = opts;
 
   const tryEnv = () => {
@@ -390,7 +849,7 @@ function acquireToken(opts, forceRefresh = false) {
   const tryPac = () => {
     const out = runCli('pac', ['auth', 'token'], 15000);
     const jwt = extractJwtFromOutput(out);
-    if (!jwt) throw new Error('Could not find JWT in `pac auth token` output. Run `pac auth create --environment ' + (envUrl || 'https://yourorg.crm.dynamics.com') + '` or try `--auth az`.');
+    if (!jwt) throw new Error('Could not find JWT in `pac auth token` output. Run `pac auth create --environment ' + (envUrl || 'https://yourorg.crm.dynamics.com') + '` or try `--auth oauth` / `--auth az`.');
     const chk = validateJwtForDataverse(jwt, envUrl, 'pac auth token');
     if (!chk.ok) throw new Error(chk.reason);
     return { value: jwt, source: 'pac auth token', aud: chk.aud };
@@ -418,6 +877,9 @@ function acquireToken(opts, forceRefresh = false) {
   }
   if (authMode === 'pac') return tryPac();
   if (authMode === 'az') return tryAz();
+  if (isPkceAuthMode(authMode) || isDeviceAuthMode(authMode)) {
+    throw new Error('Entra OAuth sign-in is required (click "Sign in with Microsoft Entra" in the UI or restart with --auth oauth / --auth device).');
+  }
 
   // Auto order: DV_TOKEN -> config JSON token -> pac -> az
   const envTok = tryEnv();
@@ -429,18 +891,54 @@ function acquireToken(opts, forceRefresh = false) {
   for (const fn of [tryPac, tryAz]) {
     try { return fn(); } catch (e) { errs.push(e.message); }
   }
-  throw new Error(`No token source succeeded:\n  - ${errs.join('\n  - ')}`);
+  throw new Error(`No non-interactive token source succeeded:\n  - ${errs.join('\n  - ')}\n  - Built-in Entra OAuth: start with --auth oauth / --auth device, or click "Sign in with Microsoft Entra" in the workbench.`);
 }
 
-function getBearerToken(opts, forceRefresh = false) {
+async function getBearerTokenAsync(opts, forceRefresh = false, state = defaultAuthState) {
   if (opts.localOnly || !opts.envUrl) return null;
-  if (!forceRefresh && cachedToken && Date.now() - cachedToken.fetchedAt < TOKEN_TTL_MS) {
-    return cachedToken.value;
+
+  const existing = state.cachedToken;
+  if (!forceRefresh && existing && Date.now() - existing.fetchedAt < TOKEN_TTL_MS) {
+    return existing.value;
   }
-  const acquired = acquireToken(opts, forceRefresh);
+
+  if (existing?.refreshToken && (opts.auth === 'auto' || isPkceAuthMode(opts.auth) || isDeviceAuthMode(opts.auth) || state.userOAuthActive)) {
+    try {
+      const refreshed = await refreshOAuthTokenAsync(opts, state);
+      if (refreshed?.value) return refreshed.value;
+    } catch (err) {
+      if (isPkceAuthMode(opts.auth) || isDeviceAuthMode(opts.auth) || state.userOAuthActive) {
+        throw err;
+      }
+    }
+  }
+
+  if (state.userOAuthActive && !forceRefresh && state.cachedToken?.value) {
+    return state.cachedToken.value;
+  }
+
+  if ((isPkceAuthMode(opts.auth) || isDeviceAuthMode(opts.auth)) && state.pendingAuth?.status === 'pending') {
+    const hint = state.pendingAuth.flow === 'device'
+      ? `Open ${state.pendingAuth.verificationUri} and enter code ${state.pendingAuth.userCode}`
+      : `Complete browser login at ${state.pendingAuth.authorizeUrl}`;
+    throw new Error(`Microsoft Entra sign-in in progress (${hint}).`);
+  }
+
+  const acquired = acquireToken(opts, forceRefresh, state);
   if (!acquired) return null;
-  cachedToken = { ...acquired, fetchedAt: Date.now() };
-  return cachedToken.value;
+  state.cachedToken = { ...acquired, fetchedAt: Date.now() };
+  return state.cachedToken.value;
+}
+
+function getBearerToken(opts, forceRefresh = false, state = defaultAuthState) {
+  if (opts.localOnly || !opts.envUrl) return null;
+  if (!forceRefresh && state.cachedToken && Date.now() - state.cachedToken.fetchedAt < TOKEN_TTL_MS) {
+    return state.cachedToken.value;
+  }
+  const acquired = acquireToken(opts, forceRefresh, state);
+  if (!acquired) return null;
+  state.cachedToken = { ...acquired, fetchedAt: Date.now() };
+  return state.cachedToken.value;
 }
 
 /* ─── Local File Helpers ───────────────────────────────────── */
@@ -699,10 +1197,10 @@ function logHttpRequest(opts, method, rawUrl, status, durationMs, category = 'st
 }
 
 /* ─── Dataverse HTTPS Proxy ────────────────────────────────── */
-function proxyToDataverse(req, res, opts, reqBodyBuffer, retried = false, onLogDone = null) {
+async function proxyToDataverse(req, res, opts, authState, reqBodyBuffer, retried = false, onLogDone = null) {
   let token;
   try {
-    token = getBearerToken(opts, retried);
+    token = await getBearerTokenAsync(opts, retried, authState);
   } catch (err) {
     res.writeHead(401, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: { message: `Local dev-server token error: ${err.message}` } }));
@@ -728,10 +1226,10 @@ function proxyToDataverse(req, res, opts, reqBodyBuffer, retried = false, onLogD
   if (reqBodyBuffer.length > 0) headers['Content-Length'] = reqBodyBuffer.length;
 
   const proxyReq = https.request(target, { method: req.method, headers }, proxyRes => {
-    // Retry once with refreshed CLI token on 401
+    // Retry once with refreshed CLI / OAuth token on 401
     if (proxyRes.statusCode === 401 && !retried) {
       proxyRes.resume();
-      proxyToDataverse(req, res, opts, reqBodyBuffer, true, onLogDone);
+      proxyToDataverse(req, res, opts, authState, reqBodyBuffer, true, onLogDone);
       return;
     }
 
@@ -776,8 +1274,9 @@ function proxyToDataverse(req, res, opts, reqBodyBuffer, retried = false, onLogD
           res.end(rawBody);
         } else {
           const wwwAuth = proxyRes.headers['www-authenticate'] ? `, www-authenticate: ${proxyRes.headers['www-authenticate']}` : '';
-          const audInfo = cachedToken?.aud ? `, aud: ${cachedToken.aud}` : '';
-          const msg = `Dataverse returned HTTP 401 Unauthorized (token source: ${cachedToken?.source || opts.auth}${audInfo}, target: ${opts.envUrl}${wwwAuth}). Run \`az login\` with \`--auth az\` (or update your PAC profile with \`pac auth create --environment ${opts.envUrl}\`, or set a token in \`dev-server.config.json\` / \`DV_TOKEN\`) and click Test & Retry Connection.`;
+          const cached = authState?.cachedToken;
+          const audInfo = cached?.aud ? `, aud: ${cached.aud}` : '';
+          const msg = `Dataverse returned HTTP 401 Unauthorized (token source: ${cached?.source || opts.auth}${audInfo}, target: ${opts.envUrl}${wwwAuth}). Sign in via built-in Entra OAuth (\`--auth oauth\` or click "Sign in with Microsoft Entra"), run \`az login\` with \`--auth az\`, or update \`dev-server.config.json\` / \`DV_TOKEN\`, then click Test & Retry Connection.`;
           const out = Buffer.from(JSON.stringify({ error: { message: msg } }), 'utf8');
           respHdrs['content-type'] = 'application/json; charset=utf-8';
           respHdrs['content-length'] = out.length;
@@ -816,8 +1315,8 @@ function sanitizeResponseHeaders(hdrs) {
 }
 
 /* ─── HTTP Server Factory ──────────────────────────────────── */
-function createDevServer(opts) {
-  return http.createServer((req, res) => {
+function createDevServer(opts, authState = opts?._authState || createAuthState()) {
+  const srv = http.createServer((req, res) => {
     const startMs = Date.now();
     const logDone = (status, category = 'static', note = '') =>
       logHttpRequest(opts, req.method, req.url || '/', status, Date.now() - startMs, category, note);
@@ -841,7 +1340,7 @@ function createDevServer(opts) {
 
     const reqUrl = (req.url || '/').split('?')[0];
 
-    // 0. Proxy metadata status (non-secret; never exposes tokens)
+    // 0. Proxy metadata & interactive OAuth control endpoints (strictly non-secret; never exposes tokens)
     if (reqUrl === '/_proxy/status') {
       let targetHost = '';
       try { if (opts.envUrl) targetHost = new URL(opts.envUrl).hostname; } catch {}
@@ -855,9 +1354,49 @@ function createDevServer(opts) {
         allowedOrigins: opts.allowedOrigins || [],
         targetUrl: opts.envUrl || '',
         targetHost,
-        localToolsCount: listLocalToolWebResources().length
+        localToolsCount: listLocalToolWebResources().length,
+        ...getPublicAuthStatus(opts, authState)
       }));
       logDone(200, 'static');
+      return;
+    }
+
+    if (reqUrl === '/_proxy/auth/start' && req.method === 'POST') {
+      const chunks = [];
+      req.on('data', c => chunks.push(c));
+      req.on('end', async () => {
+        if (opts.localOnly || !opts.envUrl) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: { message: 'Interactive Entra sign-in requires a target Dataverse --env (disabled in --local-only mode).' } }));
+          logDone(400, 'api', 'oauth local-only');
+          return;
+        }
+        let body = {};
+        try {
+          const raw = Buffer.concat(chunks).toString('utf8').trim();
+          if (raw) body = JSON.parse(raw);
+        } catch {}
+        const flow = body.flow === 'device' ? 'device' : (body.flow === 'pkce' ? 'pkce' : '');
+        const openBrowser = body.openBrowser !== false;
+        try {
+          const started = await startInteractiveAuth(opts, authState, { flow, openBrowser, userInitiated: true });
+          const payload = {
+            ok: true,
+            flow: started.flow,
+            authorizeUrl: started.authorizeUrl || '',
+            verificationUri: started.verificationUri || '',
+            userCode: started.userCode || '',
+            message: started.message || ''
+          };
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify(payload));
+          logDone(200, 'api', `oauth start (${started.flow})`);
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: { message: err.message } }));
+          logDone(500, 'error', err.message);
+        }
+      });
       return;
     }
 
@@ -889,7 +1428,7 @@ function createDevServer(opts) {
         }
         const chunks = [];
         req.on('data', c => chunks.push(c));
-        req.on('end', () => proxyToDataverse(req, res, opts, Buffer.concat(chunks), false, logDone));
+        req.on('end', () => { proxyToDataverse(req, res, opts, authState, Buffer.concat(chunks), false, logDone); });
         return;
       }
     }
@@ -917,7 +1456,7 @@ function createDevServer(opts) {
           logDone(503, 'api', 'local-only');
           return;
         }
-        proxyToDataverse(req, res, opts, Buffer.concat(chunks), false, logDone);
+        proxyToDataverse(req, res, opts, authState, Buffer.concat(chunks), false, logDone);
       });
       return;
     }
@@ -930,6 +1469,9 @@ function createDevServer(opts) {
     res.end('Not Found');
     logDone(404, 'static');
   });
+
+  srv.on('close', () => cleanupPendingAuth(authState));
+  return srv;
 }
 
 /* ─── Entry Point ──────────────────────────────────────────── */
@@ -940,13 +1482,15 @@ if (require.main === module) {
 Dataverse Open Tools — Local Dev Server & Auth Proxy
 
 Usage:
-  node dev-server/dev-server.js [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|pac|az|env|config] [--local-only]
+  node dev-server/dev-server.js [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|oauth|device|pac|az|env|config] [--local-only]
 
 Options:
-  --env <val>       Target Dataverse org URL or named environment in dev-server.config.json (auto-detected via \`pac org who\` if omitted)
+  --env <val>       Target Dataverse org URL or named environment in dev-server.config.json (auto-detected via active PAC profile if omitted)
   --config <path>   Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
   --port <num>      Local HTTP port (default: 8787)
-  --auth <mode>     Token source: auto (default), config (JSON token), pac (\`pac auth token\`), az (\`az account get-access-token\`), or env (DV_TOKEN)
+  --auth <mode>     Token source: auto (default), oauth/login (browser PKCE), device (headless code), pac, az, config (JSON token), or env (DV_TOKEN)
+  --client-id <id>  Custom Microsoft Entra application (client) ID for OAuth/device flows (optional)
+  --tenant <id>     Entra tenant ID or domain for OAuth/device flows (default: organizations)
   --policy <mode>   Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
   --read-only       Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
   --allow-origin    Allowed browser Origin(s), comma-separated or repeatable (default: localhost, 127.0.0.1, dataverseopentools.github.io)
@@ -982,23 +1526,26 @@ Options:
     const detected = detectPacOrgUrl();
     if (detected) {
       opts.envUrl = detected;
-      console.log(`[dev-server] Auto-detected Dataverse org from \`pac org who\`: ${detected}`);
+      console.log(`[dev-server] Auto-detected Dataverse org from active PAC profile: ${detected}`);
     } else {
-      console.log('[dev-server] No --env provided and `pac org who` unavailable; starting in --local-only UI mode.');
+      console.log('[dev-server] No --env provided and no active PAC org found; starting in --local-only UI mode.');
       opts.localOnly = true;
     }
   }
 
-  if (!opts.localOnly) {
+  const authState = createAuthState();
+  let initialErr = null;
+  if (!opts.localOnly && !isPkceAuthMode(opts.auth) && !isDeviceAuthMode(opts.auth)) {
     try {
-      getBearerToken(opts);
-      console.log(`[dev-server] Server-side Bearer token acquired via ${cachedToken.source} (kept in Node memory only).`);
+      getBearerToken(opts, false, authState);
+      console.log(`[dev-server] Server-side Bearer token acquired via ${authState.cachedToken.source} (kept in Node memory only).`);
     } catch (err) {
-      console.warn(`[dev-server] Warning: Initial token fetch failed (${err.message}). API calls will retry when requested.`);
+      initialErr = err;
+      console.warn(`[dev-server] Warning: Initial non-interactive token fetch failed (${err.message}).`);
     }
   }
 
-  const server = createDevServer(opts);
+  const server = createDevServer(opts, authState);
   server.listen(opts.port, '127.0.0.1', () => {
     const trustSummary = [
       opts.readOnly ? 'READ-ONLY (writes blocked)' : 'Read/Write',
@@ -1009,12 +1556,27 @@ Options:
     console.log(`   Mode: ${opts.localOnly ? 'Local UI only (no Dataverse proxy)' : `Proxying /api/data/* -> ${opts.envUrl}`}`);
     console.log(`   Trust: ${trustSummary}`);
     console.log(`   Request log: ${opts.logMode} · Local tools auto-discovered: ${listLocalToolWebResources().length}\n`);
+
+    if (!opts.localOnly && !authState.cachedToken) {
+      const shouldStartOAuth = isPkceAuthMode(opts.auth)
+        || isDeviceAuthMode(opts.auth)
+        || (opts.auth === 'auto' && initialErr && process.stdout.isTTY && process.env.DV_NO_INTERACTIVE !== '1');
+      if (shouldStartOAuth) {
+        startInteractiveAuth(opts, authState, { userInitiated: isPkceAuthMode(opts.auth) || isDeviceAuthMode(opts.auth) })
+          .catch(ex => console.warn(`[dev-server] Could not start Entra sign-in: ${ex.message}`));
+      }
+    }
   });
 }
 
 module.exports = {
   parseArgs,
   createDevServer,
+  createAuthState,
+  getEntraAuthority,
+  getPublicAuthStatus,
+  startInteractiveAuth,
+  refreshOAuthTokenAsync,
   listLocalToolWebResources,
   resolveSafeLocalFile,
   buildToolsManifest,

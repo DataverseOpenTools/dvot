@@ -48,3 +48,13 @@ node_modules/
 Thumbs.db
 .vscode/
 .idea/
+
+# Visual Studio 2022 hot reload & temporary files
+*.tmp
+launchSettings.json.user
+.ionide/
+
+# NuGet package cache
+packages/
+*.nupkg
+**/packages/repositories.config

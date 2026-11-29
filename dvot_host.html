@@ -802,11 +802,19 @@
         Your Dataverse session or local proxy Bearer token was rejected (HTTP 401). Pending API calls are paused to avoid repeated failed requests.
       </div>
       <div id="auth-proxy-box" style="display:none;margin-bottom:12px;">
+        <div id="auth-entra-box" style="display:none;margin-bottom:12px;padding:10px 12px;border:1px solid var(--border);border-radius:4px;background:var(--tab-hover-bg);">
+          <div style="font-size:12.5px;font-weight:600;margin-bottom:6px;">Microsoft Entra Sign-In (built into local proxy — no Azure CLI required)</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="btn btn-primary" id="auth-oauth-btn">🔐 Sign in with Microsoft Entra</button>
+            <button type="button" class="btn btn-secondary" id="auth-device-btn">📱 Use Device Code</button>
+          </div>
+          <div id="auth-oauth-status" style="display:none;margin-top:8px;font-size:12px;line-height:1.55;color:var(--text-secondary);"></div>
+        </div>
         <div class="form-row">
           <label>Local Proxy URL</label>
           <input type="url" id="auth-proxy-input" placeholder="http://127.0.0.1:8787">
           <div class="form-hint" style="line-height:1.55;">
-            Update your token in <code>dev-server.config.json</code>, refresh CLI auth (<code>az login</code> with <code>--auth az</code>, or <code>pac auth create --environment &lt;env&gt;</code>), or switch Proxy URL, then click <strong>Test &amp; Retry Connection</strong>.
+            Sign in above via Entra OAuth, run <code>az login</code> with <code>--auth az</code>, update your token in <code>dev-server.config.json</code>, or switch Proxy URL, then click <strong>Test &amp; Retry Connection</strong>.
           </div>
         </div>
       </div>
@@ -2231,6 +2239,120 @@
 
     /* ─── 401 Auth Circuit Breaker & Connection Reconnect Modal ─ */
     let _resolveAuthPrompt = null;
+    let _authPollTimer = null;
+
+    function stopAuthStatusPoll() {
+      if (_authPollTimer) { clearInterval(_authPollTimer); _authPollTimer = null; }
+    }
+
+    function escapeHtmlInline(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function renderEntraPendingStatus(pending) {
+      const box = document.getElementById('auth-oauth-status');
+      if (!box) return;
+      if (!pending) { box.style.display = 'none'; box.innerHTML = ''; return; }
+      box.style.display = 'block';
+      if (pending.status === 'error') {
+        box.innerHTML = `<span style="color:#d13438;font-weight:600;">Sign-in error: ${escapeHtmlInline(pending.error || 'Failed')}</span>`;
+        return;
+      }
+      if (pending.flow === 'device' && pending.userCode) {
+        const uri = pending.verificationUri || 'https://microsoft.com/devicelogin';
+        box.innerHTML = `<div>Open <a href="${escapeHtmlInline(uri)}" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600;">${escapeHtmlInline(uri)}</a> and enter code: <strong style="font-family:monospace;font-size:13px;letter-spacing:1px;padding:1px 6px;border:1px solid var(--border);border-radius:4px;background:var(--input-bg);">${escapeHtmlInline(pending.userCode)}</strong> <button type="button" class="btn btn-secondary" id="auth-copy-code-btn" style="padding:2px 8px;font-size:11px;margin-left:4px;">Copy Code</button></div><div style="margin-top:4px;">⏳ Waiting for Microsoft Entra sign-in completion…</div>`;
+        document.getElementById('auth-copy-code-btn')?.addEventListener('click', () => {
+          navigator.clipboard?.writeText(pending.userCode).catch(() => {});
+          toast('Device code copied.', 'info', 2000);
+        });
+        return;
+      }
+      if (pending.authorizeUrl) {
+        box.innerHTML = `<div>⏳ Complete sign-in in the browser tab (<a href="${escapeHtmlInline(pending.authorizeUrl)}" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600;">Open sign-in link again</a>). Connection will retry automatically once finished.</div>`;
+        return;
+      }
+      box.textContent = pending.message || '⏳ Waiting for Microsoft Entra sign-in…';
+    }
+
+    function startAuthStatusPoll(base) {
+      stopAuthStatusPoll();
+      _authPollTimer = setInterval(async () => {
+        if (!document.getElementById('auth-modal')?.classList.contains('open')) { stopAuthStatusPoll(); return; }
+        try {
+          const r = await fetch(`${base}/_proxy/status`, { cache: 'no-store' });
+          if (!r.ok) return;
+          const st = await r.json();
+          if (st.pendingAuth) {
+            renderEntraPendingStatus(st.pendingAuth);
+            if (st.pendingAuth.status === 'error') stopAuthStatusPoll();
+            return;
+          }
+          if (st.authenticated) {
+            stopAuthStatusPoll();
+            const statusEl = document.getElementById('auth-oauth-status');
+            if (statusEl) { statusEl.style.display = 'block'; statusEl.textContent = '✅ Signed in! Reconnecting to Dataverse…'; }
+            await retryAuthConnection();
+          }
+        } catch {}
+      }, 1500);
+    }
+
+    async function refreshProxyEntraBox(base) {
+      const entraBox = document.getElementById('auth-entra-box');
+      const statusEl = document.getElementById('auth-oauth-status');
+      if (!entraBox || !base) return;
+      if (statusEl) { statusEl.style.display = 'none'; statusEl.innerHTML = ''; }
+      try {
+        const r = await fetch(`${base}/_proxy/status`, { cache: 'no-store' });
+        if (!r.ok) { entraBox.style.display = 'none'; return; }
+        const st = await r.json();
+        entraBox.style.display = st.oauthSupported ? 'block' : 'none';
+        if (st.oauthSupported && st.pendingAuth) {
+          renderEntraPendingStatus(st.pendingAuth);
+          if (st.pendingAuth.status === 'pending') startAuthStatusPoll(base);
+        }
+      } catch {
+        entraBox.style.display = 'none';
+      }
+    }
+
+    async function startProxyEntraAuth(flow) {
+      const rawUrl = document.getElementById('auth-proxy-input')?.value || getApiBaseUrl() || 'http://127.0.0.1:8787';
+      const base = normalizeProxyUrl(rawUrl);
+      const errEl = document.getElementById('auth-modal-err');
+      if (!base) {
+        if (errEl) { errEl.textContent = 'Enter a valid http(s) Proxy URL first.'; errEl.style.display = 'block'; }
+        return;
+      }
+      if (base !== S.cfg.proxyUrl) {
+        S.cfg.proxyUrl = base;
+        ls.set('cfg', S.cfg);
+      }
+      if (errEl) errEl.style.display = 'none';
+      const statusEl = document.getElementById('auth-oauth-status');
+      if (statusEl) { statusEl.style.display = 'block'; statusEl.textContent = flow === 'device' ? 'Requesting device code…' : 'Opening Microsoft Entra sign-in…'; }
+      try {
+        const r = await fetch(`${base}/_proxy/auth/start`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ flow, openBrowser: true })
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data?.error?.message || `HTTP ${r.status}`);
+        renderEntraPendingStatus({
+          flow: data.flow || flow,
+          status: 'pending',
+          authorizeUrl: data.authorizeUrl || '',
+          verificationUri: data.verificationUri || '',
+          userCode: data.userCode || '',
+          message: data.message || ''
+        });
+        startAuthStatusPoll(base);
+      } catch (err) {
+        if (statusEl) { statusEl.style.display = 'none'; }
+        if (errEl) { errEl.textContent = `Entra sign-in failed to start: ${err.message}`; errEl.style.display = 'block'; }
+      }
+    }
 
     function openAuthReconnectModal(errMsg = '') {
       if (S.authPromptPromise) return S.authPromptPromise;
@@ -2258,7 +2380,9 @@
         if (ppBox) ppBox.style.display = 'none';
         if (openProxyBtn) openProxyBtn.style.display = 'inline-flex';
         if (reloadBtn) reloadBtn.style.display = 'none';
-        if (proxyInp) proxyInp.value = getApiBaseUrl() || 'http://127.0.0.1:8787';
+        const base = getApiBaseUrl() || 'http://127.0.0.1:8787';
+        if (proxyInp) proxyInp.value = base;
+        refreshProxyEntraBox(base);
       } else {
         if (proxyBox) proxyBox.style.display = 'none';
         if (ppBox) ppBox.style.display = 'block';
@@ -2271,6 +2395,7 @@
     }
 
     function finishAuthPrompt(reconnected) {
+      stopAuthStatusPoll();
       document.getElementById('auth-modal')?.classList.remove('open');
       const resolve = _resolveAuthPrompt;
       _resolveAuthPrompt = null;
@@ -3233,6 +3358,8 @@
       else if (S.isExternalMode) openProxyModal();
     });
     document.getElementById('auth-pause-btn')?.addEventListener('click', () => finishAuthPrompt(false));
+    document.getElementById('auth-oauth-btn')?.addEventListener('click', () => startProxyEntraAuth('pkce'));
+    document.getElementById('auth-device-btn')?.addEventListener('click', () => startProxyEntraAuth('device'));
     document.getElementById('auth-retry-btn')?.addEventListener('click', retryAuthConnection);
     document.getElementById('auth-proxy-input')?.addEventListener('keydown', e => {
       if (e.key === 'Enter') { e.preventDefault(); retryAuthConnection(); }
