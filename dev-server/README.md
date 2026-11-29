@@ -10,28 +10,50 @@ All three options implement the exact same protocol on `http://127.0.0.1:8787`:
 
 ---
 
-## Quick Start Options
+## 3-Step Quick Start
 
-### 1. Windows PowerShell (`dev-server.ps1`) — Zero Installs Required
+### Step 1: Sign In Locally First (Required)
+
+Before starting a proxy, sign in on your machine with **either** Power Platform CLI or Azure CLI (unless using `"token"` in config or `DV_TOKEN`):
+
+```bash
+# Option A: Power Platform CLI (Windows, or cross-platform .NET global tool)
+pac auth create --url https://yourorg.crm.dynamics.com
+
+# Option B: Azure CLI (works on macOS, Linux, and Windows)
+az login
+```
+
+> **Note (`pac` in VS Code vs PowerShell/CMD):** The VS Code **Power Platform Tools** extension bundles `pac.exe` privately inside `%APPDATA%\Code\User\globalStorage\microsoft-isvexptools.powerplatform-vscode\pac\tools` and adds it to `PATH` only inside VS Code's integrated terminal. To use `pac` in regular PowerShell/CMD/macOS/Linux terminals, run `dotnet tool install --global Microsoft.PowerApps.CLI.Tool` (or add VS Code's `pac\tools` folder to your Windows User `PATH`).
+
+### Step 2: Start Any of the Three Proxies
+
+*(Commands below assume you are in the cloned `dvot` root or extracted `.zip` parent folder. If you downloaded a single script file directly, omit `dev-server/` — e.g., `.\dev-server.ps1` or `node dev-server.js`.)*
+
+#### 1. Windows PowerShell (`dev-server.ps1`) — Zero Installs Required
 Works out of the box with Windows PowerShell 5.1+ or PowerShell 7 (`pwsh`):
 ```powershell
 .\dev-server\dev-server.ps1 -Env https://yourorg.crm.dynamics.com
 ```
-*(If your machine enforces script signing, run `Unblock-File .\dev-server\dev-server.ps1` or pass `-ExecutionPolicy Bypass`.)*
+*(If Windows blocks the downloaded script, run `Unblock-File .\dev-server.ps1` once or pass `-ExecutionPolicy Bypass`.)*
 
-### 2. C# / .NET (`DvOpenTools.Proxy.csproj`) — Native for C# Devs
+#### 2. C# / .NET (`DvOpenTools.Proxy.csproj`) — Native for C# Devs
 Requires [.NET 8 SDK+](https://dotnet.microsoft.com/download) with zero external NuGet dependencies:
 ```powershell
 dotnet run --project dev-server -- --env https://yourorg.crm.dynamics.com
 ```
+*(If you downloaded `DvOpenTools.Proxy.csproj` and `Program.cs` into the current directory instead of `dev-server/`, run `dotnet run -- --env https://yourorg.crm.dynamics.com`.)*
 
-### 3. Node.js (`dev-server.js`)
-Requires Node.js 18+ with zero npm dependencies:
+#### 3. Node.js (`dev-server.js`)
+Requires Node.js 18+ (Windows, macOS, or Linux) with zero npm dependencies:
 ```bash
 node dev-server/dev-server.js --env https://yourorg.crm.dynamics.com
 ```
 
-> **Note (`pac` in VS Code vs PowerShell/CMD):** The VS Code **Power Platform Tools** extension bundles `pac.exe` privately inside `%APPDATA%\Code\User\globalStorage\microsoft-isvexptools.powerplatform-vscode\pac\tools` and adds it to `PATH` only inside VS Code's integrated terminal. To use `pac` in regular PowerShell/CMD, run `dotnet tool install --global Microsoft.PowerApps.CLI.Tool` (or add VS Code's `pac\tools` folder to your Windows User `PATH`).
+### Step 3: Open the Workbench
+
+- **If you cloned the full `dvot` repository:** Open **`http://127.0.0.1:8787/dvot_host.html`** directly (same-origin, zero CORS, live reload for `tools/`).
+- **If you downloaded only the `dev-server` proxy files (without `dvot_host.html`):** Open the hosted workbench at **`https://dataverseopentools.github.io/dvot/dvot_host.html`**, keep `http://127.0.0.1:8787` in the Proxy URL modal, and click **Test & Connect**. *(Opening `http://127.0.0.1:8787/dvot_host.html` without the repo files returns `404 Not Found`.)*
 
 ---
 
@@ -40,6 +62,8 @@ node dev-server/dev-server.js --env https://yourorg.crm.dynamics.com
 The config file is **completely optional**. If omitted, the dev servers work with CLI flags, environment variables, `pac org who` auto-detection, or `--local-only` mode.
 
 To use a config file, create `dev-server.config.json` in the repo root or inside `dev-server/` (both locations are `.gitignore`d) or copy [`dev-server.config.example.json`](dev-server.config.example.json).
+
+> **Important:** If you copy `dev-server.config.example.json`, remember to replace the sample `https://yourorg-*.crm.dynamics.com` URLs with your real environment URLs (especially `"dev"` when `"defaultEnvironment": "dev"` is set).
 
 ### Minimal Sample JSON (Single Environment)
 ```json
@@ -56,7 +80,7 @@ To use a config file, create `dev-server.config.json` in the repo root or inside
   "auth": "auto",
   "localOnly": false,
   "readOnly": false,
-  "minSecurityPolicy": "OPEN",
+  "minSecurityPolicy": "SAFE",
   "allowedOrigins": [
     "http://127.0.0.1:8787",
     "http://localhost:8787",
@@ -68,7 +92,7 @@ To use a config file, create `dev-server.config.json` in the repo root or inside
       "auth": "pac",
       "token": "",
       "readOnly": false,
-      "minSecurityPolicy": "OPEN"
+      "minSecurityPolicy": "AUDIT"
     },
     "uat": {
       "url": "https://yourorg-uat.crm.dynamics.com",
@@ -153,3 +177,13 @@ In addition to the browser-side Host Security Gateway in `dvot_host.html`, the l
 | `--local-only` | `-LocalOnly` | Serve local HTML tools without proxying Dataverse APIs |
 | `--build-manifest` | `-BuildManifest` | Regenerate `tools/manifest.json` from `tools/dvot_*.html` |
 | `--build-bundle [path]` | `-BuildBundle [-BundleOut path]` | Bundle all tools (without host) into one HTML pack (default `dist/dvot_bundle_all.html`) |
+
+---
+
+## Troubleshooting
+
+- **Initial token fetch failed / HTTP `401`:** Run `pac auth create --url https://yourorg.crm.dynamics.com` or `az login` first, verify `pac org who` or `az account show`, then click **Test & Retry Connection** in the host modal.
+- **`404 Not Found` at `http://127.0.0.1:8787/dvot_host.html`:** You downloaded only the `dev-server` proxy without `dvot_host.html` and `tools/`. Keep the proxy running and open `https://dataverseopentools.github.io/dvot/dvot_host.html` instead (or clone the full `dvot` repo).
+- **Browser cannot reach `http://127.0.0.1:8787` from `https://dataverseopentools.github.io`:** Click **Allow** on Chrome/Edge's Local Network Access prompt, disable Brave Shields for `dataverseopentools.github.io`, or clone the repo and browse to `http://127.0.0.1:8787/dvot_host.html` directly (works in Safari and Firefox too).
+- **HTTP `403` (`Origin '...' is not in local dev-server allowedOrigins`):** If opening `dvot_host.html` via `file://`, add `--allow-origin null` (`-AllowOrigin null` in PowerShell). For custom local ports/domains, pass `--allow-origin https://your-host`.
+

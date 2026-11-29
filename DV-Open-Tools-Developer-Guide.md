@@ -1,8 +1,9 @@
 # Dataverse Open Tools — Tool Developer Guide
 
-> **Audience:** Human developers and coding agents building tools for the Dataverse Open Tools host.  
+> **Audience:** Human developers and coding agents building new tools for the Dataverse Open Tools host.  
+> **Looking to set up and use the existing tools?** See [README.md](README.md) or the [Setup & Usage Guide](https://dataverseopentools.github.io/setup/).  
 > **Host file:** `dvot_host.html` (Power Platform web resource)  
-> **Host version:** `2025.11.0`
+> **Host version:** `2025.11.1`
 
 ---
 
@@ -15,13 +16,15 @@
 5. [Tool Lifecycle](#5-tool-lifecycle)
 6. [postMessage Protocol](#6-postmessage-protocol)
 7. [Context Object Reference](#7-context-object-reference)
-8. [Calling the Dataverse API](#8-calling-the-dataverse-api)
+8. [Calling the Dataverse API & Security Gateway](#8-calling-the-dataverse-api--security-gateway)
 9. [LocalStorage Contract](#9-localstorage-contract)
 10. [Theme Support](#10-theme-support)
-11. [Full Annotated Template](#11-full-annotated-template)
+11. [Recommended Starter Template (`tools/dvot_template.html`)](#11-recommended-starter-template-toolsdvot_templatehtml)
 12. [Rules — Do and Don't](#12-rules--do-and-dont)
 13. [Pre-Upload Checklist](#13-pre-upload-checklist)
 14. [Instructions for Coding Agents](#14-instructions-for-coding-agents)
+15. [Host Shared UI/UX Kit & `window.DV` SDK (`v2025.11.1+`)](#15-host-shared-uiux-kit--windowdv-sdk-v2025111)
+16. [Local Development Servers (`dev-server/`)](#16-local-development-servers-dev-server)
 
 ---
 
@@ -45,10 +48,10 @@ A **tool** is a single, self-contained `.html` file that:
 ```
 1. Copy tools/dvot_template.html
 2. Fill in the manifest block (name, id, icon, category)
-3. Build your UI + logic using context.environmentUrl for API calls
+3. Build your UI with <body class="dv-app"> + window.DV SDK (DV.fetch, DV.store, DV.notify)
 ```
 
-Upload the file as a web resource named `dvot_{your-tool-name}.html`.  
+Upload the file as a web resource named `dvot_{your-tool-name}.html` (or test it immediately from `tools/` with the local `dev-server`).  
 The host discovers it automatically on the next sidebar refresh.
 
 ---
@@ -64,18 +67,18 @@ dvot_{tool-name}.html
 | Part | Rule | Example |
 |---|---|---|
 | Prefix | Must match the host's configured prefix (default: `dvot_`) | `dvot_` |
-| Tool name | Lowercase letters, digits, hyphens. No spaces. | `fetchxml-tester` |
+| Tool name | Lowercase letters, digits, hyphens, or short lowercase slug. No spaces. | `fetchxml-tester` |
 | Extension | Always `.html` | `.html` |
 
-**Valid names:** `dvot_fetchxml-tester.html`, `dvot_row-counter.html`, `dvot_flow-calendar.html`  
-**Invalid names:** `dvot_FetchXML.html` *(uppercase)*, `dvot_host.html` *(reserved)*
+**Valid names:** `dvot_fetchxml-tester.html`, `dvot_rowcounter.html`, `dvot_flowcalendar.html`  
+**Invalid names:** `dvot_FetchXML.html` *(uppercase)*, `dvot_host.html` *(reserved)*, `dvot_template.html` *(reserved)*
 
 ### Uploading in Power Platform
 
 1. Open **Power Apps** → **Solutions** → open your solution
-2. **New** → **Other** → **Web Resource**
-3. Set **Type** to `HTML (htm, html)`
-4. **Name:** `dvot_{your-tool-name}.html` (no publisher prefix needed here, but add one if your org requires it)
+2. **New** → **More** → **Web resource**
+3. Set **Type** to `Webpage (HTML)`
+4. **Name:** `dvot_{your-tool-name}.html` (include `.html`; if your solution publisher forces a prefix like `new_`, update **Tool Web Resource Prefix** in host **⚙️ Settings** to `new_dvot_`)
 5. Upload the file → **Save** → **Publish**
 
 > [!NOTE]
@@ -97,7 +100,7 @@ Every tool must embed a JSON manifest block in its `<head>`. The host fetches th
   "icon":           "🔍",
   "category":       "Query",
   "author":         "Ashish Vishwakarma",
-  "minHostVersion": "2025.11.0"
+  "minHostVersion": "2025.11.1"
 }
 </script>
 ```
@@ -111,20 +114,23 @@ Every tool must embed a JSON manifest block in its `<head>`. The host fetches th
 | `version` | string | ✅ | Semver: `MAJOR.MINOR.PATCH`. Increment on every change. |
 | `description` | string | ✅ | Shown as a tooltip on the sidebar item. 1–2 sentences. |
 | `icon` | string | ✅ | A single emoji. Used in sidebar and tab. |
-| `category` | string | ✅ | Sidebar grouping. Use an existing category name for consistency (see table below). |
+| `category` | string | ✅ | Sidebar grouping. Use one of the 9 standard category names below. |
 | `author` | string | ⬜ | Your name. |
-| `minHostVersion` | string | ⬜ | Minimum host version needed. Host shows a warning badge if it is older. Use `2025.11.0` for current host. |
+| `minHostVersion` | string | ⬜ | Minimum host version needed. Host shows a warning badge if it is older. Use `2025.11.1` for the current host. |
 
-### Recommended Category Values
+### Standard Category Values
 
 | Category | For tools that… |
 |---|---|
-| `Query` | Execute FetchXML, OData, SQL queries |
-| `Data` | Count rows, export, import, bulk operations |
-| `Flow` | Inspect or manage Power Automate flows |
-| `Metadata` | Explore entities, attributes, relationships |
-| `Diagnostics` | View logs, errors, performance data |
-| `Utilities` | Miscellaneous helpers |
+| `Configuration` | Inspect Apps, SiteMaps, Environment Variables, User Settings, Personal Views |
+| `Data` | Count rows, inspect records, detect duplicates, import CSV/JSON, bulk updates, storage |
+| `Diagnostics` | Audit history, plugin traces, timelines, automation maps, process cascades |
+| `Extensibility` | Manage plugins, Custom APIs, Webhooks, Web Resources, Command Bar / Ribbon |
+| `Flow` | Inspect Power Automate Cloud Flow calendars, schedules, CodeView, state diffs, connections |
+| `Metadata` | Explore EntityDefinitions, OptionSets, ERDs, FormXML/ViewXML, localized labels |
+| `Query` | Build and execute FetchXML, SQL (`?sql=`), and OData Web API queries |
+| `Security` | Check record access, Security Role matrices, Field Security Profiles, BUs & Queues |
+| `Solutions` | Inspect Solutions, missing dependencies, Solution Layers, delete blockers |
 
 ---
 
@@ -190,15 +196,24 @@ Sent once after `TOOL_READY` (or after the 2-second timeout). Contains everythin
   "type": "CONTEXT_INIT",
   "payload": {
     "environmentUrl": "https://orgname.crm.dynamics.com",
+    "dataverseUrl":   "https://orgname.crm.dynamics.com",
     "apiVersion":     "9.2",
     "userId":         "00000000-0000-0000-0000-000000000000",
     "userName":       "Ashish Vishwakarma",
     "userEmail":      "ashish@contoso.com",
-    "hostVersion":    "2025.11.0",
-    "theme":          "light"
+    "organizationId": "00000000-0000-0000-0000-000000000001",
+    "environmentId":  "00000000-0000-0000-0000-000000000002",
+    "hostVersion":    "2025.11.1",
+    "theme":          "light",
+    "runtimeMode":    "powerplatform",
+    "sharedCss":      "...",
+    "launchData":     null
   }
 }
 ```
+
+#### `TOOL_LAUNCH`
+Sent after `CONTEXT_INIT` when another tool opens this tool via `DV.openTool(toolId, launchData)` or `OPEN_TOOL` with a payload. `payload` contains the `launchData` object.
 
 #### `THEME_CHANGE`
 Sent when the user toggles the theme in the host.
@@ -358,13 +373,19 @@ The `context` object (from `CONTEXT_INIT`) contains:
 
 | Property | Type | Example | Notes |
 |---|---|---|---|
-| `environmentUrl` | string | `"https://orgname.crm.dynamics.com"` | Base URL for all API calls. No trailing slash. |
+| `environmentUrl` | string | `"https://orgname.crm.dynamics.com"` | Base URL for API calls (or local proxy URL in external mode). No trailing slash. |
+| `dataverseUrl` | string | `"https://orgname.crm.dynamics.com"` | Actual target Dataverse org URL (even when running behind local `dev-server`). |
 | `apiVersion` | string | `"9.2"` | Use this in every API URL — don't hardcode a version. |
 | `userId` | string (GUID) | `"a1b2c3d4-…"` | Logged-in user's system user ID. |
 | `userName` | string | `"Ashish Vishwakarma"` | Display name. May be empty if lookup failed. |
 | `userEmail` | string | `"ashish@contoso.com"` | May be empty if lookup failed. |
-| `hostVersion` | string | `"2025.11.0"` | Host CalVer. Check against `minHostVersion` if needed. |
+| `organizationId` | string (GUID) | `"b1c2d3e4-…"` | Dataverse organization ID (`WhoAmI.OrganizationId`). |
+| `environmentId` | string (GUID) | `"c1d2e3f4-…"` | Power Platform / BAP Environment ID (for Power Automate / Power Apps deep links). |
+| `hostVersion` | string | `"2025.11.1"` | Host CalVer. Check against `minHostVersion` if needed. |
 | `theme` | string | `"light"` or `"dark"` | Current theme at the time of `CONTEXT_INIT`. Listen for `THEME_CHANGE` for subsequent changes. |
+| `runtimeMode` | string | `"powerplatform"` \| `"external_domain"` \| `"local_file"` | Detected runtime host mode. |
+| `sharedCss` | string | `":root { ... }"` | Host's injected shared CSS token/component stylesheet. |
+| `launchData` | any \| null | `{ table: "account" }` | Deep-link payload when opened via `DV.openTool(toolId, launchData)`. |
 
 > [!IMPORTANT]
 > Store this object immediately in `let context = null` and check it before every API call. Never hardcode `environmentUrl` or `apiVersion`.
@@ -679,9 +700,9 @@ document.documentElement.classList.toggle('dark', theme === 'dark');
 
 ---
 
-## 11. Full Annotated Template
+## 11. Recommended Starter Template (`tools/dvot_template.html`)
 
-This is the complete, production-ready starting point. Every section is commented.
+For `v2025.11.1+`, new tools should use the lightweight starter in [`tools/dvot_template.html`](tools/dvot_template.html), which opts into the host's injected shared design system (`<body class="dv-app">`) and `window.DV` SDK (Section 15) — keeping tools tiny and consistent with light/dark themes and `tests/verify.js` checks:
 
 ```html
 <!DOCTYPE html>
@@ -689,233 +710,85 @@ This is the complete, production-ready starting point. Every section is commente
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tool Name</title>
+  <title>My Tool</title>
 
-  <!-- ══ MANIFEST ══════════════════════════════════════════════
-       The host reads this before rendering the tool.
-       ● id must be unique and stable — never change it after publishing
-       ● name appears in the sidebar and tab (keep it short)
-       ● icon is a single emoji
-       ● category groups tools in the sidebar
-  ═══════════════════════════════════════════════════════════ -->
   <script type="application/json" id="dvopentools-manifest">
   {
     "id":             "my-tool",
     "name":           "My Tool",
     "version":        "1.0.0",
-    "description":    "What this tool does in one or two sentences.",
+    "description":    "One or two sentences describing what this tool does.",
     "icon":           "🛠️",
-    "category":       "Utilities",
+    "category":       "Configuration",
     "author":         "Your Name",
-    "minHostVersion": "2025.11.0"
+    "minHostVersion": "2025.11.1"
   }
   </script>
-
-  <!-- ══ STYLES ════════════════════════════════════════════════
-       Self-contained — no external stylesheets.
-       Use CSS variables on :root / .dark for theming.
-  ═══════════════════════════════════════════════════════════ -->
-  <style>
-    :root {
-      --bg:      #ffffff;  --text:   #1a1a1a;
-      --muted:   #666666;  --card:   #f4f4f4;
-      --border:  #dddddd;  --accent: #0078d4;
-    }
-    .dark {
-      --bg:      #1e1e1e;  --text:   #d4d4d4;
-      --muted:   #9d9d9d;  --card:   #2d2d2d;
-      --border:  #444444;
-    }
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { height: 100%; }
-    body {
-      font-family: 'Segoe UI', system-ui, sans-serif;
-      font-size: 13px; padding: 16px;
-      background: var(--bg); color: var(--text);
-      transition: background .2s, color .2s;
-    }
-
-    /* ── Your component styles here ── */
-    h1    { font-size: 16px; margin-bottom: 14px; }
-    label { font-size: 12px; font-weight: 600; display: block; margin-bottom: 4px; color: var(--muted); }
-    input, select, textarea {
-      width: 100%; padding: 7px 10px; margin-bottom: 10px;
-      border: 1px solid var(--border); border-radius: 4px;
-      font-size: 13px; font-family: inherit;
-      background: var(--card); color: var(--text);
-    }
-    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
-    .btn {
-      padding: 7px 18px; border: none; border-radius: 4px; cursor: pointer;
-      font-size: 13px; font-family: inherit;
-      background: var(--accent); color: #fff;
-    }
-    .btn:hover { opacity: .88; }
-    .btn:disabled { opacity: .45; cursor: not-allowed; }
-    .output {
-      margin-top: 14px; padding: 12px; border-radius: 4px;
-      background: var(--card); border: 1px solid var(--border);
-      white-space: pre-wrap; overflow-y: auto; max-height: 50vh;
-      font-family: 'Cascadia Code', 'Consolas', monospace; font-size: 12px;
-    }
-  </style>
 </head>
-<body>
+<body class="dv-app">
 
-  <!-- ══ HTML ══════════════════════════════════════════════════
-       Build your UI here.
-       Disable interactive elements until onContextReady() fires.
-  ═══════════════════════════════════════════════════════════ -->
-  <h1>🛠️ My Tool</h1>
+  <div class="dv-toolbar">
+    <strong>🛠️ My Tool</strong>
+    <div class="dv-spacer"></div>
+    <button class="dv-btn dv-btn-primary" id="run-btn" disabled>Waiting for host…</button>
+  </div>
 
-  <label for="query-input">Entity Name</label>
-  <input id="query-input" type="text" value="accounts" disabled>
+  <div class="dv-scroll dv-pad">
+    <pre class="dv-code" id="output">Output will appear here.</pre>
+  </div>
 
-  <button class="btn" id="run-btn" disabled>Connecting…</button>
+  <footer class="dv-footer">
+    <span class="dv-pill" id="tel-pill">Ready</span>
+    <span id="tel-msg">Click status pill after query to inspect HTTP headers</span>
+  </footer>
 
-  <pre class="output" id="output">Results will appear here.</pre>
-
-
-  <!-- ══ SCRIPT ════════════════════════════════════════════════
-       Protocol: TOOL_READY → CONTEXT_INIT → make API calls
-  ═══════════════════════════════════════════════════════════ -->
   <script>
     'use strict';
 
-    /* ── 1. Constants ──────────────────────────────────────── */
-    const MANIFEST_ID = 'my-tool';          // must match manifest "id"
     const HOST_ORIGIN = window.location.origin;
-    const TOOL_STORE  = `dvopentools::tool::${MANIFEST_ID}::`;
+    let context = null;
+    let store = null;
 
-    /* ── 2. State ──────────────────────────────────────────── */
-    let context = null;   // populated by CONTEXT_INIT
-
-    /* ── 3. Host messaging helpers ─────────────────────────── */
     function toHost(type, payload = {}) {
-      window.parent.postMessage(
-        { source: 'dvopentools-tool', type, payload },
-        HOST_ORIGIN                         // never use '*'
-      );
+      window.parent?.postMessage({ source: 'dvopentools-tool', type, payload }, HOST_ORIGIN);
     }
 
-    function notify(message, level = 'info', duration = 3500) {
-      toHost('NOTIFY', { message, level, duration });
-    }
-
-    function setTitle(title) {
-      toHost('SET_TITLE', { title });
-    }
-
-    function openTool(toolId) {
-      toHost('OPEN_TOOL', { toolId });
-    }
-
-    /* ── 4. Send TOOL_READY immediately ────────────────────── */
-    //  Do this before any heavy work so the host gets the signal fast.
     toHost('TOOL_READY');
 
-    /* ── 5. Listen for host messages ───────────────────────── */
     window.addEventListener('message', e => {
-      if (e.origin !== HOST_ORIGIN)             return; // reject foreign origins
-      if (e.data?.source !== 'dvopentools-host') return; // reject non-host messages
-
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
       const { type, payload } = e.data;
-
-      if (type === 'CONTEXT_INIT')  { context = payload; onContextReady(); }
-      if (type === 'THEME_CHANGE')  { applyTheme(payload.theme); }
-      if (type === 'TOOL_FOCUS')    { onFocus(); }
+      if (type === 'CONTEXT_INIT') {
+        context = payload;
+        store = window.DV?.store('my-tool');
+        document.getElementById('run-btn').textContent = 'Run Query';
+        document.getElementById('run-btn').disabled = false;
+      }
+      if (type === 'TOOL_LAUNCH' && payload) {
+        // Handle deep-link launch payload when opened via DV.openTool('my-tool', payload)
+      }
     });
 
-    /* ── 6. Called once context is available ───────────────── */
-    function onContextReady() {
-      applyTheme(context.theme);
-
-      // Restore persisted state
-      const saved = toolStore('lastEntity');
-      if (saved) document.getElementById('query-input').value = saved;
-
-      // Unlock UI
-      document.getElementById('query-input').disabled = false;
-      document.getElementById('run-btn').disabled     = false;
-      document.getElementById('run-btn').textContent  = 'Run';
-    }
-
-    /* ── 7. Called when user switches to this tab ──────────── */
-    function onFocus() {
-      // Optional: re-focus primary input
-      document.getElementById('query-input')?.focus();
-    }
-
-    /* ── 8. Theme ───────────────────────────────────────────── */
-    function applyTheme(theme) {
-      document.documentElement.classList.toggle('dark', theme === 'dark');
-    }
-
-    /* ── 9. Dataverse API helper ────────────────────────────── */
-    async function dvFetch(path, options = {}) {
-      const url = `${context.environmentUrl}/api/data/v${context.apiVersion}${path}`;
-      const res = await fetch(url, {
-        ...options,
-        headers: {
-          'OData-MaxVersion': '4.0',
-          'OData-Version':    '4.0',
-          'Accept':           'application/json',
-          'Content-Type':     'application/json',
-          ...options.headers,
-        },
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body?.error?.message || `${res.status} ${res.statusText}`);
-      }
-      return res.json();
-    }
-
-    /* ── 10. Tool logic ──────────────────────────────────────── */
     document.getElementById('run-btn').addEventListener('click', async () => {
-      if (!context) return;
-
-      const entity = document.getElementById('query-input').value.trim();
-      if (!entity) { notify('Please enter an entity name.', 'warning'); return; }
-
+      if (!context || !window.DV) return;
       const btn = document.getElementById('run-btn');
       const out = document.getElementById('output');
-      btn.disabled = true;
-      btn.textContent = 'Loading…';
-      out.textContent = '';
+      btn.disabled = true; btn.textContent = 'Loading…';
 
       try {
-        // ── Replace with your actual query ────────────────────
-        const data = await dvFetch(`/${entity}?$top=10`);
-        // ─────────────────────────────────────────────────────
-
+        // Host Security Gateway intercepts all fetch() calls transparently under Safe Mode / Zero Trust
+        const data = await DV.fetch('/accounts?$select=name,createdon&$top=10');
         out.textContent = JSON.stringify(data.value, null, 2);
-        const count = data.value?.length ?? 0;
-
-        notify(`Loaded ${count} records from ${entity}`, 'success');
-        setTitle(`My Tool — ${entity} (${count})`);
-
-        // Persist last-used entity
-        toolStore('lastEntity', entity);
+        DV.notify(`Loaded ${data.value?.length ?? 0} records`, 'success');
+        DV.setTitle(`My Tool (${data.value?.length ?? 0})`);
+        store?.set('lastRun', new Date().toISOString());
       } catch (err) {
         out.textContent = `Error: ${err.message}`;
-        notify(err.message, 'error');
+        DV.notify(err.message, 'error');
       } finally {
-        btn.disabled = false;
-        btn.textContent = 'Run';
+        btn.disabled = false; btn.textContent = 'Run Query';
       }
     });
-
-    /* ── 11. Per-tool localStorage helpers ───────────────────── */
-    function toolStore(key, value) {
-      const fullKey = TOOL_STORE + key;
-      if (value === undefined) {
-        try { return JSON.parse(localStorage.getItem(fullKey)); }
-        catch { return null; }
-      }
-      try { localStorage.setItem(fullKey, JSON.stringify(value)); }
-      catch {}
-    }
   </script>
 </body>
 </html>
@@ -954,47 +827,37 @@ This is the complete, production-ready starting point. Every section is commente
 
 ## 13. Pre-Upload Checklist
 
-Run through this before publishing your tool as a web resource.
+Run through this before publishing your tool as a web resource or opening a PR:
 
 ```
 MANIFEST
-  [ ] id is unique, kebab-case, and matches MANIFEST_ID in the script
+  [ ] id is unique, kebab-case
   [ ] name is short and clear (fits in a ~180px tab)
   [ ] icon is a single emoji
-  [ ] category matches one of the recommended values
-  [ ] minHostVersion is set to 2025.11.0 or later
+  [ ] category matches one of the 9 standard categories
+  [ ] minHostVersion is set to 2025.11.1
 
-PROTOCOL
-  [ ] toHost('TOOL_READY') is called at the top of the script
-  [ ] message listener checks event.origin === window.location.origin
-  [ ] message listener checks event.data?.source === 'dvopentools-host'
-  [ ] onContextReady() unlocks the UI (buttons, inputs re-enabled)
-  [ ] THEME_CHANGE is handled
-
-API CALLS
-  [ ] All API calls happen AFTER context is set
-  [ ] environmentUrl and apiVersion come from context, not hardcoded
-  [ ] All fetch calls are inside try/catch
-  [ ] Errors are shown to user via notify()
-
-STORAGE
-  [ ] All localStorage keys start with dvopentools::tool::{id}::
-  [ ] No keys starting with dvopentools::settings or dvopentools::tabs
+PROTOCOL & SDK
+  [ ] window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN) is sent early
+  [ ] message listener checks e.origin === HOST_ORIGIN and e.data?.source === 'dvopentools-host'
+  [ ] Interactive controls start disabled and unlock on CONTEXT_INIT
+  [ ] Uses window.DV SDK (DV.fetch, DV.store, DV.notify, DV.esc) and <body class="dv-app"> shared CSS tokens
+  [ ] Does NOT call top-level sync DV.onReady() before TOOL_READY / CONTEXT_INIT
 
 GENERAL
+  [ ] All CSS custom properties used in var(--...) are defined in host SHARED_TOOL_CSS or locally
   [ ] No external stylesheets or scripts
   [ ] No alert() / confirm() / prompt()
-  [ ] No innerHTML with unsanitized user input
-  [ ] File named dvot_{name}.html
-  [ ] Uploaded as HTML web resource type
-  [ ] Published in Power Platform
+  [ ] No innerHTML with unsanitized user input (escape with DV.esc)
+  [ ] File named dvot_{name}.html (lowercase)
+  [ ] Passes: node dev-server/dev-server.js --build-manifest && node tests/verify.js
 ```
 
 ---
 
 ## 14. Instructions for Coding Agents
 
-> This section is specifically for AI coding assistants generating tool files. Follow these rules precisely.
+> This section is specifically for AI coding assistants generating tool files. Follow these rules precisely so generated tools pass `node tests/verify.js`.
 
 ### Input you will receive
 
@@ -1006,114 +869,24 @@ The user will describe a tool they want. Extract:
 
 ### Output you must produce
 
-A **single self-contained `.html` file** named `dvot_{id}.html`.
+A **single self-contained `.html` file** under `tools/` named `dvot_{slug}.html` (lowercase).
 
 ### Non-negotiable structural rules
 
-1. `<script type="application/json" id="dvopentools-manifest">` block must be the **first child of `<head>`**.
-2. `toHost('TOOL_READY')` must be **the first statement** inside the `<script>` block at the bottom.
-3. The `message` event listener must check **both** `e.origin` and `e.data?.source` before processing.
-4. All interactive elements (`<button>`, `<input>`, `<select>`) must start **`disabled`** and be enabled inside `onContextReady()`.
-5. Every `dvFetch` call must be wrapped in `try/catch`. The catch block must call `notify(err.message, 'error')`.
-6. The `dvFetch` helper must construct URLs as `${context.environmentUrl}/api/data/v${context.apiVersion}${path}`.
-7. **Never call `localStorage` directly.** Use the tiered `_store` / `toolStore` helper from the template. It falls back through `sessionStorage` → in-memory so the tool works even when `localStorage` is blocked by browser security policy.
-8. No external `<script src>` or `<link rel="stylesheet">` tags.
-9. No `alert()`, `confirm()`, `prompt()`.
-10. No hardcoded environment URLs or API versions.
-
-### Variable naming conventions
-
-| Variable | Required name |
-|---|---|
-| Manifest id constant | `MANIFEST_ID` |
-| Host origin constant | `HOST_ORIGIN` |
-| localStorage prefix constant | `TOOL_STORE` |
-| Context object | `context` |
-| postMessage helper | `toHost(type, payload)` |
-| Dataverse fetch helper | `dvFetch(path, options)` |
-| localStorage helper | `toolStore(key, value?)` |
-| Context ready callback | `onContextReady()` |
-| Theme apply function | `applyTheme(theme)` |
-| Tab focus callback | `onFocus()` |
-
-### Code generation checklist (run before emitting)
-
-```
-[ ] Manifest id matches MANIFEST_ID string
-[ ] toHost('TOOL_READY') is first line of script
-[ ] Message listener has origin check AND source check
-[ ] All inputs disabled at render time
-[ ] onContextReady() enables all inputs
-[ ] Every dvFetch is in try/catch with notify on error
-[ ] applyTheme called in CONTEXT_INIT and THEME_CHANGE handlers
-[ ] localStorage uses TOOL_STORE prefix
-[ ] No external dependencies
-[ ] File name matches manifest id: dvot_{id}.html
-```
+1. `<script type="application/json" id="dvopentools-manifest">` block must be in `<head>` with `id`, `name`, `version`, `description`, `icon`, `category`, and `minHostVersion: "2025.11.1"`.
+2. Use `<body class="dv-app">` and shared `.dv-*` CSS classes / CSS tokens injected by `#dvopentools-shared-css`. Never reference undefined `var(--...)` variables (`tests/verify.js` validates every CSS var!).
+3. Post `TOOL_READY` via `window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN)` at script start, then listen for `CONTEXT_INIT` (`e.origin === HOST_ORIGIN && e.data?.source === 'dvopentools-host'`). Never call top-level synchronous `DV.onReady(...)`.
+4. All interactive elements (`<button>`, `<input>`, `<select>`) should start **`disabled`** and enable inside the `CONTEXT_INIT` handler.
+5. Use `DV.fetch(...)` / `DV.fetchAll(...)` / `DV.fetchBatch(...)` (never hardcode org URLs or API versions) wrapped in `try/catch` with `DV.notify(err.message, 'error')`. Only call documented `DV.*` methods (`tests/verify.js` validates every `DV.*` call!).
+6. **Never call `localStorage` directly.** Use `DV.store(id)` (`.get`, `.set`, `.del`).
+7. No external `<script src>` or `<link rel="stylesheet">` tags.
+8. No `alert()`, `confirm()`, `prompt()`.
+9. Escape dynamic HTML output with `DV.esc(...)` and use `DV.exportCsv(...)` for CSV downloads.
+10. After adding or updating a tool, regenerate `tools/manifest.json` & `tools/site-meta.json` (`node dev-server/dev-server.js --build-manifest`) and run `node tests/verify.js`.
 
 ### Minimal valid skeleton (reference)
 
-```html
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <title>{name}</title>
-  <script type="application/json" id="dvopentools-manifest">
-  { "id":"{id}","name":"{name}","version":"1.0.0","description":"{desc}","icon":"{icon}","category":"{cat}","minHostVersion":"2025.11.0" }
-  </script>
-  <style>/* styles */</style>
-</head>
-<body>
-  <!-- UI with all inputs disabled -->
-  <script>
-    'use strict';
-    const MANIFEST_ID = '{id}';
-    const HOST_ORIGIN = window.location.origin;
-    const TOOL_STORE  = `dvopentools::tool::${MANIFEST_ID}::`;
-    let context = null;
-
-    function toHost(type, payload = {}) {
-      window.parent.postMessage({ source: 'dvopentools-tool', type, payload }, HOST_ORIGIN);
-    }
-    function notify(msg, lvl = 'info', ms = 3500) { toHost('NOTIFY', { message: msg, level: lvl, duration: ms }); }
-    function setTitle(t)   { toHost('SET_TITLE', { title: t }); }
-    function openTool(id)  { toHost('OPEN_TOOL', { toolId: id }); }
-    function toolStore(k, v) {
-      if (v === undefined) { try { return JSON.parse(localStorage.getItem(TOOL_STORE + k)); } catch { return null; } }
-      try { localStorage.setItem(TOOL_STORE + k, JSON.stringify(v)); } catch {}
-    }
-    async function dvFetch(path, opts = {}) {
-      const res = await fetch(`${context.environmentUrl}/api/data/v${context.apiVersion}${path}`, {
-        ...opts, headers: { 'OData-MaxVersion':'4.0','OData-Version':'4.0','Accept':'application/json','Content-Type':'application/json', ...opts.headers }
-      });
-      if (!res.ok) { const b = await res.json().catch(()=>({})); throw new Error(b?.error?.message || `${res.status}`); }
-      return res.json();
-    }
-
-    toHost('TOOL_READY');  // ← must be first
-
-    window.addEventListener('message', e => {
-      if (e.origin !== HOST_ORIGIN)              return;
-      if (e.data?.source !== 'dvopentools-host') return;
-      const { type, payload } = e.data;
-      if (type === 'CONTEXT_INIT') { context = payload; onContextReady(); }
-      if (type === 'THEME_CHANGE') { applyTheme(payload.theme); }
-      if (type === 'TOOL_FOCUS')   { onFocus(); }
-    });
-
-    function applyTheme(theme) { document.documentElement.classList.toggle('dark', theme === 'dark'); }
-    function onFocus() { /* optional */ }
-    function onContextReady() {
-      applyTheme(context.theme);
-      // enable UI elements here
-    }
-
-    // tool logic here
-  </script>
-</body>
-</html>
-```
+See [`tools/dvot_template.html`](tools/dvot_template.html) — keep new tools aligned with that `<body class="dv-app">` + `window.DV` skeleton.
 
 ---
 
@@ -1129,18 +902,27 @@ To keep tools ultra-lightweight without duplicating CSS resets, dark-mode tokens
 Add `class="dv-app"` on `<body>` to activate the host's full design system:
 
 - **Layout:** `.dv-toolbar`, `.dv-strip`, `.dv-split` (`.dv-pane-left`, `.dv-pane-right`), `.dv-scroll`, `.dv-pad`, `.dv-spacer`, `.dv-footer`
-- **Controls:** `.dv-btn`, `.dv-btn-primary`, `.dv-btn-sm`, `.dv-seg-group` / `.dv-seg-btn.active`, `.dv-tabs` / `.dv-tab-btn.active`, `.dv-field`
-- **Data Display:** `.dv-card` (`.dv-card-hdr`, `.dv-card-body`), `.dv-table`, `.dv-badge` (`.dv-b-ok`, `.dv-b-warn`, `.dv-b-err`, `.dv-b-info`, `.dv-b-muted`), `.dv-kv-grid` / `.dv-kv-card`, `.dv-code`, `.dv-empty`, `.dv-err-banner`, `.dv-pill`
-- **Modals:** `.dv-overlay` / `.dv-modal`
+- **Controls:** `.dv-btn`, `.dv-btn-primary`, `.dv-btn-sm`, `.dv-btn-danger`, `.dv-seg-group` / `.dv-seg-btn.active`, `.dv-tabs` / `.dv-tab-btn.active`, `.dv-field`, `.dv-input`, `.dv-select`, `.dv-textarea`
+- **Data Display:** `.dv-card` (`.dv-card-hdr`, `.dv-card-body`), `.dv-table`, `.dv-list-item`, `.dv-badge` (`.dv-b-ok`, `.dv-b-warn`, `.dv-b-err`, `.dv-b-info`, `.dv-b-muted`), `.dv-kv-grid` / `.dv-kv-card`, `.dv-code`, `.dv-empty`, `.dv-err-banner`, `.dv-pill`
+- **Modals:** `.dv-overlay` / `.dv-modal` / `.dv-modal-head`
 
 ### `window.DV` Runtime API
 
 | Method / Property | Purpose |
 |---|---|
-| `DV.fetch(path, opts)` | Same-origin Web API v9.2 call (transparently enforced by Host Security Gateway Safe Mode / Zero Trust), updates `#tel-pill` / `#tel-msg`, and binds `#tel-pill` click to `DV.showHeaders()`. |
-| `DV.showHeaders()` | Opens the host's built-in HTTP Response Headers inspector modal for the current tab's last request. |
-| `DV.store(toolId)` | Tiered storage (`localStorage` → `sessionStorage` → memory) with `.get(k, d)`, `.set(k, v)`, `.del(k)`. |
-| `DV.openTool(toolId, data)` | Opens/focuses another tool and delivers `data` via `CONTEXT_INIT.launchData` and `TOOL_LAUNCH`. |
+| `DV.version` | Host version string (`"2025.11.1"`). |
+| `DV.getContext()` | Returns the active host context object (`environmentUrl`, `dataverseUrl`, `apiVersion`, `userId`, `environmentId`, etc.). |
+| `DV.onReady(cb)` | Registers a callback invoked once `CONTEXT_INIT` has completed (call only inside event/init handlers or use the `CONTEXT_INIT` listener). |
+| `DV.fetch(path, opts, telOpts)` | Web API call (transparently enforced by Host Security Gateway Safe Mode / Zero Trust), updates `#tel-pill` / `#tel-msg`, and binds `#tel-pill` click to `DV.showHeaders()`. |
+| `DV.fetchAll(path, opts, maxPages)` | Follows `@odata.nextLink` pagination automatically (up to `maxPages`, default 20) and returns a flat record array. |
+| `DV.fetchBatch(relPath, callerHeaders)` | Executes a GET request wrapped in OData `/$batch` (ideal for long FetchXML queries or impersonated `MSCRMCallerID` calls). |
+| `DV.getEntityMap(ttlMs)` | Returns cached `Map` of lowercase `logicalName` → `{ logicalName, entitySetName, displayName, primaryId, primaryName }`. |
+| `DV.resolveEntitySet(logicalName)` | Resolves an EntitySet name (e.g. `account` → `accounts`) via `getEntityMap` / `EntityDefinitions`. |
+| `DV.formatXml(xmlStr)` | Pretty-prints and validates XML strings. |
+| `DV.showHeaders(url?, headers?)` | Opens the host's built-in HTTP Response Headers inspector modal for the current tab's last request. |
+| `DV.store(toolId)` | Tiered storage (`localStorage` → `sessionStorage` → memory) with `.type`, `.get(k, d)`, `.set(k, v)`, `.del(k)`. |
+| `DV.openTool(toolId, data, opts)` | Opens/focuses another tool and delivers `data` via `CONTEXT_INIT.launchData` and `TOOL_LAUNCH`. |
+| `DV.csvSafe(value)` | Neutralizes spreadsheet formula injection and CSV-escapes a single cell value. |
 | `DV.exportCsv(file, cols, rows)` | Exports UTF-8 BOM CSV with formula-injection protection. |
 | `DV.exportJson(file, data)` | Downloads formatted JSON. |
 | `DV.copyText(text, msg)` | Copies to clipboard and displays a host toast. |
