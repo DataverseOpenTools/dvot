@@ -16,9 +16,12 @@ param(
     [string]$Env = '',
     [string]$Config = $(if ($env:DV_CONFIG) { $env:DV_CONFIG } else { '' }),
     [int]$Port = 0,
-    [ValidateSet('', 'auto', 'pac', 'az', 'env', 'config')]
+    [ValidateSet('', 'auto', 'clientSecret', 'client-secret', 'client_secret', 'pac', 'az', 'env', 'config')]
     [string]$Auth = $(if ($env:DV_AUTH_MODE) { '' } else { '' }),
     [string]$Token = '',
+    [string]$ClientId = '',
+    [string]$ClientSecret = '',
+    [string]$Tenant = '',
     [ValidateSet('', 'api', 'all', 'quiet')]
     [string]$LogMode = '',
     [switch]$Quiet,
@@ -74,6 +77,13 @@ if ($ExtraArgs) {
         elseif ($a.StartsWith('--auth=')) { $Auth = $a.Substring(7).ToLowerInvariant() }
         elseif ($a -eq '--token' -and ($i + 1) -lt $ExtraArgs.Count) { $Token = $ExtraArgs[++$i] }
         elseif ($a.StartsWith('--token=')) { $Token = $a.Substring(8) }
+        elseif ($a -eq '--client-id' -and ($i + 1) -lt $ExtraArgs.Count) { $ClientId = $ExtraArgs[++$i] }
+        elseif ($a.StartsWith('--client-id=')) { $ClientId = $a.Substring(12) }
+        elseif ($a -eq '--client-secret' -and ($i + 1) -lt $ExtraArgs.Count) { $ClientSecret = $ExtraArgs[++$i] }
+        elseif ($a.StartsWith('--client-secret=')) { $ClientSecret = $a.Substring(16) }
+        elseif ($a -in @('--tenant', '--tenant-id') -and ($i + 1) -lt $ExtraArgs.Count) { $Tenant = $ExtraArgs[++$i] }
+        elseif ($a.StartsWith('--tenant=')) { $Tenant = $a.Substring(9) }
+        elseif ($a.StartsWith('--tenant-id=')) { $Tenant = $a.Substring(12) }
         elseif ($a -in @('--verbose', '-v')) { $LogMode = 'all' }
         elseif ($a -in @('--quiet', '-q')) { $Quiet = $true; $LogMode = 'quiet' }
         elseif ($a -eq '--log' -and ($i + 1) -lt $ExtraArgs.Count) { $LogMode = $ExtraArgs[++$i].ToLowerInvariant() }
@@ -86,14 +96,17 @@ if ($Help) {
 Dataverse Open Tools - PowerShell Local Dev Server & Auth Proxy
 
 Usage:
-  .\dev-server\dev-server.ps1 [-Env <url|profile>] [-Config dev-server.config.json] [-Port 8787] [-Auth auto|az] [-Token <jwt>] [-Verbose|-Quiet] [-LocalOnly]
+  .\dev-server\dev-server.ps1 [-Env <url|profile>] [-Config dev-server.config.json] [-Port 8787] [-Auth auto|clientSecret|az] [-Token <jwt>] [-ClientId <id> -ClientSecret <secret>] [-Verbose|-Quiet] [-LocalOnly]
 
 Options:
-  -Env <val>        Target Dataverse org URL or named environment in dev-server.config.json (starts in -LocalOnly mode if omitted)
-  -Config <path>    Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
-  -Port <num>       Local HTTP port (default: 8787)
-  -Auth <mode>      Token source: auto (default: -Token -> JSON config "token" -> az) or az (``az account get-access-token``)
-  -Token <jwt>      Optional Bearer token override (falls back to JSON config "token" if omitted)
+  -Env <val>          Target Dataverse org URL or named environment in dev-server.config.json (starts in -LocalOnly mode if omitted)
+  -Config <path>      Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
+  -Port <num>         Local HTTP port (default: 8787)
+  -Auth <mode>        Token mode: auto (default: token -> clientSecret -> az), clientSecret, or az (``az account get-access-token``)
+  -Token <jwt>        Optional Bearer token override (falls back to JSON config "token")
+  -ClientId <id>      Entra App Registration Client ID for clientSecret auth (falls back to JSON config "clientId")
+  -ClientSecret <sec> Entra App Registration Client Secret for clientSecret auth (falls back to JSON config "clientSecret")
+  -Tenant <id>        Optional Entra Tenant ID (auto-discovered from Dataverse if omitted)
   -Policy <mode>    Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
   -ReadOnly         Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
   -AllowOrigin      Allowed browser Origin(s), comma-separated (default: localhost, 127.0.0.1, dataverseopentools.github.io)
@@ -120,6 +133,9 @@ $Script:TokenTtlSeconds = 40 * 60
 $Script:CachedToken = $null
 $Script:CliToken = Clean-BearerToken $Token
 $Script:ConfigToken = ''
+$Script:ClientId = if ($ClientId) { $ClientId.Trim() } else { '' }
+$Script:ClientSecret = if ($ClientSecret) { $ClientSecret.Trim() } else { '' }
+$Script:Tenant = if ($Tenant) { $Tenant.Trim() } else { '' }
 $Script:LoadedConfigPath = ''
 $Script:ActiveEnvName = ''
 
@@ -228,7 +244,50 @@ function Reload-ConfigTokenFromDisk {
     }
 }
 
+function Normalize-AuthMode([string]$Raw) {
+    $s = if ($Raw) { $Raw.Trim().ToLowerInvariant() } else { '' }
+    if (-not $s) { return 'auto' }
+    if ($s -in @('clientsecret', 'client-secret', 'client_secret')) { return 'clientSecret' }
+    return $s
+}
+
+function Resolve-ClientSecretTokenUrl([string]$EnvUrl, [string]$TenantVal) {
+    $cleanTenant = if ($TenantVal) { $TenantVal.Trim().TrimEnd('/') } else { '' }
+    if ($cleanTenant) {
+        if ($cleanTenant -match '^https?://') {
+            if ($cleanTenant -match '/oauth2(?:/v2\.0)?/token$') { return $cleanTenant }
+            return "$cleanTenant/oauth2/v2.0/token"
+        }
+        return "https://login.microsoftonline.com/$([Uri]::EscapeDataString($cleanTenant))/oauth2/v2.0/token"
+    }
+    $probeUri = [Uri]::new([Uri]$EnvUrl, '/api/data/v9.2/')
+    $probeReq = New-Object System.Net.Http.HttpRequestMessage ([System.Net.Http.HttpMethod]::Get), $probeUri
+    [void]$probeReq.Headers.TryAddWithoutValidation('Accept', 'application/json')
+    try {
+        $probeRes = $Script:HttpClient.SendAsync($probeReq).GetAwaiter().GetResult()
+        try {
+            $wwwAuth = ($probeRes.Headers.WwwAuthenticate | ForEach-Object { $_.ToString() }) -join ', '
+            if (-not $wwwAuth -and $probeRes.Headers.Contains('WWW-Authenticate')) {
+                $wwwAuth = ($probeRes.Headers.GetValues('WWW-Authenticate')) -join ', '
+            }
+            if ($wwwAuth -match 'authorization_uri\s*=\s*"?([^",\s]+)"?') {
+                $authUri = ($Matches[1] -replace '(?i)/oauth2/.*$', '').TrimEnd('/')
+                if ($authUri -and ($authUri -notmatch '(?i)/(?:common|organizations|consumers)$')) {
+                    return "$authUri/oauth2/v2.0/token"
+                }
+            }
+        } finally {
+            $probeRes.Dispose()
+        }
+    } finally {
+        $probeReq.Dispose()
+    }
+    throw 'Could not auto-discover Entra tenant ID from Dataverse WWW-Authenticate header. Pass -Tenant <tenant-id> or set "tenantId" in dev-server.config.json.'
+}
+
 function Acquire-TokenFromCli([string]$EnvUrl, [string]$AuthMode, [bool]$ForceRefresh = $false) {
+    $normAuth = Normalize-AuthMode $AuthMode
+
     $tryStaticToken = {
         $cliTok = Clean-BearerToken $Script:CliToken
         if ($cliTok) {
@@ -244,6 +303,43 @@ function Acquire-TokenFromCli([string]$EnvUrl, [string]$AuthMode, [bool]$ForceRe
         return @{ Value = $t; Source = 'dev-server.config.json token'; Aud = $chk.Aud }
     }
 
+    $tryClientSecret = {
+        if (-not $Script:ClientId -or -not $Script:ClientSecret) {
+            throw 'Both clientId and clientSecret are required for clientSecret auth (-ClientId + -ClientSecret, or dev-server.config.json).'
+        }
+        if (-not $EnvUrl) { throw 'Environment URL is required for clientSecret auth.' }
+        $tokenUrl = Resolve-ClientSecretTokenUrl $EnvUrl $Script:Tenant
+        $scope = "$(Normalize-AudTarget $EnvUrl)/.default"
+        $pairs = New-Object 'System.Collections.Generic.List[System.Collections.Generic.KeyValuePair[string, string]]'
+        $pairs.Add([System.Collections.Generic.KeyValuePair[string, string]]::new('grant_type', 'client_credentials'))
+        $pairs.Add([System.Collections.Generic.KeyValuePair[string, string]]::new('client_id', $Script:ClientId))
+        $pairs.Add([System.Collections.Generic.KeyValuePair[string, string]]::new('client_secret', $Script:ClientSecret))
+        $pairs.Add([System.Collections.Generic.KeyValuePair[string, string]]::new('scope', $scope))
+        $content = New-Object System.Net.Http.FormUrlEncodedContent($pairs)
+        try {
+            $resp = $Script:HttpClient.PostAsync($tokenUrl, $content).GetAwaiter().GetResult()
+            try {
+                $bodyText = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+                $parsed = $null
+                try { $parsed = $bodyText | ConvertFrom-Json } catch {}
+                $jwt = if ($parsed -and $parsed.PSObject.Properties['access_token'] -and $parsed.access_token) { [string]$parsed.access_token } else { '' }
+                if (-not $resp.IsSuccessStatusCode -or -not $jwt) {
+                    $detail = if ($parsed -and $parsed.PSObject.Properties['error_description'] -and $parsed.error_description) { [string]$parsed.error_description }
+                              elseif ($parsed -and $parsed.PSObject.Properties['error'] -and $parsed.error) { [string]$parsed.error }
+                              else { "HTTP $([int]$resp.StatusCode)" }
+                    throw "OAuth clientSecret token request failed: $($detail.Trim())"
+                }
+                $chk = Validate-JwtForDataverse $jwt.Trim() $EnvUrl 'clientSecret (OAuth client_credentials)'
+                if (-not $chk.Ok) { throw $chk.Reason }
+                return @{ Value = $jwt.Trim(); Source = 'clientSecret (OAuth client_credentials)'; Aud = $chk.Aud }
+            } finally {
+                $resp.Dispose()
+            }
+        } finally {
+            $content.Dispose()
+        }
+    }
+
     $tryAz = {
         if (-not $EnvUrl) { throw 'Environment URL is required for `az account get-access-token`.' }
         $out = (& az account get-access-token --resource $EnvUrl --query accessToken -o tsv 2>&1 | Out-String).Trim()
@@ -257,19 +353,24 @@ function Acquire-TokenFromCli([string]$EnvUrl, [string]$AuthMode, [bool]$ForceRe
         return @{ Value = $jwt; Source = 'az account get-access-token'; Aud = $chk.Aud }
     }
 
-    if ($AuthMode -eq 'env') {
-        throw 'Environment-variable token auth (-Auth env / DV_TOKEN) was removed. Use -Auth az or pass -Token / dev-server.config.json "token".'
+    if ($normAuth -eq 'env') {
+        throw 'Environment-variable token auth (-Auth env / DV_TOKEN) was removed. Use -Token, -Auth clientSecret, or -Auth az.'
     }
-    if ($AuthMode -eq 'config') {
-        throw '-Auth config was removed - pass -Token <jwt> on CLI or set "token" in dev-server.config.json as fallback (-Auth auto), or use -Auth az.'
+    if ($normAuth -eq 'config') {
+        throw '-Auth config was removed - pass CLI params or set "token" / "clientId"+"clientSecret" in dev-server.config.json as fallback (-Auth auto), or use -Auth az.'
     }
-    if ($AuthMode -eq 'pac') {
-        throw 'PAC CLI (pac auth token) was removed because PAC CLI 2.x only issues Power Platform API tokens. Use -Auth az or pass -Token / dev-server.config.json "token".'
+    if ($normAuth -eq 'pac') {
+        throw 'PAC CLI (pac auth token) was removed because PAC CLI 2.x only issues Power Platform API tokens. Use -Token, -Auth clientSecret, or -Auth az.'
     }
-    if ($AuthMode -eq 'az') { return (& $tryAz) }
+    if ($normAuth -eq 'clientSecret') { return (& $tryClientSecret) }
+    if ($normAuth -eq 'az') { return (& $tryAz) }
 
     $tok = & $tryStaticToken
     if ($tok) { return $tok }
+
+    if ($Script:ClientId -or $Script:ClientSecret) {
+        return (& $tryClientSecret)
+    }
 
     return (& $tryAz)
 }
@@ -810,6 +911,19 @@ if (-not $rawCfgTok) { $rawCfgTok = Get-ObjProp $profileObj 'bearerToken' }
 if (-not $rawCfgTok) { $rawCfgTok = Get-ObjProp $cfg 'token' }
 if (-not $rawCfgTok) { $rawCfgTok = Get-ObjProp $cfg 'bearerToken' }
 $Script:ConfigToken = Clean-BearerToken ([string]$rawCfgTok)
+if (-not $Script:ClientId) {
+    $v = Get-ObjProp $profileObj 'clientId'; if (-not $v) { $v = Get-ObjProp $cfg 'clientId' }
+    $Script:ClientId = if ($v) { ([string]$v).Trim() } else { '' }
+}
+if (-not $Script:ClientSecret) {
+    $v = Get-ObjProp $profileObj 'clientSecret'; if (-not $v) { $v = Get-ObjProp $cfg 'clientSecret' }
+    $Script:ClientSecret = if ($v) { ([string]$v).Trim() } else { '' }
+}
+if (-not $Script:Tenant) {
+    $v = Get-ObjProp $profileObj 'tenantId'; if (-not $v) { $v = Get-ObjProp $profileObj 'tenant' }
+    if (-not $v) { $v = Get-ObjProp $cfg 'tenantId' }; if (-not $v) { $v = Get-ObjProp $cfg 'tenant' }
+    $Script:Tenant = if ($v) { ([string]$v).Trim() } else { '' }
+}
 $Script:LoadedConfigPath = if ($loadedCfg) { $loadedCfg.Path } else { '' }
 $Script:ActiveEnvName = $activeEnvName
 

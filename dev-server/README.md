@@ -4,7 +4,7 @@ Run any of the three equivalent local proxies in this folder to connect **Datave
 
 All three options implement the exact same protocol on `http://127.0.0.1:8787`:
 - Serves workspace HTML files & `tools/dvot_*.html` (`Cache-Control: no-store`)
-- Acquires OAuth Bearer tokens server-side (`az account get-access-token` or JSON config `"token"`)
+- Acquires OAuth Bearer tokens server-side in priority order: **1)** Bearer token (`--token` or JSON `"token"`), **2)** App Registration `clientSecret` (`--client-id` + `--client-secret` or JSON fallback), or **3)** Azure CLI (`az account get-access-token`)
 - Exposes `GET /_proxy/status` and `/api/data/*` with CORS + Private Network Access headers
 - Merges un-uploaded local tools into `/api/data/*/webresourceset`
 
@@ -12,9 +12,11 @@ All three options implement the exact same protocol on `http://127.0.0.1:8787`:
 
 ## 3-Step Quick Start
 
-### Step 1: Sign In Locally First (Required)
+### Step 1: Choose an Auth Method
 
-Before starting a proxy, sign in with **Azure CLI** (unless passing `"token"` in `dev-server.config.json`):
+1. **Bearer Token (CLI or JSON fallback):** Pass `--token <jwt>` (`-Token <jwt>`) or set `"token"` in `dev-server.config.json`.
+2. **Client Secret (App Registration / Service Principal):** Pass `--client-id <id> --client-secret <secret>` (or set `"clientId"` + `"clientSecret"` in `dev-server.config.json`; optional `--tenant <id>` / `"tenantId"`, auto-discovered from Dataverse if omitted).
+3. **Azure CLI (`az login`):** Sign in interactively once:
 
 ```bash
 az login
@@ -87,19 +89,24 @@ To use a config file, create `dev-server.config.json` in the repo root or inside
       "url": "https://yourorg-dev.crm.dynamics.com",
       "auth": "auto",
       "token": "",
+      "clientId": "",
+      "clientSecret": "",
+      "tenantId": "",
       "minSecurityPolicy": "SAFE",
       "readOnly": false
     },
     "uat": {
       "url": "https://yourorg-uat.crm.dynamics.com",
-      "auth": "az",
-      "bearerToken": "",
+      "auth": "clientSecret",
+      "clientId": "",
+      "clientSecret": "",
+      "tenantId": "",
       "minSecurityPolicy": "SAFE",
       "readOnly": false
     },
     "prod": {
       "url": "https://yourorg-prod.crm.dynamics.com",
-      "auth": "auto",
+      "auth": "az",
       "minSecurityPolicy": "STRICT",
       "readOnly": true
     }
@@ -125,7 +132,7 @@ Every field is optional:
 | `defaultEnvironment` | Top-level | `""` | Profile key under `environments` to use when started without `--env` / `-Env`. |
 | `env` / `envUrl` | Top-level | `""` | Direct Dataverse URL when you only target one environment (no `environments` block needed). |
 | `port` | Top-level or Profile | `8787` | Local HTTP port (`http://127.0.0.1:<port>`). |
-| `auth` | Top-level or Profile | `"auto"` | Bearer token source: `"auto"` (CLI `--token` / config `"token"` -> Azure CLI) or `"az"` (always Azure CLI). |
+| `auth` | Top-level or Profile | `"auto"` | Bearer token mode: `"auto"` (Bearer `token` -> `clientSecret` -> `az`), `"clientSecret"`, or `"az"`. |
 | `logMode` | Top-level or Profile | `"api"` | Console request log filter: `"api"` (`/api/data/*` + errors), `"all"` (static files too), or `"quiet"` (errors only). |
 | `localOnly` | Top-level or Profile | `false` | If `true`, serves HTML tools from disk without proxying calls to Dataverse. |
 | `readOnly` | Top-level or Profile | `false` | If `true`, the proxy rejects all mutating Dataverse calls (`POST`, `PATCH`, `PUT`, `DELETE`) with HTTP `403`, allowing `GET`/`HEAD` only. |
@@ -133,7 +140,10 @@ Every field is optional:
 | `allowedOrigins` | Top-level or Profile | `["http://127.0.0.1:<port>", "http://localhost:<port>", "https://dataverseopentools.github.io"]` | Origin allowlist (array or comma-separated). Untrusted `Origin` requests receive HTTP `403` without CORS headers. Pass `"*"` for wildcard or `"null"` for `file://` hosts. |
 | `environments` | Top-level | `{}` | Map of named environment profiles (e.g. `"dev"`, `"uat"`, `"prod"`) selectable via `--env <name>`. |
 | `url` | Profile | `""` | Dataverse org URL for that profile (aliases: `envUrl`, `env`). |
-| `token` / `bearerToken` | Top-level or Profile | `""` | Optional static JWT Bearer token (`"Bearer "` prefix stripped automatically). Kept strictly in server memory and never returned to the browser. |
+| `token` / `bearerToken` | Top-level or Profile | `""` | Optional static JWT Bearer token (`"Bearer "` prefix stripped). Kept strictly in server memory and never returned to the browser. |
+| `clientId` | Top-level or Profile | `""` | Entra App Registration Client ID for `clientSecret` auth (`client_credentials`). |
+| `clientSecret` | Top-level or Profile | `""` | Entra App Registration Client Secret for `clientSecret` auth (`clientId` + `clientSecret` both required). Kept strictly in server memory. |
+| `tenantId` / `tenant` | Top-level or Profile | `""` | Optional Entra Tenant ID (`<guid>` or domain). Auto-discovered from Dataverse `WWW-Authenticate` header if omitted. |
 
 **Precedence order:** CLI flags → Environment variables (`DV_ENV_URL`, `PORT`, `DV_AUTH_MODE`, `DV_READ_ONLY`, `DV_SECURITY_POLICY`, `DV_ALLOW_ORIGINS`) → Active `environments.<name>` profile → Top-level JSON config → `--local-only` fallback.
 
@@ -152,8 +162,9 @@ In addition to the browser-side Host Security Gateway in `dvot_host.html`, the l
 
 | Mode | Token Source & Behavior | On HTTP `401` Expiry | Best Used When |
 |---|---|---|---|
-| **`auto`** *(default)* | Checks CLI `--token` (`-Token`), then falls back to `dev-server.config.json` `"token"`/`"bearerToken"`, then runs `az account get-access-token`. | Re-reads `dev-server.config.json` `"token"` or fetches a fresh token from Azure CLI. | Normal day-to-day use (CLI params override `dev-server.config.json` fallback cleanly). |
-| **`az`** | Always runs `az account get-access-token --resource <url> --query accessToken -o tsv` scoped strictly to the target org URL (ignores any `"token"` in config). | Fetches a fresh token from Azure CLI (`az login`). | You want to guarantee Azure CLI auth even if a profile or top-level config contains a static token. |
+| **`auto`** *(default)* | Checks in order: **1)** CLI `--token` / config `"token"`, **2)** `clientSecret` (`clientId` + `clientSecret`), **3)** Azure CLI (`az`). | Re-reads config / refreshes `clientSecret` or `az` token. | Normal day-to-day use (CLI params override `dev-server.config.json` fallback cleanly). |
+| **`clientSecret`** | Exchanges `clientId` + `clientSecret` via Entra OAuth 2.0 `client_credentials` (`<envUrl>/.default`), auto-discovering tenant ID from Dataverse if omitted. Requires both `clientId` & `clientSecret`. | Requests a fresh `client_credentials` token. | Service-principal / headless Dev & UAT access without interactive `az login`. |
+| **`az`** | Always runs `az account get-access-token --resource <url> --query accessToken -o tsv` scoped strictly to the target org URL (ignores `token` and `clientSecret`). | Fetches a fresh token from Azure CLI (`az login`). | Interactive multi-tenant / user-scoped sign-in. |
 
 ---
 
@@ -163,8 +174,11 @@ In addition to the browser-side Host Security Gateway in `dvot_host.html`, the l
 | `--env <url\|profile>` | `-Env <url\|profile>` | Target Dataverse org URL or named profile in config JSON (starts in `--local-only` mode if omitted) |
 | `--config <path>` | `-Config <path>` | Explicit path to JSON config (defaults to `./dev-server.config.json` or `dev-server/dev-server.config.json`) |
 | `--port <num>` | `-Port <num>` | Local HTTP port (default `8787`) |
-| `--auth auto\|az` | `-Auth auto\|az` | Bearer token mode (`auto` uses `--token` / config `"token"` fallback -> `az`; `az` forces Azure CLI) |
+| `--auth auto\|clientSecret\|az` | `-Auth auto\|clientSecret\|az` | Bearer token mode (`auto` = `token` -> `clientSecret` -> `az`) |
 | `--token <jwt>` | `-Token <jwt>` | Optional Bearer token override (falls back to JSON config `"token"` if omitted) |
+| `--client-id <id>` | `-ClientId <id>` | Entra Client ID for `clientSecret` auth (falls back to JSON config `"clientId"`) |
+| `--client-secret <sec>` | `-ClientSecret <sec>` | Entra Client Secret for `clientSecret` auth (falls back to JSON config `"clientSecret"`) |
+| `--tenant <id>` | `-Tenant <id>` | Optional Entra Tenant ID (auto-discovered from Dataverse if omitted) |
 | `--policy audit\|safe\|strict\|read-only` | `-Policy audit\|safe\|strict\|read-only` | Server-side minimum security policy floor |
 | `--read-only` | `-ReadOnly` | Block all mutating Dataverse API calls (`POST`/`PATCH`/`PUT`/`DELETE`) at proxy |
 | `--allow-origin <origins>` | `-AllowOrigin <origins>` | Allowed browser `Origin` headers (comma-separated) |

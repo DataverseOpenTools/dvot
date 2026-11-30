@@ -16,19 +16,24 @@
       "url": "https://yourorg-dev.crm.dynamics.com",
       "auth": "auto",
       "token": "",
+      "clientId": "",
+      "clientSecret": "",
+      "tenantId": "",
       "minSecurityPolicy": "SAFE",
       "readOnly": false
     },
     "uat": {
       "url": "https://yourorg-uat.crm.dynamics.com",
-      "auth": "az",
-      "bearerToken": "",
+      "auth": "clientSecret",
+      "clientId": "",
+      "clientSecret": "",
+      "tenantId": "",
       "minSecurityPolicy": "SAFE",
       "readOnly": false
     },
     "prod": {
       "url": "https://yourorg-prod.crm.dynamics.com",
-      "auth": "auto",
+      "auth": "az",
       "minSecurityPolicy": "STRICT",
       "readOnly": true
     }

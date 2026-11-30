@@ -832,10 +832,11 @@
           <label>Local Proxy URL</label>
           <input type="url" id="auth-proxy-input" placeholder="http://127.0.0.1:8787">
           <div class="resolve-steps">
-            <strong>Next steps to resolve local CLI auth / 401 errors:</strong>
+            <strong>Next steps to resolve local auth / 401 errors:</strong>
             <ol>
-              <li><strong>Azure CLI (recommended):</strong> Run <code>az login</code> in your terminal, ensure your proxy uses <code>--auth auto</code> or <code>--auth az</code> (<code>-Auth az</code> in PowerShell), then click <strong>Test &amp; Retry Connection</strong>. <em>(Missing <code>az</code>? Install via <code>brew install azure-cli</code> or <code>winget install Microsoft.AzureCLI</code>.)</em></li>
-              <li><strong>Static Token:</strong> Pass <code>--token &lt;jwt&gt;</code> on startup or paste an org-scoped Bearer token into <code>"token"</code> in <code>dev-server.config.json</code>, then click <strong>Test &amp; Retry Connection</strong>.</li>
+              <li><strong>Bearer Token:</strong> Pass <code>--token &lt;jwt&gt;</code> on startup or paste a fresh org-scoped token into <code>"token"</code> in <code>dev-server.config.json</code>, then click <strong>Test &amp; Retry Connection</strong>.</li>
+              <li><strong>Client Secret (App Registration):</strong> Start the proxy with <code>--client-id &lt;id&gt; --client-secret &lt;secret&gt;</code> (or set both in <code>dev-server.config.json</code>; tenant ID is auto-discovered unless <code>--tenant</code> is passed).</li>
+              <li><strong>Azure CLI (<code>az</code>):</strong> Run <code>az login</code> in your terminal (ensure <code>--auth auto</code> or <code>--auth az</code> / <code>-Auth az</code>), then click <strong>Test &amp; Retry Connection</strong>. <em>(Missing <code>az</code>? <code>brew install azure-cli</code> or <code>winget install Microsoft.AzureCLI</code>.)</em></li>
             </ol>
             <div class="modal-doc-links">
               <a href="https://dataverseopentools.github.io/setup/#troubleshooting" target="_blank" rel="noopener noreferrer">401 &amp; Auth Troubleshooting &rarr;</a>
@@ -876,8 +877,8 @@
         <label>Local Proxy URL</label>
         <input type="url" id="proxy-url-input" placeholder="http://127.0.0.1:8787">
         <div class="resolve-steps">
-          <strong>1. Sign in with Azure CLI first</strong> <em>(tokens stay in proxy memory; or set <code>"token"</code> in <code>dev-server.config.json</code>)</em>:<br>
-          <code>az login</code> &nbsp;<em>(Install: <code>brew install azure-cli</code> or <code>winget install Microsoft.AzureCLI</code>)</em><br>
+          <strong>1. Auth options</strong> <em>(CLI flags override <code>dev-server.config.json</code>; secrets/tokens stay in proxy memory)</em>:<br>
+          <code>--token &lt;jwt&gt;</code> &nbsp;|&nbsp; <code>--client-id &lt;id&gt; --client-secret &lt;secret&gt;</code> &nbsp;|&nbsp; <code>az login</code><br>
           <strong>2. Start a local proxy</strong> <em>(omit <code>dev-server/</code> for single-script downloads)</em>:<br>
           <strong>PowerShell:</strong> <code>.\dev-server\dev-server.ps1 -Env https://yourorg.crm.dynamics.com</code><br>
           <strong>C# (.NET):</strong> <code>dotnet run --project dev-server -- --env https://yourorg.crm.dynamics.com</code><br>

@@ -36,7 +36,7 @@ internal static class Program
         Timeout = TimeSpan.FromSeconds(120)
     };
 
-    private sealed record CachedToken(string Value, string Source, string Aud, DateTimeOffset FetchedAtUtc);
+    private sealed record CachedToken(string Value, string Source, string Aud, string EnvUrl, string Auth, DateTimeOffset FetchedAtUtc);
 
     private sealed class ProxyOptions
     {
@@ -45,6 +45,9 @@ internal static class Program
         public string ActiveEnvName { get; set; } = "";
         public string CliToken { get; set; } = "";
         public string ConfigToken { get; set; } = "";
+        public string ClientId { get; set; } = "";
+        public string ClientSecret { get; set; } = "";
+        public string Tenant { get; set; } = "";
         public string EnvUrl { get; set; } = "";
         public int Port { get; set; } = 8787;
         public string Auth { get; set; } = "auto";
@@ -169,14 +172,17 @@ internal static class Program
 Dataverse Open Tools — Local C# (.NET) Dev Server & Auth Proxy
 
 Usage:
-  dotnet run --project dev-server -- [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|az] [--token <jwt>] [--local-only]
+  dotnet run --project dev-server -- [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|clientSecret|az] [--token <jwt>] [--client-id <id> --client-secret <secret>] [--local-only]
 
 Options:
-  --env <val>       Target Dataverse org URL or named environment in dev-server.config.json (starts in --local-only mode if omitted)
-  --config <path>   Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
-  --port <num>      Local HTTP port (default: 8787)
-  --auth <mode>     Token source: auto (default: CLI --token -> JSON config "token" -> az) or az (`az account get-access-token`)
-  --token <jwt>     Optional Bearer token override (falls back to JSON config "token" if omitted)
+  --env <val>            Target Dataverse org URL or named environment in dev-server.config.json (starts in --local-only mode if omitted)
+  --config <path>        Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
+  --port <num>           Local HTTP port (default: 8787)
+  --auth <mode>          Token mode: auto (default: token -> clientSecret -> az), clientSecret, or az (`az account get-access-token`)
+  --token <jwt>          Optional Bearer token override (falls back to JSON config "token")
+  --client-id <id>       Entra App Registration Client ID for clientSecret auth (falls back to JSON config "clientId")
+  --client-secret <sec>  Entra App Registration Client Secret for clientSecret auth (falls back to JSON config "clientSecret")
+  --tenant <id>          Optional Entra Tenant ID (auto-discovered from Dataverse if omitted)
   --policy <mode>   Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
   --read-only       Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
   --allow-origin    Allowed browser Origin(s), comma-separated or repeatable (default: localhost, 127.0.0.1, dataverseopentools.github.io)
@@ -294,6 +300,9 @@ Options:
         int? cliPort = null;
         var cliAuth = "";
         var cliToken = "";
+        var cliClientId = "";
+        var cliClientSecret = "";
+        var cliTenant = "";
         var cliLog = "";
         bool? cliLocalOnly = null;
         bool? cliReadOnly = null;
@@ -338,6 +347,13 @@ Options:
             else if (arg.StartsWith("--auth=")) cliAuth = arg[7..].Trim().ToLowerInvariant();
             else if (arg == "--token" && i + 1 < args.Length) cliToken = args[++i];
             else if (arg.StartsWith("--token=")) cliToken = arg[8..];
+            else if (arg == "--client-id" && i + 1 < args.Length) cliClientId = args[++i];
+            else if (arg.StartsWith("--client-id=")) cliClientId = arg[12..];
+            else if (arg == "--client-secret" && i + 1 < args.Length) cliClientSecret = args[++i];
+            else if (arg.StartsWith("--client-secret=")) cliClientSecret = arg[16..];
+            else if (arg is "--tenant" or "--tenant-id" && i + 1 < args.Length) cliTenant = args[++i];
+            else if (arg.StartsWith("--tenant=")) cliTenant = arg[9..];
+            else if (arg.StartsWith("--tenant-id=")) cliTenant = arg[12..];
             else if (arg == "--policy" && i + 1 < args.Length) cliPolicy = args[++i].Trim().ToLowerInvariant();
             else if (arg.StartsWith("--policy=", StringComparison.Ordinal)) cliPolicy = arg[9..].Trim().ToLowerInvariant();
             else if (arg == "--allow-origin" && i + 1 < args.Length) cliOrigins.AddRange(ParseOriginsList(args[++i]));
@@ -409,6 +425,12 @@ Options:
             : (Str(profile, "bearerToken") is { Length: > 0 } pbt ? pbt
             : (Str(cfg, "token") is { Length: > 0 } ct ? ct : Str(cfg, "bearerToken")));
 
+        var cfgClientId = Str(profile, "clientId") is { Length: > 0 } pci ? pci : Str(cfg, "clientId");
+        var cfgClientSecret = Str(profile, "clientSecret") is { Length: > 0 } pcs ? pcs : Str(cfg, "clientSecret");
+        var cfgTenant = Str(profile, "tenantId") is { Length: > 0 } pti ? pti
+            : (Str(profile, "tenant") is { Length: > 0 } ptn ? ptn
+            : (Str(cfg, "tenantId") is { Length: > 0 } cti ? cti : Str(cfg, "tenant")));
+
         var resolvedPort = cliPort ?? envVarPort ?? Num(profile, "port") ?? Num(cfg, "port") ?? 8787;
         var rawPolicy = !string.IsNullOrEmpty(cliPolicy) ? cliPolicy
             : (!string.IsNullOrEmpty(envVarPolicy) ? envVarPolicy
@@ -436,6 +458,9 @@ Options:
             ActiveEnvName = activeEnvName,
             CliToken = CleanBearer(cliToken),
             ConfigToken = CleanBearer(rawCfgToken),
+            ClientId = (!string.IsNullOrEmpty(cliClientId) ? cliClientId : cfgClientId).Trim(),
+            ClientSecret = (!string.IsNullOrEmpty(cliClientSecret) ? cliClientSecret : cfgClientSecret).Trim(),
+            Tenant = (!string.IsNullOrEmpty(cliTenant) ? cliTenant : cfgTenant).Trim(),
             EnvUrl = NormalizeEnvUrl(rawResolvedUrl),
             Port = resolvedPort,
             Auth = !string.IsNullOrEmpty(cliAuth) ? cliAuth : (!string.IsNullOrEmpty(envVarAuth) ? envVarAuth : (!string.IsNullOrEmpty(cfgAuth) ? cfgAuth.Trim().ToLowerInvariant() : "auto")),
@@ -634,10 +659,52 @@ Options:
         }
     }
 
-    private static (string Value, string Source, string Aud)? AcquireToken(ProxyOptions opts, bool forceRefresh)
+    private static string NormalizeAuthMode(string? raw)
+    {
+        var s = (raw ?? "").Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(s)) return "auto";
+        if (s is "clientsecret" or "client-secret" or "client_secret") return "clientSecret";
+        return s;
+    }
+
+    private static async Task<string> ResolveClientSecretTokenUrlAsync(string envUrl, string tenant)
+    {
+        var cleanTenant = (tenant ?? "").Trim().TrimEnd('/');
+        if (!string.IsNullOrEmpty(cleanTenant))
+        {
+            if (cleanTenant.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                cleanTenant.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                if (cleanTenant.EndsWith("/oauth2/v2.0/token", StringComparison.OrdinalIgnoreCase) ||
+                    cleanTenant.EndsWith("/oauth2/token", StringComparison.OrdinalIgnoreCase))
+                    return cleanTenant;
+                return $"{cleanTenant}/oauth2/v2.0/token";
+            }
+            return $"https://login.microsoftonline.com/{Uri.EscapeDataString(cleanTenant)}/oauth2/v2.0/token";
+        }
+
+        var probeUrl = new Uri(new Uri(envUrl), "/api/data/v9.2/");
+        using var req = new HttpRequestMessage(HttpMethod.Get, probeUrl);
+        req.Headers.TryAddWithoutValidation("Accept", "application/json");
+        using var res = await Http.SendAsync(req);
+        var wwwAuth = string.Join(", ", res.Headers.WwwAuthenticate.Select(x => x.ToString()));
+        if (string.IsNullOrEmpty(wwwAuth) && res.Headers.TryGetValues("WWW-Authenticate", out var rawHdrs))
+            wwwAuth = string.Join(", ", rawHdrs);
+
+        var m = Regex.Match(wwwAuth, @"authorization_uri\s*=\s*""?([^"",\s]+)""?", RegexOptions.IgnoreCase);
+        if (m.Success)
+        {
+            var authUri = Regex.Replace(m.Groups[1].Value, @"/oauth2/.*$", "", RegexOptions.IgnoreCase).TrimEnd('/');
+            if (!string.IsNullOrEmpty(authUri) && !Regex.IsMatch(authUri, @"/(?:common|organizations|consumers)$", RegexOptions.IgnoreCase))
+                return $"{authUri}/oauth2/v2.0/token";
+        }
+        throw new InvalidOperationException("Could not auto-discover Entra tenant ID from Dataverse WWW-Authenticate header. Pass `--tenant <tenant-id>` or set `\"tenantId\"` in `dev-server.config.json`.");
+    }
+
+    private static async Task<(string Value, string Source, string Aud)?> AcquireTokenAsync(ProxyOptions opts, bool forceRefresh)
     {
         var envUrl = opts.EnvUrl;
-        var authMode = opts.Auth;
+        var authMode = NormalizeAuthMode(opts.Auth);
 
         (string Value, string Source, string Aud)? TryStaticToken()
         {
@@ -656,6 +723,43 @@ Options:
             return (raw, $"{srcName} token", chk.Aud);
         }
 
+        async Task<(string Value, string Source, string Aud)> TryClientSecretAsync()
+        {
+            var clientId = (opts.ClientId ?? "").Trim();
+            var clientSecret = (opts.ClientSecret ?? "").Trim();
+            if (string.IsNullOrEmpty(clientId) || string.IsNullOrEmpty(clientSecret))
+                throw new InvalidOperationException("Both `clientId` and `clientSecret` are required for clientSecret auth (`--client-id` + `--client-secret`, or `dev-server.config.json`).");
+            if (string.IsNullOrEmpty(envUrl))
+                throw new InvalidOperationException("Environment URL is required for `clientSecret` auth.");
+
+            var tokenUrl = await ResolveClientSecretTokenUrlAsync(envUrl, opts.Tenant);
+            var scope = $"{NormalizeAudTarget(envUrl)}/.default";
+            using var content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = "client_credentials",
+                ["client_id"] = clientId,
+                ["client_secret"] = clientSecret,
+                ["scope"] = scope
+            });
+            using var resp = await Http.PostAsync(tokenUrl, content);
+            var body = await resp.Content.ReadAsStringAsync();
+            JsonNode? parsed = null;
+            try { parsed = JsonNode.Parse(body); } catch { }
+            var accessToken = parsed?["access_token"]?.GetValueKind() == JsonValueKind.String
+                ? parsed["access_token"]!.GetValue<string>()
+                : "";
+            if (!resp.IsSuccessStatusCode || string.IsNullOrWhiteSpace(accessToken))
+            {
+                var detail = parsed?["error_description"]?.ToString()
+                    ?? parsed?["error"]?.ToString()
+                    ?? $"HTTP {(int)resp.StatusCode}";
+                throw new InvalidOperationException($"OAuth clientSecret token request failed: {detail.Trim()}");
+            }
+            var chk = ValidateJwtForDataverse(accessToken.Trim(), envUrl, "clientSecret (OAuth client_credentials)");
+            if (!chk.Ok) throw new InvalidOperationException(chk.Reason);
+            return (accessToken.Trim(), "clientSecret (OAuth client_credentials)", chk.Aud);
+        }
+
         (string Value, string Source, string Aud) TryAz()
         {
             if (string.IsNullOrEmpty(envUrl))
@@ -670,15 +774,19 @@ Options:
         }
 
         if (authMode == "env")
-            throw new InvalidOperationException("Environment-variable token auth (--auth env / DV_TOKEN) was removed. Use `--auth az` or pass `--token` / `dev-server.config.json` `\"token\"`.");
+            throw new InvalidOperationException("Environment-variable token auth (--auth env / DV_TOKEN) was removed. Use `--token`, `--auth clientSecret`, or `--auth az`.");
         if (authMode == "config")
-            throw new InvalidOperationException("`--auth config` was removed — pass `--token <jwt>` on CLI or set `\"token\"` in `dev-server.config.json` as fallback (`--auth auto`), or use `--auth az`.");
+            throw new InvalidOperationException("`--auth config` was removed — pass CLI flags or set `\"token\"` / `\"clientId\"`+`\"clientSecret\"` in `dev-server.config.json` as fallback (`--auth auto`), or use `--auth az`.");
         if (authMode == "pac")
-            throw new InvalidOperationException("PAC CLI (`pac auth token`) was removed because PAC CLI 2.x only issues Power Platform API tokens. Use `--auth az` or pass `--token` / `dev-server.config.json` `\"token\"`.");
+            throw new InvalidOperationException("PAC CLI (`pac auth token`) was removed because PAC CLI 2.x only issues Power Platform API tokens. Use `--token`, `--auth clientSecret`, or `--auth az`.");
+        if (authMode == "clientSecret") return await TryClientSecretAsync();
         if (authMode == "az") return TryAz();
 
         var tok = TryStaticToken();
         if (tok is not null) return tok;
+
+        if (!string.IsNullOrWhiteSpace(opts.ClientId) || !string.IsNullOrWhiteSpace(opts.ClientSecret))
+            return await TryClientSecretAsync();
 
         return TryAz();
     }
@@ -686,17 +794,21 @@ Options:
     private static async Task<string?> GetBearerTokenAsync(ProxyOptions opts, bool forceRefresh)
     {
         if (opts.LocalOnly || string.IsNullOrEmpty(opts.EnvUrl)) return null;
+        var authNorm = NormalizeAuthMode(opts.Auth);
 
         await TokenLock.WaitAsync();
         try
         {
-            if (!forceRefresh && _cachedToken is not null && DateTimeOffset.UtcNow - _cachedToken.FetchedAtUtc < TokenTtl)
+            if (!forceRefresh && _cachedToken is not null &&
+                string.Equals(_cachedToken.EnvUrl, opts.EnvUrl, StringComparison.OrdinalIgnoreCase) &&
+                _cachedToken.Auth == authNorm &&
+                DateTimeOffset.UtcNow - _cachedToken.FetchedAtUtc < TokenTtl)
             {
                 return _cachedToken.Value;
             }
-            var acquired = AcquireToken(opts, forceRefresh);
+            var acquired = await AcquireTokenAsync(opts, forceRefresh);
             if (acquired is null) return null;
-            _cachedToken = new CachedToken(acquired.Value.Value, acquired.Value.Source, acquired.Value.Aud, DateTimeOffset.UtcNow);
+            _cachedToken = new CachedToken(acquired.Value.Value, acquired.Value.Source, acquired.Value.Aud, opts.EnvUrl, authNorm, DateTimeOffset.UtcNow);
             return _cachedToken.Value;
         }
         finally

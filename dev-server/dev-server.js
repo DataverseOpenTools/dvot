@@ -4,7 +4,10 @@
  *
  * Serves dvot_host.html and local dvot_*.html files on http://127.0.0.1:8787
  * and proxies /api/data/* requests server-side to Dataverse using a locally acquired
- * OAuth Bearer token (via `az account get-access-token` or JSON config `"token"`).
+ * OAuth Bearer token:
+ *   1) Bearer token (`--token` or `dev-server.config.json` `"token"`)
+ *   2) Client credentials (`--client-id` + `--client-secret` / config fallback)
+ *   3) Azure CLI (`az account get-access-token`)
  *
  * No credentials or tokens are ever passed to or stored in the browser.
  *
@@ -87,6 +90,9 @@ function parseArgs(argv) {
     port: null,
     auth: '',
     token: '',
+    clientId: '',
+    clientSecret: '',
+    tenant: '',
     logMode: '',
     localOnly: null,
     readOnly: null,
@@ -129,6 +135,13 @@ function parseArgs(argv) {
     else if (arg.startsWith('--auth=')) cli.auth = arg.slice(7).toLowerCase();
     else if (arg === '--token' && argv[i + 1]) cli.token = argv[++i];
     else if (arg.startsWith('--token=')) cli.token = arg.slice(8);
+    else if (arg === '--client-id' && argv[i + 1]) cli.clientId = argv[++i];
+    else if (arg.startsWith('--client-id=')) cli.clientId = arg.slice(12);
+    else if (arg === '--client-secret' && argv[i + 1]) cli.clientSecret = argv[++i];
+    else if (arg.startsWith('--client-secret=')) cli.clientSecret = arg.slice(16);
+    else if ((arg === '--tenant' || arg === '--tenant-id') && argv[i + 1]) cli.tenant = argv[++i];
+    else if (arg.startsWith('--tenant=')) cli.tenant = arg.slice(9);
+    else if (arg.startsWith('--tenant-id=')) cli.tenant = arg.slice(12);
     else if (arg === '--policy' && argv[i + 1]) cli.policy = argv[++i].trim().toLowerCase();
     else if (arg.startsWith('--policy=')) cli.policy = arg.slice(9).trim().toLowerCase();
     else if (arg === '--allow-origin' && argv[i + 1]) cli.allowOrigins.push(...parseOriginsList(argv[++i]));
@@ -180,6 +193,10 @@ function parseArgs(argv) {
     .trim()
     .replace(/^Bearer\s+/i, '');
 
+  const clientId = String(cli.clientId || profile?.clientId || cfg.clientId || '').trim();
+  const clientSecret = String(cli.clientSecret || profile?.clientSecret || cfg.clientSecret || '').trim();
+  const tenant = String(cli.tenant || profile?.tenantId || profile?.tenant || cfg.tenantId || cfg.tenant || '').trim();
+
   const port = cli.port || envVarPort || (profile && parseInt(profile.port, 10)) || parseInt(cfg.port, 10) || 8787;
   const rawPolicy = cli.policy || envVarPolicy || (profile && (profile.minSecurityPolicy || profile.policy)) || (cfg.minSecurityPolicy || cfg.policy || '');
   const policyIsReadOnly = /^(read-?only)$/i.test(String(rawPolicy).trim());
@@ -205,6 +222,9 @@ function parseArgs(argv) {
     activeEnvName,
     cliToken: rawCliToken,
     configToken: rawCfgToken,
+    clientId,
+    clientSecret,
+    tenant,
     envUrl: rawResolvedEnv ? normalizeEnvUrl(rawResolvedEnv) : '',
     port,
     auth: cli.auth || envVarAuth || (profile && String(profile.auth || '').toLowerCase()) || String(cfg.auth || 'auto').toLowerCase(),
@@ -328,8 +348,65 @@ function reloadConfigTokenFromDisk(opts) {
   }
 }
 
-function acquireToken(opts, forceRefresh = false) {
-  const { envUrl, auth: authMode } = opts;
+function normalizeAuthMode(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return 'auto';
+  if (s === 'clientsecret' || s === 'client-secret' || s === 'client_secret') return 'clientSecret';
+  return s;
+}
+
+function sendHttpRequest(urlStr, { method = 'GET', headers = {}, body = '' } = {}, timeoutMs = 15000) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(urlStr);
+    const client = u.protocol === 'http:' ? http : https;
+    const reqHeaders = { ...headers };
+    if (body && !reqHeaders['Content-Length'] && !reqHeaders['content-length']) {
+      reqHeaders['Content-Length'] = Buffer.byteLength(body, 'utf8');
+    }
+    const req = client.request(u, { method, headers: reqHeaders }, res => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve({
+        status: res.statusCode || 0,
+        headers: res.headers,
+        body: Buffer.concat(chunks).toString('utf8')
+      }));
+    });
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(new Error(`HTTP request to ${u.hostname} timed out after ${timeoutMs}ms.`));
+    });
+    req.on('error', reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+async function resolveClientSecretTokenUrl(envUrl, tenant) {
+  const cleanTenant = String(tenant || '').trim().replace(/\/+$/, '');
+  if (cleanTenant) {
+    if (/^https?:\/\//i.test(cleanTenant)) {
+      if (/\/oauth2\/v2\.0\/token$/i.test(cleanTenant)) return cleanTenant;
+      if (/\/oauth2\/token$/i.test(cleanTenant)) return cleanTenant;
+      return `${cleanTenant}/oauth2/v2.0/token`;
+    }
+    return `https://login.microsoftonline.com/${encodeURIComponent(cleanTenant)}/oauth2/v2.0/token`;
+  }
+  const probeUrl = new URL('/api/data/v9.2/', envUrl).toString();
+  const probe = await sendHttpRequest(probeUrl, { method: 'GET', headers: { Accept: 'application/json' } }, 15000);
+  const wwwAuth = String(probe.headers['www-authenticate'] || '');
+  const m = wwwAuth.match(/authorization_uri\s*=\s*"?([^",\s]+)"?/i);
+  if (m && m[1]) {
+    const authUri = m[1].replace(/\/oauth2\/.*$/i, '').replace(/\/+$/, '');
+    if (authUri && !/\/(?:common|organizations|consumers)$/i.test(authUri)) {
+      return `${authUri}/oauth2/v2.0/token`;
+    }
+  }
+  throw new Error('Could not auto-discover Entra tenant ID from Dataverse WWW-Authenticate header. Pass `--tenant <tenant-id>` or set `"tenantId"` in `dev-server.config.json`.');
+}
+
+async function acquireToken(opts, forceRefresh = false) {
+  const { envUrl } = opts;
+  const authMode = normalizeAuthMode(opts.auth);
 
   const tryStaticToken = () => {
     const cliTok = String(opts.cliToken || '').trim().replace(/^Bearer\s+/i, '');
@@ -347,6 +424,41 @@ function acquireToken(opts, forceRefresh = false) {
     return { value: t, source: src, aud: chk.aud };
   };
 
+  const tryClientSecret = async () => {
+    const clientId = String(opts.clientId || '').trim();
+    const clientSecret = String(opts.clientSecret || '').trim();
+    if (!clientId || !clientSecret) {
+      throw new Error('Both `clientId` and `clientSecret` are required for clientSecret auth (`--client-id` + `--client-secret`, or `dev-server.config.json`).');
+    }
+    if (!envUrl) throw new Error('Environment URL is required for `clientSecret` auth.');
+    const tokenUrl = await resolveClientSecretTokenUrl(envUrl, opts.tenant);
+    const scope = `${normalizeAudTarget(envUrl)}/.default`;
+    const form = new URLSearchParams({
+      grant_type: 'client_credentials',
+      client_id: clientId,
+      client_secret: clientSecret,
+      scope
+    }).toString();
+    const resp = await sendHttpRequest(tokenUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json'
+      },
+      body: form
+    }, 15000);
+    let parsed = null;
+    try { parsed = JSON.parse(resp.body); } catch {}
+    if (resp.status < 200 || resp.status >= 300 || !parsed?.access_token) {
+      const detail = parsed?.error_description || parsed?.error || `HTTP ${resp.status}`;
+      throw new Error(`OAuth clientSecret token request failed: ${String(detail).trim()}`);
+    }
+    const jwt = String(parsed.access_token).trim();
+    const chk = validateJwtForDataverse(jwt, envUrl, 'clientSecret (OAuth client_credentials)');
+    if (!chk.ok) throw new Error(chk.reason);
+    return { value: jwt, source: 'clientSecret (OAuth client_credentials)', aud: chk.aud };
+  };
+
   const tryAz = () => {
     if (!envUrl) throw new Error('Environment URL is required for `az account get-access-token`.');
     const out = runCli('az', ['account', 'get-access-token', '--resource', envUrl, '--query', 'accessToken', '-o', 'tsv'], 15000).trim();
@@ -358,32 +470,48 @@ function acquireToken(opts, forceRefresh = false) {
   };
 
   if (authMode === 'env') {
-    throw new Error('Environment-variable token auth (--auth env / DV_TOKEN) was removed. Use `--auth az` or pass `--token` / `dev-server.config.json` `"token"`.');
+    throw new Error('Environment-variable token auth (--auth env / DV_TOKEN) was removed. Use `--token`, `--auth clientSecret`, or `--auth az`.');
   }
   if (authMode === 'config') {
-    throw new Error('`--auth config` was removed — pass `--token <jwt>` on CLI or set `"token"` in `dev-server.config.json` as fallback (`--auth auto`), or use `--auth az`.');
+    throw new Error('`--auth config` was removed — pass CLI flags or set `"token"` / `"clientId"`+`"clientSecret"` in `dev-server.config.json` as fallback (`--auth auto`), or use `--auth az`.');
   }
   if (authMode === 'pac') {
-    throw new Error('PAC CLI (`pac auth token`) was removed because PAC CLI 2.x only issues Power Platform API tokens. Use `--auth az` or pass `--token` / `dev-server.config.json` `"token"`.');
+    throw new Error('PAC CLI (`pac auth token`) was removed because PAC CLI 2.x only issues Power Platform API tokens. Use `--token`, `--auth clientSecret`, or `--auth az`.');
   }
+  if (authMode === 'clientSecret') return tryClientSecret();
   if (authMode === 'az') return tryAz();
 
-  // Auto order: CLI --token -> dev-server.config.json "token" fallback -> az
+  // Auto order: 1) Bearer token (--token / config) -> 2) clientSecret (clientId + clientSecret) -> 3) Azure CLI (az)
   const tok = tryStaticToken();
   if (tok) return tok;
+
+  if (String(opts.clientId || '').trim() || String(opts.clientSecret || '').trim()) {
+    return tryClientSecret();
+  }
 
   return tryAz();
 }
 
-function getBearerToken(opts, forceRefresh = false) {
+let inFlightTokenPromise = null;
+async function getBearerToken(opts, forceRefresh = false) {
   if (opts.localOnly || !opts.envUrl) return null;
-  if (!forceRefresh && cachedToken && Date.now() - cachedToken.fetchedAt < TOKEN_TTL_MS) {
+  const authNorm = normalizeAuthMode(opts.auth);
+  if (!forceRefresh && cachedToken && cachedToken.envUrl === opts.envUrl && cachedToken.auth === authNorm && Date.now() - cachedToken.fetchedAt < TOKEN_TTL_MS) {
     return cachedToken.value;
   }
-  const acquired = acquireToken(opts, forceRefresh);
-  if (!acquired) return null;
-  cachedToken = { ...acquired, fetchedAt: Date.now() };
-  return cachedToken.value;
+  if (!inFlightTokenPromise) {
+    inFlightTokenPromise = Promise.resolve()
+      .then(() => acquireToken(opts, forceRefresh))
+      .then(acquired => {
+        if (!acquired) return null;
+        cachedToken = { ...acquired, envUrl: opts.envUrl, auth: authNorm, fetchedAt: Date.now() };
+        return cachedToken.value;
+      })
+      .finally(() => {
+        inFlightTokenPromise = null;
+      });
+  }
+  return inFlightTokenPromise;
 }
 
 /* ─── Local File Helpers ───────────────────────────────────── */
@@ -669,10 +797,10 @@ function logHttpRequest(opts, method, rawUrl, status, durationMs, category = 'st
 }
 
 /* ─── Dataverse HTTPS Proxy ────────────────────────────────── */
-function proxyToDataverse(req, res, opts, reqBodyBuffer, retried = false, onLogDone = null) {
+async function proxyToDataverse(req, res, opts, reqBodyBuffer, retried = false, onLogDone = null) {
   let token;
   try {
-    token = getBearerToken(opts, retried);
+    token = await getBearerToken(opts, retried);
   } catch (err) {
     res.writeHead(401, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: { message: `Local dev-server token error: ${err.message}` } }));
@@ -681,6 +809,7 @@ function proxyToDataverse(req, res, opts, reqBodyBuffer, retried = false, onLogD
   }
 
   const target = new URL(req.url, opts.envUrl);
+  const proxyClient = target.protocol === 'http:' ? http : https;
   const isWebResourceDiscovery = req.method === 'GET' && /\/api\/data\/v[^/]+\/webresourceset/i.test(req.url);
   const headers = {
     'Authorization': `Bearer ${token}`,
@@ -697,11 +826,11 @@ function proxyToDataverse(req, res, opts, reqBodyBuffer, retried = false, onLogD
   if (req.headers['callerobjectid']) headers['CallerObjectId'] = req.headers['callerobjectid'];
   if (reqBodyBuffer.length > 0) headers['Content-Length'] = reqBodyBuffer.length;
 
-  const proxyReq = https.request(target, { method: req.method, headers }, proxyRes => {
+  const proxyReq = proxyClient.request(target, { method: req.method, headers }, proxyRes => {
     // Retry once with refreshed CLI token on 401
     if (proxyRes.statusCode === 401 && !retried) {
       proxyRes.resume();
-      proxyToDataverse(req, res, opts, reqBodyBuffer, true, onLogDone);
+      void proxyToDataverse(req, res, opts, reqBodyBuffer, true, onLogDone);
       return;
     }
 
@@ -887,7 +1016,7 @@ function createDevServer(opts) {
           logDone(503, 'api', 'local-only');
           return;
         }
-        proxyToDataverse(req, res, opts, Buffer.concat(chunks), false, logDone);
+        void proxyToDataverse(req, res, opts, Buffer.concat(chunks), false, logDone);
       });
       return;
     }
@@ -904,78 +1033,86 @@ function createDevServer(opts) {
 
 /* ─── Entry Point ──────────────────────────────────────────── */
 if (require.main === module) {
-  const opts = parseArgs(process.argv.slice(2));
-  if (opts.help) {
-    console.log(`
+  (async () => {
+    const opts = parseArgs(process.argv.slice(2));
+    if (opts.help) {
+      console.log(`
 Dataverse Open Tools — Local Dev Server & Auth Proxy
 
 Usage:
-  node dev-server/dev-server.js [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|az] [--token <jwt>] [--local-only]
+  node dev-server/dev-server.js [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|clientSecret|az] [--token <jwt>] [--client-id <id> --client-secret <secret>] [--local-only]
 
 Options:
-  --env <val>       Target Dataverse org URL or named environment in dev-server.config.json (starts in --local-only mode if omitted)
-  --config <path>   Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
-  --port <num>      Local HTTP port (default: 8787)
-  --auth <mode>     Token source: auto (default: CLI --token -> JSON config "token" -> az) or az (\`az account get-access-token\`)
-  --token <jwt>     Optional Bearer token override (falls back to JSON config "token" if omitted)
-  --policy <mode>   Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
-  --read-only       Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
-  --allow-origin    Allowed browser Origin(s), comma-separated or repeatable (default: localhost, 127.0.0.1, dataverseopentools.github.io)
-  --log <mode>      Request logging: api (default, /api/data/* only), all (--verbose), or quiet (--quiet)
-  --verbose         Log all requests including static files, /WebResources/*, and OPTIONS
-  --quiet           Only log 5xx / proxy errors
-  --local-only      Serve local HTML tools without proxying Dataverse API calls
-  --build-manifest    Regenerate tools/manifest.json from tools/dvot_*.html and exit
-  --build-bundle      Generate a gzip-compressed tool bundle HTML (default: dist/dvot_bundle_all.html)
-  --build-all-in-one  Generate one self-contained HTML with Host + all tools (default: dist/dvot_all_in_one.html)
-  --all-in-one        Embed the Host UI when running --build-bundle
-  --uncompressed      Emit plain uncompressed JSON inside --build-bundle / --build-all-in-one instead of gzip
+  --env <val>            Target Dataverse org URL or named environment in dev-server.config.json (starts in --local-only mode if omitted)
+  --config <path>        Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
+  --port <num>           Local HTTP port (default: 8787)
+  --auth <mode>          Token mode: auto (default: token -> clientSecret -> az), clientSecret, or az (\`az account get-access-token\`)
+  --token <jwt>          Optional Bearer token override (falls back to JSON config "token")
+  --client-id <id>       Entra App Registration Client ID for clientSecret auth (falls back to JSON config "clientId")
+  --client-secret <sec>  Entra App Registration Client Secret for clientSecret auth (falls back to JSON config "clientSecret")
+  --tenant <id>          Optional Entra Tenant ID (auto-discovered from Dataverse if omitted)
+  --policy <mode>        Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
+  --read-only            Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
+  --allow-origin         Allowed browser Origin(s), comma-separated or repeatable (default: localhost, 127.0.0.1, dataverseopentools.github.io)
+  --log <mode>           Request logging: api (default, /api/data/* only), all (--verbose), or quiet (--quiet)
+  --verbose              Log all requests including static files, /WebResources/*, and OPTIONS
+  --quiet                Only log 5xx / proxy errors
+  --local-only           Serve local HTML tools without proxying Dataverse API calls
+  --build-manifest       Regenerate tools/manifest.json from tools/dvot_*.html and exit
+  --build-bundle         Generate a gzip-compressed tool bundle HTML (default: dist/dvot_bundle_all.html)
+  --build-all-in-one     Generate one self-contained HTML with Host + all tools (default: dist/dvot_all_in_one.html)
+  --all-in-one           Embed the Host UI when running --build-bundle
+  --uncompressed         Emit plain uncompressed JSON inside --build-bundle / --build-all-in-one instead of gzip
 `);
-    process.exit(0);
-  }
-
-  if (opts.configFile) {
-    const profMsg = opts.activeEnvName ? ` (profile: ${opts.activeEnvName})` : '';
-    console.log(`[dev-server] Loaded config: ${opts.configFile}${profMsg}`);
-  }
-
-  if (opts.buildManifest) {
-    const items = buildToolsManifest();
-    console.log(`[dev-server] Wrote tools/manifest.json (${items.length} tools).`);
-    process.exit(0);
-  }
-
-  if (opts.buildBundle) {
-    const res = buildToolsBundle(opts.bundleOut, 'dvot_', { compress: !opts.uncompressed, includeHost: opts.allInOne });
-    console.log(`[dev-server] Wrote ${path.relative(ROOT_DIR, res.outPath)} (${res.count} tools, ${(res.bytes / 1024).toFixed(1)} KB, ${res.compressed ? 'gzip' : 'raw'}${res.includeHost ? ', all-in-one' : ''}).`);
-    process.exit(0);
-  }
-
-  if (!opts.localOnly && !opts.envUrl) {
-    console.log('[dev-server] No --env provided; starting in --local-only UI mode.');
-    opts.localOnly = true;
-  }
-
-  if (!opts.localOnly) {
-    try {
-      getBearerToken(opts);
-      console.log(`[dev-server] Server-side Bearer token acquired via ${cachedToken.source} (kept in Node memory only).`);
-    } catch (err) {
-      console.warn(`[dev-server] Warning: Initial token fetch failed (${err.message}). API calls will retry when requested.`);
+      process.exit(0);
     }
-  }
 
-  const server = createDevServer(opts);
-  server.listen(opts.port, '127.0.0.1', () => {
-    const trustSummary = [
-      opts.readOnly ? 'READ-ONLY (writes blocked)' : 'Read/Write',
-      opts.minSecurityPolicy ? `Floor: ${opts.minSecurityPolicy}` : 'Floor: UI-controlled',
-      `Origins: ${opts.allowedOrigins.join(', ')}`
-    ].join(' · ');
-    console.log(`\n⚡ Dataverse Open Tools Local Server running at: http://127.0.0.1:${opts.port}/dvot_host.html`);
-    console.log(`   Mode: ${opts.localOnly ? 'Local UI only (no Dataverse proxy)' : `Proxying /api/data/* -> ${opts.envUrl}`}`);
-    console.log(`   Trust: ${trustSummary}`);
-    console.log(`   Request log: ${opts.logMode} · Local tools auto-discovered: ${listLocalToolWebResources().length}\n`);
+    if (opts.configFile) {
+      const profMsg = opts.activeEnvName ? ` (profile: ${opts.activeEnvName})` : '';
+      console.log(`[dev-server] Loaded config: ${opts.configFile}${profMsg}`);
+    }
+
+    if (opts.buildManifest) {
+      const items = buildToolsManifest();
+      console.log(`[dev-server] Wrote tools/manifest.json (${items.length} tools).`);
+      process.exit(0);
+    }
+
+    if (opts.buildBundle) {
+      const res = buildToolsBundle(opts.bundleOut, 'dvot_', { compress: !opts.uncompressed, includeHost: opts.allInOne });
+      console.log(`[dev-server] Wrote ${path.relative(ROOT_DIR, res.outPath)} (${res.count} tools, ${(res.bytes / 1024).toFixed(1)} KB, ${res.compressed ? 'gzip' : 'raw'}${res.includeHost ? ', all-in-one' : ''}).`);
+      process.exit(0);
+    }
+
+    if (!opts.localOnly && !opts.envUrl) {
+      console.log('[dev-server] No --env provided; starting in --local-only UI mode.');
+      opts.localOnly = true;
+    }
+
+    if (!opts.localOnly) {
+      try {
+        await getBearerToken(opts);
+        console.log(`[dev-server] Server-side Bearer token acquired via ${cachedToken.source} (kept in Node memory only).`);
+      } catch (err) {
+        console.warn(`[dev-server] Warning: Initial token fetch failed (${err.message}). API calls will retry when requested.`);
+      }
+    }
+
+    const server = createDevServer(opts);
+    server.listen(opts.port, '127.0.0.1', () => {
+      const trustSummary = [
+        opts.readOnly ? 'READ-ONLY (writes blocked)' : 'Read/Write',
+        opts.minSecurityPolicy ? `Floor: ${opts.minSecurityPolicy}` : 'Floor: UI-controlled',
+        `Origins: ${opts.allowedOrigins.join(', ')}`
+      ].join(' · ');
+      console.log(`\n⚡ Dataverse Open Tools Local Server running at: http://127.0.0.1:${opts.port}/dvot_host.html`);
+      console.log(`   Mode: ${opts.localOnly ? 'Local UI only (no Dataverse proxy)' : `Proxying /api/data/* -> ${opts.envUrl}`}`);
+      console.log(`   Trust: ${trustSummary}`);
+      console.log(`   Request log: ${opts.logMode} · Local tools auto-discovered: ${listLocalToolWebResources().length}\n`);
+    });
+  })().catch(err => {
+    console.error('[dev-server] Fatal error:', err?.message || err);
+    process.exit(1);
   });
 }
 
@@ -988,5 +1125,6 @@ module.exports = {
   buildToolsBundle,
   extractJwtFromOutput,
   decodeJwtPayload,
-  validateJwtForDataverse
+  validateJwtForDataverse,
+  acquireToken
 };

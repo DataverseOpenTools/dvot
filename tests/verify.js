@@ -110,7 +110,7 @@ for (const f of ['dev-server/dev-server.js', 'dev-server/Program.cs', 'dev-serve
   assert(txt.includes('minSecurityPolicy') && txt.includes('allowedOrigins') && /readOnly|ReadOnly/i.test(txt), `${f} missing server-side trust/origin controls`);
   assert(/gzip|GZipStream/i.test(txt) && /uncompressed|Uncompressed/.test(txt), `${f} missing gzip / --uncompressed bundle support`);
   assert(/ValidateJwtForDataverse|Validate-JwtForDataverse|validateJwtForDataverse/.test(txt), `${f} missing JWT audience/expiry validation`);
-  assert(txt.includes('az account get-access-token') && /--token|-Token/.test(txt), `${f} missing Azure CLI / --token support`);
+  assert(txt.includes('az account get-access-token') && /--token|-Token/.test(txt) && txt.includes('client_credentials') && /--client-id|-ClientId/.test(txt), `${f} missing token / clientSecret / az auth support`);
   assert(!/TryPac|tryPac|Resolve-PacExecutable|Detect-PacOrgUrl|DetectPacOrgUrl|detectPacOrgUrl|tryEnv|TryEnv/.test(txt) && !txt.includes('microsoft-isvexptools.powerplatform-vscode'), `${f} should not rely on removed PAC CLI or env-token auth`);
   assert(txt.includes('dvot_all_in_one.html') && /--build-all-in-one|-BuildAllInOne/.test(txt), `${f} missing All-in-One bundle option`);
 }
@@ -538,7 +538,84 @@ const recentTools = [
   } finally {
     await new Promise(resolve => cliTokSrv.close(resolve));
   }
-  console.log('PASS: JWT audience/expiry validation & actionable 401 diagnostics verified');
+
+  // clientSecret validation & OAuth client_credentials flow with auto tenant discovery + Bearer priority
+  await assert.rejects(
+    () => ds.acquireToken({ envUrl: 'https://org.crm.dynamics.com', auth: 'auto', clientId: 'only-id', clientSecret: '' }),
+    /Both `clientId` and `clientSecret` are required/
+  );
+  await assert.rejects(
+    () => ds.acquireToken({ envUrl: 'https://org.crm.dynamics.com', auth: 'clientSecret', clientId: '', clientSecret: 'only-sec' }),
+    /Both `clientId` and `clientSecret` are required/
+  );
+
+  let tokenPostBody = '';
+  const mockDv = http.createServer((req, res) => {
+    const u = (req.url || '').split('?')[0];
+    if (req.method === 'GET' && u === '/api/data/v9.2/') {
+      res.writeHead(401, {
+        'WWW-Authenticate': `Bearer authorization_uri=http://127.0.0.1:${mockDv.address().port}/tenant-123/oauth2/authorize`
+      });
+      res.end('');
+      return;
+    }
+    if (req.method === 'POST' && u === '/tenant-123/oauth2/v2.0/token') {
+      const chunks = [];
+      req.on('data', c => chunks.push(c));
+      req.on('end', () => {
+        tokenPostBody = Buffer.concat(chunks).toString('utf8');
+        const mockBase = `http://127.0.0.1:${mockDv.address().port}`;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ access_token: makeFakeJwt({ aud: mockBase, exp: futExp }) }));
+      });
+      return;
+    }
+    if (req.method === 'GET' && u === '/api/data/v9.2/WhoAmI') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ UserId: '00000000-0000-0000-0000-000000000001' }));
+      return;
+    }
+    res.writeHead(404);
+    res.end('');
+  });
+  await new Promise((resolve, reject) => mockDv.listen(0, '127.0.0.1', err => (err ? reject(err) : resolve())));
+  try {
+    const mockBase = `http://127.0.0.1:${mockDv.address().port}`;
+    // Bearer token must take priority over clientSecret in auto mode
+    const tokFirst = await ds.acquireToken({
+      envUrl: mockBase,
+      auth: 'auto',
+      cliToken: makeFakeJwt({ aud: mockBase, exp: futExp }),
+      clientId: 'app-id-1',
+      clientSecret: 'app-secret-1'
+    });
+    assert.strictEqual(tokFirst.source, 'CLI --token');
+    assert.strictEqual(tokenPostBody, '', 'Bearer token priority should skip clientSecret exchange');
+
+    // clientSecret flow should auto-discover tenant from WWW-Authenticate and proxy Dataverse API
+    const csSrv = ds.createDevServer({
+      envUrl: mockBase,
+      port: 0,
+      auth: 'auto',
+      clientId: 'app-id-1',
+      clientSecret: 'app-secret-1',
+      logMode: 'quiet',
+      localOnly: false,
+      readOnly: false,
+      allowedOrigins: ['http://127.0.0.1']
+    });
+    await new Promise((resolve, reject) => csSrv.listen(0, '127.0.0.1', err => (err ? reject(err) : resolve())));
+    try {
+      const rCs = await reqHttpOn(csSrv.address().port, 'GET', '/api/data/v9.2/WhoAmI');
+      assert.strictEqual(rCs.status, 200);
+      assert(tokenPostBody.includes('grant_type=client_credentials') && tokenPostBody.includes('client_id=app-id-1') && tokenPostBody.includes('client_secret=app-secret-1'), `Unexpected token form body: ${tokenPostBody}`);
+    } finally {
+      await new Promise(resolve => csSrv.close(resolve));
+    }
+  } finally {
+    await new Promise(resolve => mockDv.close(resolve));
+  }
+  console.log('PASS: JWT audience/expiry, clientSecret OAuth discovery/precedence, and actionable 401 diagnostics verified');
 
   // 12. All-in-One single Web Resource build + zero startup /webresourceset discovery checks
   const tmpAio = path.join(os.tmpdir(), `dvot_test_aio_${process.pid}.html`);
