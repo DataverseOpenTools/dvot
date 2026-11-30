@@ -10,8 +10,6 @@ const ROOT = path.resolve(__dirname, '..');
 const TOOLS_DIR = path.join(ROOT, 'tools');
 
 const hostHtml = fs.readFileSync(path.join(ROOT, 'dvot_host.html'), 'utf8');
-const indexPath = path.join(ROOT, 'index.html');
-const indexHtml = fs.existsSync(indexPath) ? fs.readFileSync(indexPath, 'utf8') : null;
 const manifest = JSON.parse(fs.readFileSync(path.join(TOOLS_DIR, 'manifest.json'), 'utf8'));
 const siteMetaPath = path.join(TOOLS_DIR, 'site-meta.json');
 const siteMeta = fs.existsSync(siteMetaPath) ? JSON.parse(fs.readFileSync(siteMetaPath, 'utf8')) : null;
@@ -25,15 +23,14 @@ for (const m of dvApiBlock.matchAll(/^\s{10}(?:async\s+)?([a-zA-Z0-9_]+)\s*\(/gm
 
 const toolFiles = fs.readdirSync(TOOLS_DIR).filter(f => f.endsWith('.html')).sort();
 
-// 2. Validate JS syntax across host, optional index, and dev-server.js
-for (const rel of indexHtml ? ['dvot_host.html', 'index.html'] : ['dvot_host.html']) {
-  const txt = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-  const scripts = [...txt.matchAll(/<script(?![^>]*type="application\/json")[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-  assert(scripts.length >= 1, `${rel} should contain inline <script>`);
-  for (const s of scripts) new vm.Script(s, { filename: rel });
+// 2. Validate JS syntax across host and dev-server.js
+{
+  const scripts = [...hostHtml.matchAll(/<script(?![^>]*type="application\/json")[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
+  assert(scripts.length >= 1, 'dvot_host.html should contain inline <script>');
+  for (const s of scripts) new vm.Script(s, { filename: 'dvot_host.html' });
 }
 new vm.Script(fs.readFileSync(path.join(ROOT, 'dev-server', 'dev-server.js'), 'utf8'), { filename: 'dev-server.js' });
-console.log(`PASS: Host${indexHtml ? ', Index,' : ''} and dev-server.js JS syntax valid`);
+console.log('PASS: Host and dev-server.js JS syntax valid');
 
 // 3. Validate every tool: script syntax, manifest JSON, zero undefined CSS vars, zero unknown DV.*, no top-level sync DV.onReady
 for (const f of toolFiles) {
@@ -86,22 +83,7 @@ for (const d of siteMeta.devServerFiles || []) {
   const actual = canonicalTextBytes(fs.readFileSync(path.join(ROOT, d.path)));
   assert.strictEqual(d.sizeBytes, actual, `site-meta devServerFiles mismatch for ${d.path}: ${d.sizeBytes} !== ${actual}`);
 }
-if (indexHtml) {
-  const indexHostSize = Number(indexHtml.match(/const HOST_SIZE_BYTES = (\d+);/)[1]);
-  assert.strictEqual(indexHostSize, hostActualSize, `HOST_SIZE_BYTES mismatch: ${indexHostSize} !== ${hostActualSize}`);
-  const toolsArr = vm.runInNewContext(indexHtml.match(/const TOOLS = (\[[\s\S]*?\n    \]);/)[1]);
-  const devArr = vm.runInNewContext(indexHtml.match(/const DEV_SERVER_FILES = (\[[\s\S]*?\n    \]);/)[1]);
-  assert.strictEqual(toolsArr.length, manifest.length, `TOOLS count (${toolsArr.length}) !== manifest.json (${manifest.length})`);
-  for (const t of toolsArr) {
-    const actual = fs.statSync(path.join(ROOT, t.file)).size;
-    assert.strictEqual(t.sizeBytes, actual, `index.html size mismatch for ${t.file}: ${t.sizeBytes} !== ${actual}`);
-  }
-  for (const d of devArr) {
-    const actual = canonicalTextBytes(fs.readFileSync(path.join(ROOT, d.path)));
-    assert.strictEqual(d.sizeBytes, actual, `DEV_SERVER_FILES mismatch for ${d.path}: ${d.sizeBytes} !== ${actual}`);
-  }
-}
-console.log(`PASS: ${manifest.length}/${manifest.length} manifest, site-meta${indexHtml ? ', and index.html' : ''} exact byte parity`);
+console.log(`PASS: ${manifest.length}/${manifest.length} manifest and site-meta exact byte parity`);
 
 // 5. Dev-server header forwarding, bundle gzip compression, JWT validation, & trust/origin enforcement presence
 for (const f of ['dev-server/dev-server.js', 'dev-server/Program.cs', 'dev-server/dev-server.ps1']) {
@@ -111,7 +93,7 @@ for (const f of ['dev-server/dev-server.js', 'dev-server/Program.cs', 'dev-serve
   assert(/gzip|GZipStream/i.test(txt) && /uncompressed|Uncompressed/.test(txt), `${f} missing gzip / --uncompressed bundle support`);
   assert(/ValidateJwtForDataverse|Validate-JwtForDataverse|validateJwtForDataverse/.test(txt), `${f} missing JWT audience/expiry validation`);
   assert(txt.includes('az account get-access-token') && /--token|-Token/.test(txt) && txt.includes('client_credentials') && /--client-id|-ClientId/.test(txt), `${f} missing token / clientSecret / az auth support`);
-  assert(!/TryPac|tryPac|Resolve-PacExecutable|Detect-PacOrgUrl|DetectPacOrgUrl|detectPacOrgUrl|tryEnv|TryEnv/.test(txt) && !txt.includes('microsoft-isvexptools.powerplatform-vscode'), `${f} should not rely on removed PAC CLI or env-token auth`);
+  assert(!/TryPac|tryPac|Resolve-PacExecutable|Detect-PacOrgUrl|DetectPacOrgUrl|detectPacOrgUrl|tryEnv|TryEnv|DV_CONFIG|DV_ENV_URL|DV_AUTH_MODE|DV_TOKEN|DV_LOG_MODE|DV_READ_ONLY|DV_SECURITY_POLICY|DV_ALLOW_ORIGINS|localOnly|local-only|LocalOnly|syncIndexHtml|--with-host|--no-compress|--tenant-id|bearerToken|ParseBoolEnv|parseBoolEnv/.test(txt) && !txt.includes('microsoft-isvexptools.powerplatform-vscode'), `${f} still contains removed PAC, DV_*, localOnly, or legacy alias bloat`);
   assert(txt.includes('dvot_all_in_one.html') && /--build-all-in-one|-BuildAllInOne/.test(txt), `${f} missing All-in-One bundle option`);
 }
 const psTxt = fs.readFileSync(path.join(ROOT, 'dev-server', 'dev-server.ps1'), 'utf8');
@@ -312,7 +294,6 @@ const recentTools = [
     port: 0,
     auth: 'auto',
     logMode: 'quiet',
-    localOnly: false,
     readOnly: true,
     minSecurityPolicy: 'STRICT',
     activeEnvName: 'prod',
@@ -473,25 +454,39 @@ const recentTools = [
   assert.strictEqual(expFail.ok, false);
   assert(expFail.reason.includes('expired'));
 
-  // Removed --auth pac, --auth env, and --auth config should return actionable 401 errors via proxy
-  for (const legacyAuth of ['pac', 'env', 'config']) {
-    const legacySrv = ds.createDevServer({
+  // Unsupported --auth modes (e.g. pac, env, config, bogus) should fail cleanly with 401; missing --env must fail fast at CLI startup
+  const { execFileSync } = require('child_process');
+  const tmpEmptyCfg = path.join(os.tmpdir(), `dvot_empty_${process.pid}.json`);
+  fs.writeFileSync(tmpEmptyCfg, '{}', 'utf8');
+  try {
+    let exitedNonZero = false;
+    try {
+      execFileSync(process.execPath, [path.join(ROOT, 'dev-server', 'dev-server.js'), '--config', tmpEmptyCfg], { stdio: 'pipe' });
+    } catch (e) {
+      exitedNonZero = e.status === 1 && /No target Dataverse environment URL configured/i.test(String(e.stderr || ''));
+    }
+    assert(exitedNonZero, 'Expected dev-server.js without --env or config URL to exit 1 cleanly');
+  } finally {
+    try { fs.unlinkSync(tmpEmptyCfg); } catch {}
+  }
+
+  for (const invalidAuth of ['pac', 'env', 'config', 'bogus']) {
+    const invalidSrv = ds.createDevServer({
       envUrl: 'https://org.crm.dynamics.com',
       port: 0,
-      auth: legacyAuth,
+      auth: invalidAuth,
       logMode: 'quiet',
-      localOnly: false,
       readOnly: false,
       allowedOrigins: ['http://127.0.0.1']
     });
-    await new Promise((resolve, reject) => legacySrv.listen(0, '127.0.0.1', err => (err ? reject(err) : resolve())));
+    await new Promise((resolve, reject) => invalidSrv.listen(0, '127.0.0.1', err => (err ? reject(err) : resolve())));
     try {
-      const rLegacy = await reqHttpOn(legacySrv.address().port, 'GET', '/api/data/v9.2/WhoAmI');
-      assert.strictEqual(rLegacy.status, 401);
-      const legacyMsg = JSON.parse(rLegacy.body).error.message;
-      assert(/removed/i.test(legacyMsg) && legacyMsg.includes('--auth az'), `Unexpected ${legacyAuth} removal msg: ${legacyMsg}`);
+      const rInvalid = await reqHttpOn(invalidSrv.address().port, 'GET', '/api/data/v9.2/WhoAmI');
+      assert.strictEqual(rInvalid.status, 401);
+      const invalidMsg = JSON.parse(rInvalid.body).error.message;
+      assert(invalidMsg.includes('Unsupported auth mode') && invalidMsg.includes('auto, clientSecret, az'), `Unexpected ${invalidAuth} error msg: ${invalidMsg}`);
     } finally {
-      await new Promise(resolve => legacySrv.close(resolve));
+      await new Promise(resolve => invalidSrv.close(resolve));
     }
   }
 
@@ -502,7 +497,6 @@ const recentTools = [
     auth: 'auto',
     configToken: makeFakeJwt({ aud: 'https://api.powerplatform.com', exp: futExp }),
     logMode: 'quiet',
-    localOnly: false,
     readOnly: false,
     allowedOrigins: ['http://127.0.0.1']
   });
@@ -525,7 +519,6 @@ const recentTools = [
     cliToken: makeFakeJwt({ aud: 'https://other.crm.dynamics.com', exp: futExp }),
     configToken: makeFakeJwt({ aud: 'https://api.powerplatform.com', exp: futExp }),
     logMode: 'quiet',
-    localOnly: false,
     readOnly: false,
     allowedOrigins: ['http://127.0.0.1']
   });
@@ -600,7 +593,6 @@ const recentTools = [
       clientId: 'app-id-1',
       clientSecret: 'app-secret-1',
       logMode: 'quiet',
-      localOnly: false,
       readOnly: false,
       allowedOrigins: ['http://127.0.0.1']
     });

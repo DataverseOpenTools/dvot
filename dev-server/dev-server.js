@@ -14,7 +14,6 @@
  * Usage:
  *   node dev-server/dev-server.js --env https://yourorg.crm.dynamics.com
  *   node dev-server/dev-server.js --env https://yourorg.crm.dynamics.com --port 8787 --auth az
- *   node dev-server/dev-server.js --local-only
  */
 
 'use strict';
@@ -76,16 +75,9 @@ function parseOriginsList(val) {
   return items.map(x => String(x || '').trim()).filter(Boolean);
 }
 
-function parseBoolEnv(raw) {
-  const s = String(raw || '').trim().toLowerCase();
-  if (s === '1' || s === 'true' || s === 'yes') return true;
-  if (s === '0' || s === 'false' || s === 'no') return false;
-  return null;
-}
-
 function parseArgs(argv) {
   const cli = {
-    configPath: (process.env.DV_CONFIG || '').trim(),
+    configPath: '',
     rawEnv: '',
     port: null,
     auth: '',
@@ -94,7 +86,6 @@ function parseArgs(argv) {
     clientSecret: '',
     tenant: '',
     logMode: '',
-    localOnly: null,
     readOnly: null,
     policy: '',
     allowOrigins: [],
@@ -109,7 +100,6 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') cli.help = true;
-    else if (arg === '--local-only') cli.localOnly = true;
     else if (arg === '--read-only') cli.readOnly = true;
     else if (arg === '--build-manifest') cli.buildManifest = true;
     else if (arg === '--build-bundle') {
@@ -123,8 +113,8 @@ function parseArgs(argv) {
       if (argv[i + 1] && !argv[i + 1].startsWith('--')) cli.bundleOut = argv[++i];
     }
     else if (arg.startsWith('--build-all-in-one=')) { cli.buildBundle = true; cli.allInOne = true; cli.bundleOut = arg.slice(19); }
-    else if (arg === '--all-in-one' || arg === '--with-host') cli.allInOne = true;
-    else if (arg === '--uncompressed' || arg === '--no-compress') cli.uncompressed = true;
+    else if (arg === '--all-in-one') cli.allInOne = true;
+    else if (arg === '--uncompressed') cli.uncompressed = true;
     else if (arg === '--config' && argv[i + 1]) cli.configPath = argv[++i];
     else if (arg.startsWith('--config=')) cli.configPath = arg.slice(9);
     else if (arg === '--env' && argv[i + 1]) cli.rawEnv = argv[++i];
@@ -139,9 +129,8 @@ function parseArgs(argv) {
     else if (arg.startsWith('--client-id=')) cli.clientId = arg.slice(12);
     else if (arg === '--client-secret' && argv[i + 1]) cli.clientSecret = argv[++i];
     else if (arg.startsWith('--client-secret=')) cli.clientSecret = arg.slice(16);
-    else if ((arg === '--tenant' || arg === '--tenant-id') && argv[i + 1]) cli.tenant = argv[++i];
+    else if (arg === '--tenant' && argv[i + 1]) cli.tenant = argv[++i];
     else if (arg.startsWith('--tenant=')) cli.tenant = arg.slice(9);
-    else if (arg.startsWith('--tenant-id=')) cli.tenant = arg.slice(12);
     else if (arg === '--policy' && argv[i + 1]) cli.policy = argv[++i].trim().toLowerCase();
     else if (arg.startsWith('--policy=')) cli.policy = arg.slice(9).trim().toLowerCase();
     else if (arg === '--allow-origin' && argv[i + 1]) cli.allowOrigins.push(...parseOriginsList(argv[++i]));
@@ -155,17 +144,9 @@ function parseArgs(argv) {
   const loadedCfg = cli.help || cli.buildManifest || cli.buildBundle ? null : loadDevServerConfig(cli.configPath);
   const cfg = loadedCfg ? loadedCfg.data : {};
 
-  const envVarUrl = (process.env.DV_ENV_URL || '').trim();
-  const envVarPort = parseInt(process.env.PORT || '', 10) || null;
-  const envVarAuth = (process.env.DV_AUTH_MODE || '').trim().toLowerCase();
-  const envVarLog = (process.env.DV_LOG_MODE || '').trim().toLowerCase();
-  const envVarReadOnly = parseBoolEnv(process.env.DV_READ_ONLY);
-  const envVarPolicy = (process.env.DV_SECURITY_POLICY || '').trim().toLowerCase();
-  const envVarOrigins = parseOriginsList(process.env.DV_ALLOW_ORIGINS);
-
   let activeEnvName = '';
   let profile = null;
-  const requestedEnv = cli.rawEnv || envVarUrl;
+  const requestedEnv = cli.rawEnv;
   if (requestedEnv) {
     const named = findNamedEnvironment(cfg.environments, requestedEnv);
     if (named) {
@@ -181,28 +162,28 @@ function parseArgs(argv) {
   }
 
   const rawResolvedEnv = profile
-    ? (profile.url || profile.envUrl || profile.env || '')
-    : (requestedEnv || cfg.envUrl || cfg.env || '');
+    ? (profile.url || '')
+    : (requestedEnv || cfg.url || '');
 
   const rawCliToken = String(cli.token || '')
     .trim()
     .replace(/^Bearer\s+/i, '');
 
-  const rawCfgToken = (profile?.token || profile?.bearerToken || cfg.token || cfg.bearerToken || '')
+  const rawCfgToken = (profile?.token || cfg.token || '')
     .toString()
     .trim()
     .replace(/^Bearer\s+/i, '');
 
   const clientId = String(cli.clientId || profile?.clientId || cfg.clientId || '').trim();
   const clientSecret = String(cli.clientSecret || profile?.clientSecret || cfg.clientSecret || '').trim();
-  const tenant = String(cli.tenant || profile?.tenantId || profile?.tenant || cfg.tenantId || cfg.tenant || '').trim();
+  const tenant = String(cli.tenant || profile?.tenantId || cfg.tenantId || '').trim();
 
-  const port = cli.port || envVarPort || (profile && parseInt(profile.port, 10)) || parseInt(cfg.port, 10) || 8787;
-  const rawPolicy = cli.policy || envVarPolicy || (profile && (profile.minSecurityPolicy || profile.policy)) || (cfg.minSecurityPolicy || cfg.policy || '');
+  const port = cli.port || (profile && parseInt(profile.port, 10)) || parseInt(cfg.port, 10) || 8787;
+  const rawPolicy = cli.policy || profile?.minSecurityPolicy || cfg.minSecurityPolicy || '';
   const policyIsReadOnly = /^(read-?only)$/i.test(String(rawPolicy).trim());
   let readOnly = cli.readOnly !== null
     ? cli.readOnly
-    : (envVarReadOnly !== null ? envVarReadOnly : Boolean(profile?.readOnly ?? cfg.readOnly ?? false));
+    : Boolean(profile?.readOnly ?? cfg.readOnly ?? false);
   if (policyIsReadOnly) readOnly = true;
 
   let minSecurityPolicy = normalizeSecurityPolicy(rawPolicy);
@@ -214,7 +195,7 @@ function parseArgs(argv) {
   const defaultOrigins = [`http://127.0.0.1:${port}`, `http://localhost:${port}`, 'https://dataverseopentools.github.io'];
   const allowedOrigins = cli.allowOrigins.length
     ? cli.allowOrigins
-    : (envVarOrigins.length ? envVarOrigins : (cfgOrigins.length ? cfgOrigins : defaultOrigins));
+    : (cfgOrigins.length ? cfgOrigins : defaultOrigins);
 
   return {
     configFile: loadedCfg ? path.relative(ROOT_DIR, loadedCfg.path) : '',
@@ -227,9 +208,8 @@ function parseArgs(argv) {
     tenant,
     envUrl: rawResolvedEnv ? normalizeEnvUrl(rawResolvedEnv) : '',
     port,
-    auth: cli.auth || envVarAuth || (profile && String(profile.auth || '').toLowerCase()) || String(cfg.auth || 'auto').toLowerCase(),
-    logMode: cli.logMode || envVarLog || (profile && String(profile.logMode || '').toLowerCase()) || String(cfg.logMode || 'api').toLowerCase(),
-    localOnly: cli.localOnly !== null ? cli.localOnly : Boolean(profile?.localOnly ?? cfg.localOnly ?? false),
+    auth: cli.auth || (profile && String(profile.auth || '').toLowerCase()) || String(cfg.auth || 'auto').toLowerCase(),
+    logMode: cli.logMode || (profile && String(profile.logMode || '').toLowerCase()) || String(cfg.logMode || 'api').toLowerCase(),
     readOnly,
     minSecurityPolicy,
     allowedOrigins,
@@ -340,7 +320,7 @@ function reloadConfigTokenFromDisk(opts) {
   try {
     const cfg = JSON.parse(fs.readFileSync(opts.configFullPath, 'utf8'));
     const prof = opts.activeEnvName ? findNamedEnvironment(cfg.environments, opts.activeEnvName)?.profile : null;
-    return String(prof?.token || prof?.bearerToken || cfg.token || cfg.bearerToken || '')
+    return String(prof?.token || cfg.token || '')
       .trim()
       .replace(/^Bearer\s+/i, '');
   } catch {
@@ -469,17 +449,11 @@ async function acquireToken(opts, forceRefresh = false) {
     return { value: jwt, source: 'az account get-access-token', aud: chk.aud };
   };
 
-  if (authMode === 'env') {
-    throw new Error('Environment-variable token auth (--auth env / DV_TOKEN) was removed. Use `--token`, `--auth clientSecret`, or `--auth az`.');
-  }
-  if (authMode === 'config') {
-    throw new Error('`--auth config` was removed — pass CLI flags or set `"token"` / `"clientId"`+`"clientSecret"` in `dev-server.config.json` as fallback (`--auth auto`), or use `--auth az`.');
-  }
-  if (authMode === 'pac') {
-    throw new Error('PAC CLI (`pac auth token`) was removed because PAC CLI 2.x only issues Power Platform API tokens. Use `--token`, `--auth clientSecret`, or `--auth az`.');
-  }
   if (authMode === 'clientSecret') return tryClientSecret();
   if (authMode === 'az') return tryAz();
+  if (authMode !== 'auto') {
+    throw new Error(`Unsupported auth mode '${opts.auth}'. Supported modes: auto, clientSecret, az.`);
+  }
 
   // Auto order: 1) Bearer token (--token / config) -> 2) clientSecret (clientId + clientSecret) -> 3) Azure CLI (az)
   const tok = tryStaticToken();
@@ -494,7 +468,7 @@ async function acquireToken(opts, forceRefresh = false) {
 
 let inFlightTokenPromise = null;
 async function getBearerToken(opts, forceRefresh = false) {
-  if (opts.localOnly || !opts.envUrl) return null;
+  if (!opts.envUrl) return null;
   const authNorm = normalizeAuthMode(opts.auth);
   if (!forceRefresh && cachedToken && cachedToken.envUrl === opts.envUrl && cachedToken.auth === authNorm && Date.now() - cachedToken.fetchedAt < TOKEN_TTL_MS) {
     return cachedToken.value;
@@ -568,7 +542,6 @@ function buildToolsManifest(prefix = 'dvot_') {
     fs.writeFileSync(path.join(TOOLS_DIR, 'manifest.json'), JSON.stringify(items, null, 2) + '\n', 'utf8');
     writeSiteMeta(items);
   }
-  syncIndexHtml(items);
   return items;
 }
 
@@ -604,43 +577,6 @@ function writeSiteMeta(manifestItems) {
     }))
   };
   fs.writeFileSync(path.join(TOOLS_DIR, 'site-meta.json'), JSON.stringify(meta, null, 2) + '\n', 'utf8');
-}
-
-function syncIndexHtml(manifestItems) {
-  const indexPath = path.join(ROOT_DIR, 'index.html');
-  if (!fs.existsSync(indexPath)) return;
-  let html = fs.readFileSync(indexPath, 'utf8');
-  const count = manifestItems.length;
-
-  const hostPath = path.join(ROOT_DIR, 'dvot_host.html');
-  if (fs.existsSync(hostPath)) {
-    const hostBytes = fs.statSync(hostPath).size;
-    html = html.replace(/const HOST_SIZE_BYTES = \d+;/, `const HOST_SIZE_BYTES = ${hostBytes};`);
-  }
-
-  html = html
-    .replace(/\b\d+ self-contained HTML developer tools/g, `${count} self-contained HTML developer tools`)
-    .replace(/Explore \d+ Tools/g, `Explore ${count} Tools`)
-    .replace(/<span><strong>\d+<\/strong> Built-in Tools<\/span>/g, `<span><strong>${count}</strong> Built-in Tools</span>`)
-    .replace(/Included Tools \(<span id="tools-count">\d+<\/span>\)/g, `Included Tools (<span id="tools-count">${count}</span>)`)
-    .replace(/download all \d+ tools together/g, `download all ${count} tools together`)
-    .replace(/Select All \(<span id="all-count">\d+<\/span>\)/g, `Select All (<span id="all-count">${count}</span>)`);
-
-  // Sync byte sizes inside TOOLS array for every known tool file
-  for (const item of manifestItems) {
-    const fileRel = `tools/${item.wrName}`;
-    const escapedFile = fileRel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(`(\\{\\s*id:\\s*'[^']+',\\s*file:\\s*'${escapedFile}'[^}]*?sizeBytes:\\s*)\\d+`, 'g');
-    html = html.replace(re, `$1${item.sizeBytes}`);
-  }
-
-  // Sync byte sizes inside DEV_SERVER_FILES array
-  html = html.replace(/(\{\s*path:\s*'([^']+)'[^}]*?sizeBytes:\s*)\d+/g, (full, prefixPart, relPath) => {
-    const fp = path.join(ROOT_DIR, relPath);
-    return fs.existsSync(fp) ? `${prefixPart}${fs.statSync(fp).size}` : full;
-  });
-
-  fs.writeFileSync(indexPath, html, 'utf8');
 }
 
 function escapeHtmlText(s) {
@@ -947,7 +883,6 @@ function createDevServer(opts) {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({
         ok: true,
-        localOnly: !!opts.localOnly,
         readOnly: !!opts.readOnly,
         minSecurityPolicy: opts.minSecurityPolicy || '',
         activeProfile: opts.activeEnvName || '',
@@ -979,7 +914,7 @@ function createDevServer(opts) {
         logDone(200, 'static', 'local');
         return;
       }
-      if (!opts.localOnly && opts.envUrl) {
+      if (opts.envUrl) {
         if (opts.readOnly && req.method !== 'GET' && req.method !== 'HEAD') {
           res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ error: { message: 'Blocked by local dev-server read-only policy (only GET/HEAD requests are allowed).' } }));
@@ -993,7 +928,7 @@ function createDevServer(opts) {
       }
     }
 
-    // 3. /api/data/* -> Proxy to Dataverse with server-side Bearer token (or local-only discovery fallback)
+    // 3. /api/data/* -> Proxy to Dataverse with server-side Bearer token
     if (reqUrl.startsWith('/api/data/')) {
       if (opts.readOnly && req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -1004,16 +939,10 @@ function createDevServer(opts) {
       const chunks = [];
       req.on('data', c => chunks.push(c));
       req.on('end', () => {
-        if (opts.localOnly || !opts.envUrl) {
-          if (/\/webresourceset/i.test(reqUrl)) {
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ value: listLocalToolWebResources() }));
-            logDone(200, 'api', 'local-only');
-            return;
-          }
+        if (!opts.envUrl) {
           res.writeHead(503, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: { message: 'Running in local-only mode (pass --env https://yourorg.crm.dynamics.com to proxy live Dataverse calls).' } }));
-          logDone(503, 'api', 'local-only');
+          res.end(JSON.stringify({ error: { message: 'No target Dataverse environment URL configured (pass --env https://yourorg.crm.dynamics.com).' } }));
+          logDone(503, 'api', 'no-env');
           return;
         }
         void proxyToDataverse(req, res, opts, Buffer.concat(chunks), false, logDone);
@@ -1040,10 +969,10 @@ if (require.main === module) {
 Dataverse Open Tools — Local Dev Server & Auth Proxy
 
 Usage:
-  node dev-server/dev-server.js [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|clientSecret|az] [--token <jwt>] [--client-id <id> --client-secret <secret>] [--local-only]
+  node dev-server/dev-server.js --env <url|profile> [--config dev-server.config.json] [--port 8787] [--auth auto|clientSecret|az] [--token <jwt>] [--client-id <id> --client-secret <secret>]
 
 Options:
-  --env <val>            Target Dataverse org URL or named environment in dev-server.config.json (starts in --local-only mode if omitted)
+  --env <val>            Target Dataverse org URL or named environment in dev-server.config.json (or set in config JSON)
   --config <path>        Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
   --port <num>           Local HTTP port (default: 8787)
   --auth <mode>          Token mode: auto (default: token -> clientSecret -> az), clientSecret, or az (\`az account get-access-token\`)
@@ -1057,7 +986,6 @@ Options:
   --log <mode>           Request logging: api (default, /api/data/* only), all (--verbose), or quiet (--quiet)
   --verbose              Log all requests including static files, /WebResources/*, and OPTIONS
   --quiet                Only log 5xx / proxy errors
-  --local-only           Serve local HTML tools without proxying Dataverse API calls
   --build-manifest       Regenerate tools/manifest.json from tools/dvot_*.html and exit
   --build-bundle         Generate a gzip-compressed tool bundle HTML (default: dist/dvot_bundle_all.html)
   --build-all-in-one     Generate one self-contained HTML with Host + all tools (default: dist/dvot_all_in_one.html)
@@ -1084,18 +1012,16 @@ Options:
       process.exit(0);
     }
 
-    if (!opts.localOnly && !opts.envUrl) {
-      console.log('[dev-server] No --env provided; starting in --local-only UI mode.');
-      opts.localOnly = true;
+    if (!opts.envUrl) {
+      console.error('[dev-server] Error: No target Dataverse environment URL configured. Pass --env <url|profile> or set "url" / "defaultEnvironment" in dev-server.config.json.');
+      process.exit(1);
     }
 
-    if (!opts.localOnly) {
-      try {
-        await getBearerToken(opts);
-        console.log(`[dev-server] Server-side Bearer token acquired via ${cachedToken.source} (kept in Node memory only).`);
-      } catch (err) {
-        console.warn(`[dev-server] Warning: Initial token fetch failed (${err.message}). API calls will retry when requested.`);
-      }
+    try {
+      await getBearerToken(opts);
+      console.log(`[dev-server] Server-side Bearer token acquired via ${cachedToken.source} (kept in Node memory only).`);
+    } catch (err) {
+      console.warn(`[dev-server] Warning: Initial token fetch failed (${err.message}). API calls will retry when requested.`);
     }
 
     const server = createDevServer(opts);
@@ -1106,7 +1032,7 @@ Options:
         `Origins: ${opts.allowedOrigins.join(', ')}`
       ].join(' · ');
       console.log(`\n⚡ Dataverse Open Tools Local Server running at: http://127.0.0.1:${opts.port}/dvot_host.html`);
-      console.log(`   Mode: ${opts.localOnly ? 'Local UI only (no Dataverse proxy)' : `Proxying /api/data/* -> ${opts.envUrl}`}`);
+      console.log(`   Mode: Proxying /api/data/* -> ${opts.envUrl}`);
       console.log(`   Trust: ${trustSummary}`);
       console.log(`   Request log: ${opts.logMode} · Local tools auto-discovered: ${listLocalToolWebResources().length}\n`);
     });

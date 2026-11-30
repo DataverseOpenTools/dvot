@@ -7,17 +7,14 @@
     (`az account get-access-token` or JSON config "token").
 .EXAMPLE
     .\dev-server\dev-server.ps1 -Env https://yourorg.crm.dynamics.com
-.EXAMPLE
-    .\dev-server\dev-server.ps1 -LocalOnly
 #>
 [CmdletBinding()]
 param(
-    [Alias('EnvUrl')]
     [string]$Env = '',
-    [string]$Config = $(if ($env:DV_CONFIG) { $env:DV_CONFIG } else { '' }),
+    [string]$Config = '',
     [int]$Port = 0,
-    [ValidateSet('', 'auto', 'clientSecret', 'client-secret', 'client_secret', 'pac', 'az', 'env', 'config')]
-    [string]$Auth = $(if ($env:DV_AUTH_MODE) { '' } else { '' }),
+    [ValidateSet('', 'auto', 'clientSecret', 'client-secret', 'client_secret', 'az')]
+    [string]$Auth = '',
     [string]$Token = '',
     [string]$ClientId = '',
     [string]$ClientSecret = '',
@@ -25,7 +22,6 @@ param(
     [ValidateSet('', 'api', 'all', 'quiet')]
     [string]$LogMode = '',
     [switch]$Quiet,
-    [switch]$LocalOnly,
     [switch]$ReadOnly,
     [string]$Policy = '',
     [string[]]$AllowOrigin = @(),
@@ -48,7 +44,6 @@ if ($ExtraArgs) {
     for ($i = 0; $i -lt $ExtraArgs.Count; $i++) {
         $a = $ExtraArgs[$i]
         if ($a -in @('--help', '-h')) { $Help = $true }
-        elseif ($a -eq '--local-only') { $LocalOnly = $true }
         elseif ($a -eq '--read-only') { $ReadOnly = $true }
         elseif ($a -eq '--policy' -and ($i + 1) -lt $ExtraArgs.Count) { $Policy = $ExtraArgs[++$i].Trim().ToLowerInvariant() }
         elseif ($a.StartsWith('--policy=')) { $Policy = $a.Substring(9).Trim().ToLowerInvariant() }
@@ -65,8 +60,8 @@ if ($ExtraArgs) {
             if (($i + 1) -lt $ExtraArgs.Count -and -not $ExtraArgs[$i + 1].StartsWith('--')) { $BundleOut = $ExtraArgs[++$i] }
         }
         elseif ($a.StartsWith('--build-all-in-one=')) { $BuildBundle = $true; $AllInOne = $true; $BundleOut = $a.Substring(19) }
-        elseif ($a -in @('--all-in-one', '--with-host')) { $AllInOne = $true }
-        elseif ($a -in @('--uncompressed', '--no-compress')) { $Uncompressed = $true }
+        elseif ($a -eq '--all-in-one') { $AllInOne = $true }
+        elseif ($a -eq '--uncompressed') { $Uncompressed = $true }
         elseif ($a -eq '--config' -and ($i + 1) -lt $ExtraArgs.Count) { $Config = $ExtraArgs[++$i] }
         elseif ($a.StartsWith('--config=')) { $Config = $a.Substring(9) }
         elseif ($a -eq '--env' -and ($i + 1) -lt $ExtraArgs.Count) { $Env = $ExtraArgs[++$i] }
@@ -81,9 +76,8 @@ if ($ExtraArgs) {
         elseif ($a.StartsWith('--client-id=')) { $ClientId = $a.Substring(12) }
         elseif ($a -eq '--client-secret' -and ($i + 1) -lt $ExtraArgs.Count) { $ClientSecret = $ExtraArgs[++$i] }
         elseif ($a.StartsWith('--client-secret=')) { $ClientSecret = $a.Substring(16) }
-        elseif ($a -in @('--tenant', '--tenant-id') -and ($i + 1) -lt $ExtraArgs.Count) { $Tenant = $ExtraArgs[++$i] }
+        elseif ($a -eq '--tenant' -and ($i + 1) -lt $ExtraArgs.Count) { $Tenant = $ExtraArgs[++$i] }
         elseif ($a.StartsWith('--tenant=')) { $Tenant = $a.Substring(9) }
-        elseif ($a.StartsWith('--tenant-id=')) { $Tenant = $a.Substring(12) }
         elseif ($a -in @('--verbose', '-v')) { $LogMode = 'all' }
         elseif ($a -in @('--quiet', '-q')) { $Quiet = $true; $LogMode = 'quiet' }
         elseif ($a -eq '--log' -and ($i + 1) -lt $ExtraArgs.Count) { $LogMode = $ExtraArgs[++$i].ToLowerInvariant() }
@@ -96,10 +90,10 @@ if ($Help) {
 Dataverse Open Tools - PowerShell Local Dev Server & Auth Proxy
 
 Usage:
-  .\dev-server\dev-server.ps1 [-Env <url|profile>] [-Config dev-server.config.json] [-Port 8787] [-Auth auto|clientSecret|az] [-Token <jwt>] [-ClientId <id> -ClientSecret <secret>] [-Verbose|-Quiet] [-LocalOnly]
+  .\dev-server\dev-server.ps1 -Env <url|profile> [-Config dev-server.config.json] [-Port 8787] [-Auth auto|clientSecret|az] [-Token <jwt>] [-ClientId <id> -ClientSecret <secret>] [-Verbose|-Quiet]
 
 Options:
-  -Env <val>          Target Dataverse org URL or named environment in dev-server.config.json (starts in -LocalOnly mode if omitted)
+  -Env <val>          Target Dataverse org URL or named environment in dev-server.config.json (or set in config JSON)
   -Config <path>      Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
   -Port <num>         Local HTTP port (default: 8787)
   -Auth <mode>        Token mode: auto (default: token -> clientSecret -> az), clientSecret, or az (``az account get-access-token``)
@@ -107,17 +101,16 @@ Options:
   -ClientId <id>      Entra App Registration Client ID for clientSecret auth (falls back to JSON config "clientId")
   -ClientSecret <sec> Entra App Registration Client Secret for clientSecret auth (falls back to JSON config "clientSecret")
   -Tenant <id>        Optional Entra Tenant ID (auto-discovered from Dataverse if omitted)
-  -Policy <mode>    Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
-  -ReadOnly         Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
-  -AllowOrigin      Allowed browser Origin(s), comma-separated (default: localhost, 127.0.0.1, dataverseopentools.github.io)
-  -LogMode <mode>   Request logging: api (default, /api/data/* only), all (-Verbose), or quiet (-Quiet)
-  -Verbose / -Quiet Log all requests including static files (-Verbose) or errors only (-Quiet)
-  -LocalOnly        Serve local HTML tools without proxying Dataverse API calls
-  -BuildManifest    Regenerate tools/manifest.json from tools/dvot_*.html and exit
-  -BuildBundle      Generate a gzip-compressed tool bundle HTML (default: dist/dvot_bundle_all.html)
-  -BuildAllInOne    Generate one self-contained HTML with Host + all tools (default: dist/dvot_all_in_one.html)
-  -AllInOne         Embed the Host UI when running -BuildBundle
-  -Uncompressed     Emit plain uncompressed JSON inside -BuildBundle / -BuildAllInOne instead of gzip
+  -Policy <mode>      Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
+  -ReadOnly           Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
+  -AllowOrigin        Allowed browser Origin(s), comma-separated (default: localhost, 127.0.0.1, dataverseopentools.github.io)
+  -LogMode <mode>     Request logging: api (default, /api/data/* only), all (-Verbose), or quiet (-Quiet)
+  -Verbose / -Quiet   Log all requests including static files (-Verbose) or errors only (-Quiet)
+  -BuildManifest      Regenerate tools/manifest.json from tools/dvot_*.html and exit
+  -BuildBundle        Generate a gzip-compressed tool bundle HTML (default: dist/dvot_bundle_all.html)
+  -BuildAllInOne      Generate one self-contained HTML with Host + all tools (default: dist/dvot_all_in_one.html)
+  -AllInOne           Embed the Host UI when running -BuildBundle
+  -Uncompressed       Emit plain uncompressed JSON inside -BuildBundle / -BuildAllInOne instead of gzip
 "@
     exit 0
 }
@@ -235,9 +228,7 @@ function Reload-ConfigTokenFromDisk {
             if ($found) { $prof = $found.Profile }
         }
         $tok = Get-ObjProp $prof 'token'
-        if (-not $tok) { $tok = Get-ObjProp $prof 'bearerToken' }
         if (-not $tok) { $tok = Get-ObjProp $c 'token' }
-        if (-not $tok) { $tok = Get-ObjProp $c 'bearerToken' }
         return (Clean-BearerToken ([string]$tok))
     } catch {
         return $Script:ConfigToken
@@ -353,17 +344,11 @@ function Acquire-TokenFromCli([string]$EnvUrl, [string]$AuthMode, [bool]$ForceRe
         return @{ Value = $jwt; Source = 'az account get-access-token'; Aud = $chk.Aud }
     }
 
-    if ($normAuth -eq 'env') {
-        throw 'Environment-variable token auth (-Auth env / DV_TOKEN) was removed. Use -Token, -Auth clientSecret, or -Auth az.'
-    }
-    if ($normAuth -eq 'config') {
-        throw '-Auth config was removed - pass CLI params or set "token" / "clientId"+"clientSecret" in dev-server.config.json as fallback (-Auth auto), or use -Auth az.'
-    }
-    if ($normAuth -eq 'pac') {
-        throw 'PAC CLI (pac auth token) was removed because PAC CLI 2.x only issues Power Platform API tokens. Use -Token, -Auth clientSecret, or -Auth az.'
-    }
     if ($normAuth -eq 'clientSecret') { return (& $tryClientSecret) }
     if ($normAuth -eq 'az') { return (& $tryAz) }
+    if ($normAuth -ne 'auto') {
+        throw "Unsupported auth mode '$AuthMode'. Supported modes: auto, clientSecret, az."
+    }
 
     $tok = & $tryStaticToken
     if ($tok) { return $tok }
@@ -375,8 +360,8 @@ function Acquire-TokenFromCli([string]$EnvUrl, [string]$AuthMode, [bool]$ForceRe
     return (& $tryAz)
 }
 
-function Get-BearerToken([string]$EnvUrl, [string]$AuthMode, [bool]$IsLocalOnly, [bool]$ForceRefresh = $false) {
-    if ($IsLocalOnly -or -not $EnvUrl) { return $null }
+function Get-BearerToken([string]$EnvUrl, [string]$AuthMode, [bool]$ForceRefresh = $false) {
+    if (-not $EnvUrl) { return $null }
     if (-not $ForceRefresh -and $Script:CachedToken) {
         $age = ([DateTimeOffset]::UtcNow - $Script:CachedToken.FetchedAt).TotalSeconds
         if ($age -lt $Script:TokenTtlSeconds) { return $Script:CachedToken.Value }
@@ -647,7 +632,7 @@ function Invoke-DataverseProxy($Req, $Res, [string]$RawUrl, [string]$EnvUrl, [st
     $Script:LastProxyNote = if ($Retried) { 'token refreshed' } else { '' }
     $token = $null
     try {
-        $token = Get-BearerToken $EnvUrl $AuthMode $false $Retried
+        $token = Get-BearerToken $EnvUrl $AuthMode $Retried
     } catch {
         $Script:LastProxyNote = 'token error'
         $errJson = (@{ error = @{ message = "Local dev-server token error: $($_.Exception.Message)" } } | ConvertTo-Json -Compress)
@@ -792,14 +777,11 @@ function Get-ObjProp($Obj, [string]$Key) {
 
 $loadedCfg = Load-DevServerConfig $Config
 $cfg = if ($loadedCfg) { $loadedCfg.Data } else { $null }
-$envVarUrl = if ($env:DV_ENV_URL) { $env:DV_ENV_URL.Trim() } else { '' }
-$envVarPort = if ($env:PORT -as [int]) { [int]$env:PORT } else { 0 }
-$envVarAuth = if ($env:DV_AUTH_MODE) { $env:DV_AUTH_MODE.Trim().ToLowerInvariant() } else { '' }
 
 $activeEnvName = ''
 $profileObj = $null
 $envsSection = Get-ObjProp $cfg 'environments'
-$requestedEnv = if ($Env) { $Env.Trim() } else { $envVarUrl }
+$requestedEnv = if ($Env) { $Env.Trim() } else { '' }
 
 if ($requestedEnv) {
     $found = Find-NamedEnvironment $envsSection $requestedEnv
@@ -813,31 +795,26 @@ if ($requestedEnv) {
 }
 
 if ($profileObj) {
-    $pUrl = Get-ObjProp $profileObj 'url'
-    if (-not $pUrl) { $pUrl = Get-ObjProp $profileObj 'envUrl' }
-    if (-not $pUrl) { $pUrl = Get-ObjProp $profileObj 'env' }
-    $Env = [string]$pUrl
+    $Env = [string](Get-ObjProp $profileObj 'url')
 } elseif ($requestedEnv) {
     $Env = $requestedEnv
 } else {
-    $cUrl = Get-ObjProp $cfg 'envUrl'
-    if (-not $cUrl) { $cUrl = Get-ObjProp $cfg 'env' }
+    $cUrl = Get-ObjProp $cfg 'url'
     $Env = if ($cUrl) { [string]$cUrl } else { '' }
 }
 
 if ($Port -le 0) {
     $pPort = [int](Get-ObjProp $profileObj 'port')
     $cPort = [int](Get-ObjProp $cfg 'port')
-    $Port = if ($envVarPort -gt 0) { $envVarPort } elseif ($pPort -gt 0) { $pPort } elseif ($cPort -gt 0) { $cPort } else { 8787 }
+    $Port = if ($pPort -gt 0) { $pPort } elseif ($cPort -gt 0) { $cPort } else { 8787 }
 }
 
 if (-not $Auth) {
     $pAuth = [string](Get-ObjProp $profileObj 'auth')
     $cAuth = [string](Get-ObjProp $cfg 'auth')
-    $Auth = if ($envVarAuth) { $envVarAuth } elseif ($pAuth) { $pAuth.Trim().ToLowerInvariant() } elseif ($cAuth) { $cAuth.Trim().ToLowerInvariant() } else { 'auto' }
+    $Auth = if ($pAuth) { $pAuth.Trim().ToLowerInvariant() } elseif ($cAuth) { $cAuth.Trim().ToLowerInvariant() } else { 'auto' }
 }
 
-$envVarLog = if ($env:DV_LOG_MODE) { $env:DV_LOG_MODE.Trim().ToLowerInvariant() } else { '' }
 if ($PSBoundParameters.ContainsKey('Verbose')) {
     $LogMode = 'all'
 } elseif ($Quiet) {
@@ -845,14 +822,7 @@ if ($PSBoundParameters.ContainsKey('Verbose')) {
 } elseif (-not $LogMode) {
     $pLog = [string](Get-ObjProp $profileObj 'logMode')
     $cLog = [string](Get-ObjProp $cfg 'logMode')
-    $LogMode = if ($envVarLog) { $envVarLog } elseif ($pLog) { $pLog.Trim().ToLowerInvariant() } elseif ($cLog) { $cLog.Trim().ToLowerInvariant() } else { 'api' }
-}
-
-if (-not $PSBoundParameters.ContainsKey('LocalOnly') -and -not $LocalOnly) {
-    $pLocal = Get-ObjProp $profileObj 'localOnly'
-    $cLocal = Get-ObjProp $cfg 'localOnly'
-    if ($null -ne $pLocal) { $LocalOnly = [bool]$pLocal }
-    elseif ($null -ne $cLocal) { $LocalOnly = [bool]$cLocal }
+    $LogMode = if ($pLog) { $pLog.Trim().ToLowerInvariant() } elseif ($cLog) { $cLog.Trim().ToLowerInvariant() } else { 'api' }
 }
 
 function Normalize-SecurityPolicy([string]$Raw) {
@@ -872,25 +842,17 @@ function Parse-OriginsList($Val) {
     return $out
 }
 
-$envVarPolicy = if ($env:DV_SECURITY_POLICY) { $env:DV_SECURITY_POLICY.Trim().ToLowerInvariant() } else { '' }
-$rawPolicy = if ($Policy) { $Policy } elseif ($envVarPolicy) { $envVarPolicy } else {
+$rawPolicy = if ($Policy) { $Policy } else {
     $v = [string](Get-ObjProp $profileObj 'minSecurityPolicy')
-    if (-not $v) { $v = [string](Get-ObjProp $profileObj 'policy') }
     if (-not $v) { $v = [string](Get-ObjProp $cfg 'minSecurityPolicy') }
-    if (-not $v) { $v = [string](Get-ObjProp $cfg 'policy') }
     $v
 }
 
 if (-not $ReadOnly) {
-    $envRo = if ($env:DV_READ_ONLY) { $env:DV_READ_ONLY.Trim().ToLowerInvariant() } else { '' }
-    if ($envRo -in @('1', 'true', 'yes')) { $ReadOnly = $true }
-    elseif ($envRo -in @('0', 'false', 'no')) { $ReadOnly = $false }
-    else {
-        $pRo = Get-ObjProp $profileObj 'readOnly'
-        $cRo = Get-ObjProp $cfg 'readOnly'
-        if ($null -ne $pRo) { $ReadOnly = [bool]$pRo }
-        elseif ($null -ne $cRo) { $ReadOnly = [bool]$cRo }
-    }
+    $pRo = Get-ObjProp $profileObj 'readOnly'
+    $cRo = Get-ObjProp $cfg 'readOnly'
+    if ($null -ne $pRo) { $ReadOnly = [bool]$pRo }
+    elseif ($null -ne $cRo) { $ReadOnly = [bool]$cRo }
 }
 if ($rawPolicy -match '^(?i)read-?only$') { $ReadOnly = $true }
 
@@ -900,16 +862,13 @@ if ($ReadOnly -and (-not $MinSecurityPolicy -or $MinSecurityPolicy -eq 'AUDIT'))
 }
 
 $cliOriginsList = Parse-OriginsList $AllowOrigin
-$envOriginsList = Parse-OriginsList $env:DV_ALLOW_ORIGINS
 $cfgOriginsList = Parse-OriginsList (Get-ObjProp $profileObj 'allowedOrigins')
 if ($cfgOriginsList.Count -eq 0) { $cfgOriginsList = Parse-OriginsList (Get-ObjProp $cfg 'allowedOrigins') }
 $defaultOrigins = @("http://127.0.0.1:$Port", "http://localhost:$Port", 'https://dataverseopentools.github.io')
-[string[]]$AllowedOrigins = if ($cliOriginsList.Count -gt 0) { $cliOriginsList } elseif ($envOriginsList.Count -gt 0) { $envOriginsList } elseif ($cfgOriginsList.Count -gt 0) { $cfgOriginsList } else { $defaultOrigins }
+[string[]]$AllowedOrigins = if ($cliOriginsList.Count -gt 0) { $cliOriginsList } elseif ($cfgOriginsList.Count -gt 0) { $cfgOriginsList } else { $defaultOrigins }
 
 $rawCfgTok = Get-ObjProp $profileObj 'token'
-if (-not $rawCfgTok) { $rawCfgTok = Get-ObjProp $profileObj 'bearerToken' }
 if (-not $rawCfgTok) { $rawCfgTok = Get-ObjProp $cfg 'token' }
-if (-not $rawCfgTok) { $rawCfgTok = Get-ObjProp $cfg 'bearerToken' }
 $Script:ConfigToken = Clean-BearerToken ([string]$rawCfgTok)
 if (-not $Script:ClientId) {
     $v = Get-ObjProp $profileObj 'clientId'; if (-not $v) { $v = Get-ObjProp $cfg 'clientId' }
@@ -920,8 +879,7 @@ if (-not $Script:ClientSecret) {
     $Script:ClientSecret = if ($v) { ([string]$v).Trim() } else { '' }
 }
 if (-not $Script:Tenant) {
-    $v = Get-ObjProp $profileObj 'tenantId'; if (-not $v) { $v = Get-ObjProp $profileObj 'tenant' }
-    if (-not $v) { $v = Get-ObjProp $cfg 'tenantId' }; if (-not $v) { $v = Get-ObjProp $cfg 'tenant' }
+    $v = Get-ObjProp $profileObj 'tenantId'; if (-not $v) { $v = Get-ObjProp $cfg 'tenantId' }
     $Script:Tenant = if ($v) { ([string]$v).Trim() } else { '' }
 }
 $Script:LoadedConfigPath = if ($loadedCfg) { $loadedCfg.Path } else { '' }
@@ -933,18 +891,16 @@ if ($loadedCfg) {
 }
 
 $Env = Normalize-EnvUrl $Env
-if (-not $LocalOnly -and -not $Env) {
-    Write-Host '[dev-server] No -Env provided; starting in -LocalOnly UI mode.'
-    $LocalOnly = $true
+if (-not $Env) {
+    [Console]::Error.WriteLine('[dev-server] Error: No target Dataverse environment URL configured. Pass -Env <url|profile> or set "url" / "defaultEnvironment" in dev-server.config.json.')
+    exit 1
 }
 
-if (-not $LocalOnly) {
-    try {
-        [void](Get-BearerToken $Env $Auth $false $false)
-        Write-Host "[dev-server] Server-side Bearer token acquired via $($Script:CachedToken.Source) (kept in PowerShell memory only)."
-    } catch {
-        Write-Warning "[dev-server] Initial token fetch failed ($($_.Exception.Message)). API calls will retry when requested."
-    }
+try {
+    [void](Get-BearerToken $Env $Auth $false)
+    Write-Host "[dev-server] Server-side Bearer token acquired via $($Script:CachedToken.Source) (kept in PowerShell memory only)."
+} catch {
+    Write-Warning "[dev-server] Initial token fetch failed ($($_.Exception.Message)). API calls will retry when requested."
 }
 
 $listener = New-Object System.Net.HttpListener
@@ -955,7 +911,7 @@ $listener.Start()
 try {
     $trustSummary = "$(if ($ReadOnly) { 'READ-ONLY (writes blocked)' } else { 'Read/Write' }) | $(if ($MinSecurityPolicy) { "Floor: $MinSecurityPolicy" } else { 'Floor: UI-controlled' }) | Origins: $($AllowedOrigins -join ', ')"
     Write-Host "`n[dvot] Dataverse Open Tools Local Server (PowerShell) running at: ${prefixUrl}dvot_host.html"
-    Write-Host "   Mode: $(if ($LocalOnly) { 'Local UI only (no Dataverse proxy)' } else { "Proxying /api/data/* -> $Env" })"
+    Write-Host "   Mode: Proxying /api/data/* -> $Env"
     Write-Host "   Trust: $trustSummary"
     Write-Host "   Request log: $LogMode | Local tools auto-discovered: $((Get-LocalToolWebResources).Count)"
     Write-Host "   Press Ctrl+C to stop.`n"
@@ -992,7 +948,6 @@ try {
                 if ($Env) { try { $targetHost = ([System.Uri]$Env).Host } catch {} }
                 $statusJson = (@{
                     ok                = $true
-                    localOnly         = [bool]$LocalOnly
                     readOnly          = [bool]$ReadOnly
                     minSecurityPolicy = $MinSecurityPolicy
                     activeProfile     = $activeEnvName
@@ -1022,7 +977,7 @@ try {
                 if (-not $localFile) { $localFile = Resolve-SafeLocalFile $wrName $RootDir }
                 if ($localFile) { $Script:LastProxyNote = 'local'; Serve-LocalFile $res $localFile; continue }
 
-                if (-not $LocalOnly -and $Env) {
+                if ($Env) {
                     $logCat = 'api'
                     if ($ReadOnly -and $req.HttpMethod -ine 'GET' -and $req.HttpMethod -ine 'HEAD') {
                         $Script:LastProxyNote = 'read-only'
@@ -1045,14 +1000,9 @@ try {
                     continue
                 }
                 $bodyBytes = Read-RequestBody $req
-                if ($LocalOnly -or -not $Env) {
-                    $Script:LastProxyNote = 'local-only'
-                    if ($reqPath -match '/webresourceset') {
-                        $wrJson = (@{ value = @(Get-LocalToolWebResources) } | ConvertTo-Json -Depth 5 -Compress)
-                        Write-ResponseBytes $res 200 'application/json; charset=utf-8' ([System.Text.Encoding]::UTF8.GetBytes($wrJson))
-                        continue
-                    }
-                    $errJson = (@{ error = @{ message = 'Running in local-only mode (pass -Env https://yourorg.crm.dynamics.com to proxy live Dataverse calls).' } } | ConvertTo-Json -Compress)
+                if (-not $Env) {
+                    $Script:LastProxyNote = 'no-env'
+                    $errJson = (@{ error = @{ message = 'No target Dataverse environment URL configured (pass -Env https://yourorg.crm.dynamics.com).' } } | ConvertTo-Json -Compress)
                     Write-ResponseBytes $res 503 'application/json; charset=utf-8' ([System.Text.Encoding]::UTF8.GetBytes($errJson))
                     continue
                 }

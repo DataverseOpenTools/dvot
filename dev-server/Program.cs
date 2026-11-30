@@ -52,7 +52,6 @@ internal static class Program
         public int Port { get; set; } = 8787;
         public string Auth { get; set; } = "auto";
         public string LogMode { get; set; } = "api";
-        public bool LocalOnly { get; set; }
         public bool ReadOnly { get; set; }
         public string MinSecurityPolicy { get; set; } = "";
         public List<string> AllowedOrigins { get; set; } = new();
@@ -97,23 +96,20 @@ internal static class Program
             Console.WriteLine($"[dev-server] Loaded config: {opts.ConfigFile}{profMsg}");
         }
 
-        if (!opts.LocalOnly && string.IsNullOrEmpty(opts.EnvUrl))
+        if (string.IsNullOrEmpty(opts.EnvUrl))
         {
-            Console.WriteLine("[dev-server] No --env provided; starting in --local-only UI mode.");
-            opts.LocalOnly = true;
+            Console.Error.WriteLine("[dev-server] Error: No target Dataverse environment URL configured. Pass --env <url|profile> or set \"url\" / \"defaultEnvironment\" in dev-server.config.json.");
+            return 1;
         }
 
-        if (!opts.LocalOnly)
+        try
         {
-            try
-            {
-                await GetBearerTokenAsync(opts, forceRefresh: false);
-                Console.WriteLine($"[dev-server] Server-side Bearer token acquired via {_cachedToken?.Source} (kept in .NET memory only).");
-            }
-            catch (Exception ex)
-            {
-                Console.Error.WriteLine($"[dev-server] Warning: Initial token fetch failed ({ex.Message}). API calls will retry when requested.");
-            }
+            await GetBearerTokenAsync(opts, forceRefresh: false);
+            Console.WriteLine($"[dev-server] Server-side Bearer token acquired via {_cachedToken?.Source} (kept in .NET memory only).");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[dev-server] Warning: Initial token fetch failed ({ex.Message}). API calls will retry when requested.");
         }
 
         using var listener = new HttpListener();
@@ -124,7 +120,7 @@ internal static class Program
         Console.WriteLine();
         Console.WriteLine($"⚡ Dataverse Open Tools Local Server (.NET) running at: {prefix}dvot_host.html");
         Console.WriteLine($"   Workspace root: {rootDir}");
-        Console.WriteLine($"   Mode: {(opts.LocalOnly ? "Local UI only (no Dataverse proxy)" : $"Proxying /api/data/* -> {opts.EnvUrl}")}");
+        Console.WriteLine($"   Mode: Proxying /api/data/* -> {opts.EnvUrl}");
         var floorDesc = string.IsNullOrEmpty(opts.MinSecurityPolicy) ? "Floor: UI-controlled" : $"Floor: {opts.MinSecurityPolicy}";
         var rwDesc = opts.ReadOnly ? "READ-ONLY (writes blocked)" : "Read/Write";
         Console.WriteLine($"   Trust: {rwDesc} · {floorDesc} · Origins: {string.Join(", ", opts.AllowedOrigins)}");
@@ -172,10 +168,10 @@ internal static class Program
 Dataverse Open Tools — Local C# (.NET) Dev Server & Auth Proxy
 
 Usage:
-  dotnet run --project dev-server -- [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|clientSecret|az] [--token <jwt>] [--client-id <id> --client-secret <secret>] [--local-only]
+  dotnet run --project dev-server -- --env <url|profile> [--config dev-server.config.json] [--port 8787] [--auth auto|clientSecret|az] [--token <jwt>] [--client-id <id> --client-secret <secret>]
 
 Options:
-  --env <val>            Target Dataverse org URL or named environment in dev-server.config.json (starts in --local-only mode if omitted)
+  --env <val>            Target Dataverse org URL or named environment in dev-server.config.json (or set in config JSON)
   --config <path>        Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
   --port <num>           Local HTTP port (default: 8787)
   --auth <mode>          Token mode: auto (default: token -> clientSecret -> az), clientSecret, or az (`az account get-access-token`)
@@ -183,18 +179,17 @@ Options:
   --client-id <id>       Entra App Registration Client ID for clientSecret auth (falls back to JSON config "clientId")
   --client-secret <sec>  Entra App Registration Client Secret for clientSecret auth (falls back to JSON config "clientSecret")
   --tenant <id>          Optional Entra Tenant ID (auto-discovered from Dataverse if omitted)
-  --policy <mode>   Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
-  --read-only       Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
-  --allow-origin    Allowed browser Origin(s), comma-separated or repeatable (default: localhost, 127.0.0.1, dataverseopentools.github.io)
-  --log <mode>      Request logging: api (default, /api/data/* only), all (--verbose), or quiet (--quiet)
-  --verbose         Log all requests including static files, /WebResources/*, and OPTIONS
-  --quiet           Only log 5xx / proxy errors
-  --local-only      Serve local HTML tools without proxying Dataverse API calls
-  --build-manifest    Regenerate tools/manifest.json from tools/dvot_*.html and exit
-  --build-bundle      Generate a gzip-compressed tool bundle HTML (default: dist/dvot_bundle_all.html)
-  --build-all-in-one  Generate one self-contained HTML with Host + all tools (default: dist/dvot_all_in_one.html)
-  --all-in-one        Embed the Host UI when running --build-bundle
-  --uncompressed      Emit plain uncompressed JSON inside --build-bundle / --build-all-in-one instead of gzip
+  --policy <mode>        Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
+  --read-only            Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
+  --allow-origin         Allowed browser Origin(s), comma-separated or repeatable (default: localhost, 127.0.0.1, dataverseopentools.github.io)
+  --log <mode>           Request logging: api (default, /api/data/* only), all (--verbose), or quiet (--quiet)
+  --verbose              Log all requests including static files, /WebResources/*, and OPTIONS
+  --quiet                Only log 5xx / proxy errors
+  --build-manifest       Regenerate tools/manifest.json from tools/dvot_*.html and exit
+  --build-bundle         Generate a gzip-compressed tool bundle HTML (default: dist/dvot_bundle_all.html)
+  --build-all-in-one     Generate one self-contained HTML with Host + all tools (default: dist/dvot_all_in_one.html)
+  --all-in-one           Embed the Host UI when running --build-bundle
+  --uncompressed         Emit plain uncompressed JSON inside --build-bundle / --build-all-in-one instead of gzip
 """);
     }
 
@@ -285,17 +280,9 @@ Options:
             .ToList();
     }
 
-    private static bool? ParseBoolEnv(string? raw)
-    {
-        var s = (raw ?? "").Trim().ToLowerInvariant();
-        if (s is "1" or "true" or "yes") return true;
-        if (s is "0" or "false" or "no") return false;
-        return null;
-    }
-
     private static ProxyOptions ParseArgs(string[] args, string rootDir)
     {
-        var configPath = (Environment.GetEnvironmentVariable("DV_CONFIG") ?? "").Trim();
+        var configPath = "";
         var rawEnv = "";
         int? cliPort = null;
         var cliAuth = "";
@@ -304,7 +291,6 @@ Options:
         var cliClientSecret = "";
         var cliTenant = "";
         var cliLog = "";
-        bool? cliLocalOnly = null;
         bool? cliReadOnly = null;
         var cliPolicy = "";
         var cliOrigins = new List<string>();
@@ -319,7 +305,6 @@ Options:
         {
             var arg = args[i];
             if (arg is "--help" or "-h") help = true;
-            else if (arg == "--local-only") cliLocalOnly = true;
             else if (arg == "--read-only") cliReadOnly = true;
             else if (arg == "--build-manifest") buildManifest = true;
             else if (arg == "--build-bundle")
@@ -335,8 +320,8 @@ Options:
                 if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal)) bundleOut = args[++i];
             }
             else if (arg.StartsWith("--build-all-in-one=", StringComparison.Ordinal)) { buildBundle = true; allInOne = true; bundleOut = arg[19..]; }
-            else if (arg is "--all-in-one" or "--with-host") allInOne = true;
-            else if (arg is "--uncompressed" or "--no-compress") uncompressed = true;
+            else if (arg == "--all-in-one") allInOne = true;
+            else if (arg == "--uncompressed") uncompressed = true;
             else if (arg == "--config" && i + 1 < args.Length) configPath = args[++i];
             else if (arg.StartsWith("--config=", StringComparison.Ordinal)) configPath = arg[9..];
             else if (arg == "--env" && i + 1 < args.Length) rawEnv = args[++i];
@@ -351,9 +336,8 @@ Options:
             else if (arg.StartsWith("--client-id=")) cliClientId = arg[12..];
             else if (arg == "--client-secret" && i + 1 < args.Length) cliClientSecret = args[++i];
             else if (arg.StartsWith("--client-secret=")) cliClientSecret = arg[16..];
-            else if (arg is "--tenant" or "--tenant-id" && i + 1 < args.Length) cliTenant = args[++i];
+            else if (arg == "--tenant" && i + 1 < args.Length) cliTenant = args[++i];
             else if (arg.StartsWith("--tenant=")) cliTenant = arg[9..];
-            else if (arg.StartsWith("--tenant-id=")) cliTenant = arg[12..];
             else if (arg == "--policy" && i + 1 < args.Length) cliPolicy = args[++i].Trim().ToLowerInvariant();
             else if (arg.StartsWith("--policy=", StringComparison.Ordinal)) cliPolicy = arg[9..].Trim().ToLowerInvariant();
             else if (arg == "--allow-origin" && i + 1 < args.Length) cliOrigins.AddRange(ParseOriginsList(args[++i]));
@@ -367,18 +351,10 @@ Options:
         var loadedCfg = (help || buildManifest || buildBundle) ? null : LoadDevServerConfig(configPath, rootDir);
         var cfg = loadedCfg?.Data;
 
-        var envVarUrl = (Environment.GetEnvironmentVariable("DV_ENV_URL") ?? "").Trim();
-        var envVarPort = int.TryParse(Environment.GetEnvironmentVariable("PORT"), out var ep) && ep > 0 ? ep : (int?)null;
-        var envVarAuth = (Environment.GetEnvironmentVariable("DV_AUTH_MODE") ?? "").Trim().ToLowerInvariant();
-        var envVarLog = (Environment.GetEnvironmentVariable("DV_LOG_MODE") ?? "").Trim().ToLowerInvariant();
-        var envVarReadOnly = ParseBoolEnv(Environment.GetEnvironmentVariable("DV_READ_ONLY"));
-        var envVarPolicy = (Environment.GetEnvironmentVariable("DV_SECURITY_POLICY") ?? "").Trim().ToLowerInvariant();
-        var envVarOrigins = ParseOriginsList(Environment.GetEnvironmentVariable("DV_ALLOW_ORIGINS"));
-
         var activeEnvName = "";
         JsonObject? profile = null;
         var envsObj = cfg?["environments"] as JsonObject;
-        var requestedEnv = !string.IsNullOrEmpty(rawEnv) ? rawEnv : envVarUrl;
+        var requestedEnv = rawEnv;
 
         if (!string.IsNullOrEmpty(requestedEnv))
         {
@@ -416,30 +392,23 @@ Options:
         }
 
         var rawResolvedUrl = profile is not null
-            ? (Str(profile, "url") is { Length: > 0 } u ? u : (Str(profile, "envUrl") is { Length: > 0 } eu ? eu : Str(profile, "env")))
-            : (!string.IsNullOrEmpty(requestedEnv) ? requestedEnv : (Str(cfg, "envUrl") is { Length: > 0 } ceu ? ceu : Str(cfg, "env")));
+            ? Str(profile, "url")
+            : (!string.IsNullOrEmpty(requestedEnv) ? requestedEnv : Str(cfg, "url"));
 
         var cfgAuth = Str(profile, "auth") is { Length: > 0 } pa ? pa : Str(cfg, "auth");
         var cfgLog = Str(profile, "logMode") is { Length: > 0 } pl ? pl : Str(cfg, "logMode");
-        var rawCfgToken = Str(profile, "token") is { Length: > 0 } pt ? pt
-            : (Str(profile, "bearerToken") is { Length: > 0 } pbt ? pbt
-            : (Str(cfg, "token") is { Length: > 0 } ct ? ct : Str(cfg, "bearerToken")));
+        var rawCfgToken = Str(profile, "token") is { Length: > 0 } pt ? pt : Str(cfg, "token");
 
         var cfgClientId = Str(profile, "clientId") is { Length: > 0 } pci ? pci : Str(cfg, "clientId");
         var cfgClientSecret = Str(profile, "clientSecret") is { Length: > 0 } pcs ? pcs : Str(cfg, "clientSecret");
-        var cfgTenant = Str(profile, "tenantId") is { Length: > 0 } pti ? pti
-            : (Str(profile, "tenant") is { Length: > 0 } ptn ? ptn
-            : (Str(cfg, "tenantId") is { Length: > 0 } cti ? cti : Str(cfg, "tenant")));
+        var cfgTenant = Str(profile, "tenantId") is { Length: > 0 } pti ? pti : Str(cfg, "tenantId");
 
-        var resolvedPort = cliPort ?? envVarPort ?? Num(profile, "port") ?? Num(cfg, "port") ?? 8787;
+        var resolvedPort = cliPort ?? Num(profile, "port") ?? Num(cfg, "port") ?? 8787;
         var rawPolicy = !string.IsNullOrEmpty(cliPolicy) ? cliPolicy
-            : (!string.IsNullOrEmpty(envVarPolicy) ? envVarPolicy
-            : (Str(profile, "minSecurityPolicy") is { Length: > 0 } pmp ? pmp
-            : (Str(profile, "policy") is { Length: > 0 } pp ? pp
-            : (Str(cfg, "minSecurityPolicy") is { Length: > 0 } cmp ? cmp : Str(cfg, "policy")))));
+            : (Str(profile, "minSecurityPolicy") is { Length: > 0 } pmp ? pmp : Str(cfg, "minSecurityPolicy"));
 
         var policyIsReadOnly = Regex.IsMatch(rawPolicy.Trim(), @"^read-?only$", RegexOptions.IgnoreCase);
-        var readOnly = cliReadOnly ?? envVarReadOnly ?? Bool(profile, "readOnly") ?? Bool(cfg, "readOnly") ?? false;
+        var readOnly = cliReadOnly ?? Bool(profile, "readOnly") ?? Bool(cfg, "readOnly") ?? false;
         if (policyIsReadOnly) readOnly = true;
 
         var minSecurityPolicy = NormalizeSecurityPolicy(rawPolicy);
@@ -449,7 +418,7 @@ Options:
         var cfgOrigins = OriginsFromJson(profile, "allowedOrigins");
         if (cfgOrigins.Count == 0) cfgOrigins = OriginsFromJson(cfg, "allowedOrigins");
         var defaultOrigins = new List<string> { $"http://127.0.0.1:{resolvedPort}", $"http://localhost:{resolvedPort}", "https://dataverseopentools.github.io" };
-        var allowedOrigins = cliOrigins.Count > 0 ? cliOrigins : (envVarOrigins.Count > 0 ? envVarOrigins : (cfgOrigins.Count > 0 ? cfgOrigins : defaultOrigins));
+        var allowedOrigins = cliOrigins.Count > 0 ? cliOrigins : (cfgOrigins.Count > 0 ? cfgOrigins : defaultOrigins);
 
         return new ProxyOptions
         {
@@ -463,9 +432,8 @@ Options:
             Tenant = (!string.IsNullOrEmpty(cliTenant) ? cliTenant : cfgTenant).Trim(),
             EnvUrl = NormalizeEnvUrl(rawResolvedUrl),
             Port = resolvedPort,
-            Auth = !string.IsNullOrEmpty(cliAuth) ? cliAuth : (!string.IsNullOrEmpty(envVarAuth) ? envVarAuth : (!string.IsNullOrEmpty(cfgAuth) ? cfgAuth.Trim().ToLowerInvariant() : "auto")),
-            LogMode = !string.IsNullOrEmpty(cliLog) ? cliLog : (!string.IsNullOrEmpty(envVarLog) ? envVarLog : (!string.IsNullOrEmpty(cfgLog) ? cfgLog.Trim().ToLowerInvariant() : "api")),
-            LocalOnly = cliLocalOnly ?? Bool(profile, "localOnly") ?? Bool(cfg, "localOnly") ?? false,
+            Auth = !string.IsNullOrEmpty(cliAuth) ? cliAuth : (!string.IsNullOrEmpty(cfgAuth) ? cfgAuth.Trim().ToLowerInvariant() : "auto"),
+            LogMode = !string.IsNullOrEmpty(cliLog) ? cliLog : (!string.IsNullOrEmpty(cfgLog) ? cfgLog.Trim().ToLowerInvariant() : "api"),
             ReadOnly = readOnly,
             MinSecurityPolicy = minSecurityPolicy,
             AllowedOrigins = allowedOrigins,
@@ -648,9 +616,7 @@ Options:
                 ? FindNamedEnvironment(cfg["environments"] as JsonObject, opts.ActiveEnvName)?.Profile
                 : null;
             static string S(JsonObject? o, string k) => o?[k]?.GetValueKind() == JsonValueKind.String ? o[k]!.GetValue<string>() : "";
-            var tok = S(prof, "token") is { Length: > 0 } pt ? pt
-                : (S(prof, "bearerToken") is { Length: > 0 } pbt ? pbt
-                : (S(cfg, "token") is { Length: > 0 } ct ? ct : S(cfg, "bearerToken")));
+            var tok = S(prof, "token") is { Length: > 0 } pt ? pt : S(cfg, "token");
             return CleanBearer(tok);
         }
         catch
@@ -773,14 +739,10 @@ Options:
             return (jwt, "az account get-access-token", chk.Aud);
         }
 
-        if (authMode == "env")
-            throw new InvalidOperationException("Environment-variable token auth (--auth env / DV_TOKEN) was removed. Use `--token`, `--auth clientSecret`, or `--auth az`.");
-        if (authMode == "config")
-            throw new InvalidOperationException("`--auth config` was removed — pass CLI flags or set `\"token\"` / `\"clientId\"`+`\"clientSecret\"` in `dev-server.config.json` as fallback (`--auth auto`), or use `--auth az`.");
-        if (authMode == "pac")
-            throw new InvalidOperationException("PAC CLI (`pac auth token`) was removed because PAC CLI 2.x only issues Power Platform API tokens. Use `--token`, `--auth clientSecret`, or `--auth az`.");
         if (authMode == "clientSecret") return await TryClientSecretAsync();
         if (authMode == "az") return TryAz();
+        if (authMode != "auto")
+            throw new InvalidOperationException($"Unsupported auth mode '{opts.Auth}'. Supported modes: auto, clientSecret, az.");
 
         var tok = TryStaticToken();
         if (tok is not null) return tok;
@@ -793,7 +755,7 @@ Options:
 
     private static async Task<string?> GetBearerTokenAsync(ProxyOptions opts, bool forceRefresh)
     {
-        if (opts.LocalOnly || string.IsNullOrEmpty(opts.EnvUrl)) return null;
+        if (string.IsNullOrEmpty(opts.EnvUrl)) return null;
         var authNorm = NormalizeAuthMode(opts.Auth);
 
         await TokenLock.WaitAsync();
@@ -1127,7 +1089,6 @@ Options:
                 var payload = JsonSerializer.Serialize(new
                 {
                     ok = true,
-                    localOnly = opts.LocalOnly,
                     readOnly = opts.ReadOnly,
                     minSecurityPolicy = opts.MinSecurityPolicy ?? "",
                     activeProfile = opts.ActiveEnvName ?? "",
@@ -1158,7 +1119,7 @@ Options:
                 var localTool = ResolveSafeLocalFile(wrName, toolsDir) ?? ResolveSafeLocalFile(wrName, rootDir);
                 if (localTool is not null) { note = "local"; await ServeFileAsync(res, localTool); return; }
 
-                if (!opts.LocalOnly && !string.IsNullOrEmpty(opts.EnvUrl))
+                if (!string.IsNullOrEmpty(opts.EnvUrl))
                 {
                     category = "api";
                     if (opts.ReadOnly && !string.Equals(req.HttpMethod, "GET", StringComparison.OrdinalIgnoreCase) && !string.Equals(req.HttpMethod, "HEAD", StringComparison.OrdinalIgnoreCase))
@@ -1185,21 +1146,12 @@ Options:
                     return;
                 }
                 var body = await ReadRequestBodyAsync(req);
-                if (opts.LocalOnly || string.IsNullOrEmpty(opts.EnvUrl))
+                if (string.IsNullOrEmpty(opts.EnvUrl))
                 {
-                    note = "local-only";
-                    if (Regex.IsMatch(reqPath, @"/webresourceset", RegexOptions.IgnoreCase))
-                    {
-                        var localList = ListLocalToolWebResources(rootDir, toolsDir)
-                            .Select(x => new { name = x.Name, displayname = x.DisplayName });
-                        var json = JsonSerializer.Serialize(new { value = localList });
-                        await WriteBytesAsync(res, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json));
-                        return;
-                    }
-
+                    note = "no-env";
                     var errJson = JsonSerializer.Serialize(new
                     {
-                        error = new { message = "Running in local-only mode (pass --env https://yourorg.crm.dynamics.com to proxy live Dataverse calls)." }
+                        error = new { message = "No target Dataverse environment URL configured (pass --env https://yourorg.crm.dynamics.com)." }
                     });
                     await WriteBytesAsync(res, 503, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(errJson));
                     return;

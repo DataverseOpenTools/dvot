@@ -15,10 +15,6 @@
     "Profile: prod (Strict Read-Only)": {
       "commandName": "Project",
       "commandLineArgs": "--env prod"
-    },
-    "Local Only (UI Only)": {
-      "commandName": "Project",
-      "commandLineArgs": "--local-only"
     }
   }
 }

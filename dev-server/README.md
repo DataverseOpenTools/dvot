@@ -57,7 +57,7 @@ node dev-server/dev-server.js --env https://yourorg.crm.dynamics.com
 
 ## Optional JSON Config (`dev-server.config.json`)
 
-The config file is **completely optional**. If omitted, the dev servers work with CLI flags (`--env <url>`), environment variables (`DV_ENV_URL`), or `--local-only` UI preview mode.
+The config file is **completely optional**. If omitted, pass CLI flags (`--env <url>` and auth flags) directly. If CLI flags are omitted, `dev-server.config.json` is read automatically as fallback.
 
 To use a config file, create `dev-server.config.json` in the repo root or inside `dev-server/` (both locations are `.gitignore`d) or copy [`dev-server.config.example.json`](dev-server.config.example.json).
 
@@ -66,7 +66,7 @@ To use a config file, create `dev-server.config.json` in the repo root or inside
 ### Minimal Sample JSON (Single Environment)
 ```json
 {
-  "env": "https://yourorg.crm.dynamics.com"
+  "url": "https://yourorg.crm.dynamics.com"
 }
 ```
 
@@ -76,7 +76,6 @@ To use a config file, create `dev-server.config.json` in the repo root or inside
   "defaultEnvironment": "dev",
   "port": 8787,
   "auth": "auto",
-  "localOnly": false,
   "readOnly": false,
   "minSecurityPolicy": "SAFE",
   "allowedOrigins": [
@@ -122,30 +121,28 @@ dotnet run --project dev-server -- --env prod  # STRICT read-only guard on "prod
 .\dev-server\dev-server.ps1 -Env prod          # PowerShell equivalent
 ```
 
-> **Visual Studio tip:** [Properties/launchSettings.json](Properties/launchSettings.json) exposes `Default (defaultEnvironment)`, `Profile: dev`, `Profile: uat`, `Profile: prod (Strict Read-Only)`, and `Local Only (UI Only)` directly in the Visual Studio Run dropdown (and via `dotnet run --project dev-server --launch-profile "Profile: prod (Strict Read-Only)"`).
+> **Visual Studio tip:** [Properties/launchSettings.json](Properties/launchSettings.json) exposes `Default (defaultEnvironment)`, `Profile: dev`, `Profile: uat`, and `Profile: prod (Strict Read-Only)` directly in the Visual Studio Run dropdown (and via `dotnet run --project dev-server --launch-profile "Profile: prod (Strict Read-Only)"`).
 
 ### JSON Parameter Reference
-Every field is optional:
+Every field is optional (though a target `url` / `defaultEnvironment` or CLI `--env` is required to start):
 
 | Parameter | Scope | Default | Description |
 |---|---|---|---|
 | `defaultEnvironment` | Top-level | `""` | Profile key under `environments` to use when started without `--env` / `-Env`. |
-| `env` / `envUrl` | Top-level | `""` | Direct Dataverse URL when you only target one environment (no `environments` block needed). |
+| `url` | Top-level or Profile | `""` | Dataverse org URL (directly at top-level or inside an `environments.<name>` profile). |
 | `port` | Top-level or Profile | `8787` | Local HTTP port (`http://127.0.0.1:<port>`). |
 | `auth` | Top-level or Profile | `"auto"` | Bearer token mode: `"auto"` (Bearer `token` -> `clientSecret` -> `az`), `"clientSecret"`, or `"az"`. |
 | `logMode` | Top-level or Profile | `"api"` | Console request log filter: `"api"` (`/api/data/*` + errors), `"all"` (static files too), or `"quiet"` (errors only). |
-| `localOnly` | Top-level or Profile | `false` | If `true`, serves HTML tools from disk without proxying calls to Dataverse. |
 | `readOnly` | Top-level or Profile | `false` | If `true`, the proxy rejects all mutating Dataverse calls (`POST`, `PATCH`, `PUT`, `DELETE`) with HTTP `403`, allowing `GET`/`HEAD` only. |
-| `minSecurityPolicy` / `policy` | Top-level or Profile | `""` (`SAFE` if `readOnly`) | Server-side trust floor (`"AUDIT"`, `"SAFE"`, `"STRICT"`, or `"read-only"`). Advertised on `/_proxy/status` so `dvot_host.html` locks out weaker browser settings. |
+| `minSecurityPolicy` | Top-level or Profile | `""` (`SAFE` if `readOnly`) | Server-side trust floor (`"AUDIT"`, `"SAFE"`, `"STRICT"`, or `"read-only"`). Advertised on `/_proxy/status` so `dvot_host.html` locks out weaker browser settings. |
 | `allowedOrigins` | Top-level or Profile | `["http://127.0.0.1:<port>", "http://localhost:<port>", "https://dataverseopentools.github.io"]` | Origin allowlist (array or comma-separated). Untrusted `Origin` requests receive HTTP `403` without CORS headers. Pass `"*"` for wildcard or `"null"` for `file://` hosts. |
 | `environments` | Top-level | `{}` | Map of named environment profiles (e.g. `"dev"`, `"uat"`, `"prod"`) selectable via `--env <name>`. |
-| `url` | Profile | `""` | Dataverse org URL for that profile (aliases: `envUrl`, `env`). |
-| `token` / `bearerToken` | Top-level or Profile | `""` | Optional static JWT Bearer token (`"Bearer "` prefix stripped). Kept strictly in server memory and never returned to the browser. |
+| `token` | Top-level or Profile | `""` | Optional static JWT Bearer token (`"Bearer "` prefix stripped). Kept strictly in server memory and never returned to the browser. |
 | `clientId` | Top-level or Profile | `""` | Entra App Registration Client ID for `clientSecret` auth (`client_credentials`). |
 | `clientSecret` | Top-level or Profile | `""` | Entra App Registration Client Secret for `clientSecret` auth (`clientId` + `clientSecret` both required). Kept strictly in server memory. |
-| `tenantId` / `tenant` | Top-level or Profile | `""` | Optional Entra Tenant ID (`<guid>` or domain). Auto-discovered from Dataverse `WWW-Authenticate` header if omitted. |
+| `tenantId` | Top-level or Profile | `""` | Optional Entra Tenant ID (`<guid>` or domain). Auto-discovered from Dataverse `WWW-Authenticate` header if omitted. |
 
-**Precedence order:** CLI flags → Environment variables (`DV_ENV_URL`, `PORT`, `DV_AUTH_MODE`, `DV_READ_ONLY`, `DV_SECURITY_POLICY`, `DV_ALLOW_ORIGINS`) → Active `environments.<name>` profile → Top-level JSON config → `--local-only` fallback.
+**Precedence order:** CLI flags → Active `environments.<name>` profile in `dev-server.config.json` → Top-level JSON config → Built-in defaults.
 
 ---
 
@@ -171,7 +168,7 @@ In addition to the browser-side Host Security Gateway in `dvot_host.html`, the l
 ## Common CLI Flags
 | Flag (`.cs` / `.js`) | PowerShell Parameter | Description |
 |---|---|---|
-| `--env <url\|profile>` | `-Env <url\|profile>` | Target Dataverse org URL or named profile in config JSON (starts in `--local-only` mode if omitted) |
+| `--env <url\|profile>` | `-Env <url\|profile>` | Target Dataverse org URL or named profile in config JSON (or set `"url"` / `"defaultEnvironment"` in config) |
 | `--config <path>` | `-Config <path>` | Explicit path to JSON config (defaults to `./dev-server.config.json` or `dev-server/dev-server.config.json`) |
 | `--port <num>` | `-Port <num>` | Local HTTP port (default `8787`) |
 | `--auth auto\|clientSecret\|az` | `-Auth auto\|clientSecret\|az` | Bearer token mode (`auto` = `token` -> `clientSecret` -> `az`) |
@@ -183,7 +180,6 @@ In addition to the browser-side Host Security Gateway in `dvot_host.html`, the l
 | `--read-only` | `-ReadOnly` | Block all mutating Dataverse API calls (`POST`/`PATCH`/`PUT`/`DELETE`) at proxy |
 | `--allow-origin <origins>` | `-AllowOrigin <origins>` | Allowed browser `Origin` headers (comma-separated) |
 | `--log api\|all\|quiet` (`--verbose`, `--quiet`) | `-LogMode api\|all\|quiet` (`-Verbose`, `-Quiet`) | Terminal request logging (`api` default skips static/preflight noise; tokens never logged) |
-| `--local-only` | `-LocalOnly` | Serve local HTML tools without proxying Dataverse APIs |
 | `--build-manifest` | `-BuildManifest` | Regenerate `tools/manifest.json` from `tools/dvot_*.html` |
 | `--build-bundle [path]` | `-BuildBundle [-BundleOut path]` | Bundle all tools (without host) into one gzip-compressed HTML pack (default `dist/dvot_bundle_all.html`) |
 | `--build-all-in-one [path]` | `-BuildAllInOne [-BundleOut path]` | Pack Host + all tools into one self-contained Web Resource HTML (default `dist/dvot_all_in_one.html`, or pass `--all-in-one` / `-AllInOne` with `--build-bundle`) |

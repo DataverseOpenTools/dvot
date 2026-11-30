@@ -70,8 +70,6 @@ dotnet run --project dev-server -- --env https://yourorg.crm.dynamics.com
 node dev-server/dev-server.js --env https://yourorg.crm.dynamics.com
 ```
 
-*(To preview tool layouts offline without a Dataverse org, pass `--local-only` or `-LocalOnly`.)*
-
 ### Step 3: Open the Workbench
 
 - **Cloned repo:** Open **http://127.0.0.1:8787/dvot_host.html** (same-origin, zero CORS, live reload when editing `tools/`).

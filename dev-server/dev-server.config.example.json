@@ -3,7 +3,6 @@
   "port": 8787,
   "auth": "auto",
   "logMode": "api",
-  "localOnly": false,
   "readOnly": false,
   "minSecurityPolicy": "SAFE",
   "allowedOrigins": [
