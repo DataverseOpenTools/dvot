@@ -6,7 +6,7 @@
       "path": "dev-server/dev-server.ps1",
       "archivePath": "dev-server/dev-server.ps1",
       "group": "ps",
-      "sizeBytes": 52715
+      "sizeBytes": 52801
     },
     {
       "path": "dev-server/DvOpenTools.Proxy.csproj",
@@ -24,13 +24,13 @@
       "path": "dev-server/Program.cs",
       "archivePath": "dev-server/Program.cs",
       "group": "dotnet",
-      "sizeBytes": 65072
+      "sizeBytes": 65151
     },
     {
       "path": "dev-server/dev-server.js",
       "archivePath": "dev-server/dev-server.js",
       "group": "node",
-      "sizeBytes": 46535
+      "sizeBytes": 46618
     },
     {
       "path": "dev-server/dev-server.config.example.json",
@@ -42,7 +42,7 @@
       "path": "dev-server/README.md",
       "archivePath": "dev-server/README.md",
       "group": "doc",
-      "sizeBytes": 14562
+      "sizeBytes": 14711
     }
   ]
 }

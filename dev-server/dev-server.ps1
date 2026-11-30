@@ -86,7 +86,7 @@ Usage:
   .\dev-server\dev-server.ps1 [-Env <url|profile>] [-Config dev-server.config.json] [-Port 8787] [-Auth auto|pac|az|env|config] [-Verbose|-Quiet] [-LocalOnly]
 
 Options:
-  -Env <val>        Target Dataverse org URL or named environment in dev-server.config.json (auto-detected via ``pac org who`` if omitted)
+  -Env <val>        Target Dataverse org URL or named environment in dev-server.config.json (auto-detected via ``pac auth list`` / ``pac org who`` if omitted)
   -Config <path>    Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
   -Port <num>       Local HTTP port (default: 8787)
   -Auth <mode>      Token source: auto (default), config (JSON token), pac (``pac auth token``), az (``az account get-access-token``), or env (DV_TOKEN)
@@ -892,9 +892,9 @@ if (-not $LocalOnly -and -not $Env) {
     $detected = Detect-PacOrgUrl
     if ($detected) {
         $Env = $detected
-        Write-Host "[dev-server] Auto-detected Dataverse org from ``pac org who``: $detected"
+        Write-Host "[dev-server] Auto-detected Dataverse org from ``pac auth list`` / ``pac org who``: $detected"
     } else {
-        Write-Host '[dev-server] No -Env provided and `pac org who` unavailable; starting in -LocalOnly UI mode.'
+        Write-Host '[dev-server] No -Env provided and PAC org auto-detection (`pac auth list` / `pac org who`) unavailable; starting in -LocalOnly UI mode.'
         $LocalOnly = $true
     }
 }

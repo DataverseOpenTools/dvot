@@ -967,7 +967,7 @@ Usage:
   node dev-server/dev-server.js [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|pac|az|env|config] [--local-only]
 
 Options:
-  --env <val>       Target Dataverse org URL or named environment in dev-server.config.json (auto-detected via \`pac org who\` if omitted)
+  --env <val>       Target Dataverse org URL or named environment in dev-server.config.json (auto-detected via \`pac auth list\` / \`pac org who\` if omitted)
   --config <path>   Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
   --port <num>      Local HTTP port (default: 8787)
   --auth <mode>     Token source: auto (default), config (JSON token), pac (\`pac auth token\`), az (\`az account get-access-token\`), or env (DV_TOKEN)
@@ -1008,9 +1008,9 @@ Options:
     const detected = detectPacOrgUrl();
     if (detected) {
       opts.envUrl = detected;
-      console.log(`[dev-server] Auto-detected Dataverse org from \`pac org who\`: ${detected}`);
+      console.log(`[dev-server] Auto-detected Dataverse org from \`pac auth list\` / \`pac org who\`: ${detected}`);
     } else {
-      console.log('[dev-server] No --env provided and `pac org who` unavailable; starting in --local-only UI mode.');
+      console.log('[dev-server] No --env provided and PAC org auto-detection (`pac auth list` / `pac org who`) unavailable; starting in --local-only UI mode.');
       opts.localOnly = true;
     }
   }
