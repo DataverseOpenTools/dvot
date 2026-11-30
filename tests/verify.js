@@ -110,8 +110,8 @@ for (const f of ['dev-server/dev-server.js', 'dev-server/Program.cs', 'dev-serve
   assert(txt.includes('minSecurityPolicy') && txt.includes('allowedOrigins') && /readOnly|ReadOnly/i.test(txt), `${f} missing server-side trust/origin controls`);
   assert(/gzip|GZipStream/i.test(txt) && /uncompressed|Uncompressed/.test(txt), `${f} missing gzip / --uncompressed bundle support`);
   assert(/ValidateJwtForDataverse|Validate-JwtForDataverse|validateJwtForDataverse/.test(txt), `${f} missing JWT audience/expiry validation`);
-  assert(txt.includes('az account get-access-token') && txt.includes('DV_TOKEN'), `${f} missing Azure CLI / DV_TOKEN support`);
-  assert(!/TryPac|tryPac|Resolve-PacExecutable|Detect-PacOrgUrl|DetectPacOrgUrl|detectPacOrgUrl/.test(txt) && !txt.includes('microsoft-isvexptools.powerplatform-vscode'), `${f} should not rely on removed PAC CLI auth`);
+  assert(txt.includes('az account get-access-token'), `${f} missing Azure CLI token support`);
+  assert(!/TryPac|tryPac|Resolve-PacExecutable|Detect-PacOrgUrl|DetectPacOrgUrl|detectPacOrgUrl|tryEnv|TryEnv/.test(txt) && !txt.includes('microsoft-isvexptools.powerplatform-vscode'), `${f} should not rely on removed PAC CLI or env-token auth`);
   assert(txt.includes('dvot_all_in_one.html') && /--build-all-in-one|-BuildAllInOne/.test(txt), `${f} missing All-in-One bundle option`);
 }
 const psTxt = fs.readFileSync(path.join(ROOT, 'dev-server', 'dev-server.ps1'), 'utf8');
@@ -473,24 +473,26 @@ const recentTools = [
   assert.strictEqual(expFail.ok, false);
   assert(expFail.reason.includes('expired'));
 
-  // Removed --auth pac should return actionable 401 migration error via proxy
-  const pacRemovedSrv = ds.createDevServer({
-    envUrl: 'https://org.crm.dynamics.com',
-    port: 0,
-    auth: 'pac',
-    logMode: 'quiet',
-    localOnly: false,
-    readOnly: false,
-    allowedOrigins: ['http://127.0.0.1']
-  });
-  await new Promise((resolve, reject) => pacRemovedSrv.listen(0, '127.0.0.1', err => (err ? reject(err) : resolve())));
-  try {
-    const rPac = await reqHttpOn(pacRemovedSrv.address().port, 'GET', '/api/data/v9.2/WhoAmI');
-    assert.strictEqual(rPac.status, 401);
-    const pacMsg = JSON.parse(rPac.body).error.message;
-    assert(/removed/i.test(pacMsg) && pacMsg.includes('az login'), `Unexpected pac removal msg: ${pacMsg}`);
-  } finally {
-    await new Promise(resolve => pacRemovedSrv.close(resolve));
+  // Removed --auth pac and --auth env should return actionable 401 errors via proxy
+  for (const legacyAuth of ['pac', 'env']) {
+    const legacySrv = ds.createDevServer({
+      envUrl: 'https://org.crm.dynamics.com',
+      port: 0,
+      auth: legacyAuth,
+      logMode: 'quiet',
+      localOnly: false,
+      readOnly: false,
+      allowedOrigins: ['http://127.0.0.1']
+    });
+    await new Promise((resolve, reject) => legacySrv.listen(0, '127.0.0.1', err => (err ? reject(err) : resolve())));
+    try {
+      const rLegacy = await reqHttpOn(legacySrv.address().port, 'GET', '/api/data/v9.2/WhoAmI');
+      assert.strictEqual(rLegacy.status, 401);
+      const legacyMsg = JSON.parse(rLegacy.body).error.message;
+      assert(/removed/i.test(legacyMsg) && legacyMsg.includes('az login'), `Unexpected ${legacyAuth} removal msg: ${legacyMsg}`);
+    } finally {
+      await new Promise(resolve => legacySrv.close(resolve));
+    }
   }
 
   // HTTP 401 diagnostic check when token audience mismatches target Dataverse URL

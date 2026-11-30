@@ -55,7 +55,7 @@ Browsers block cross-origin requests from `github.io` or `file://` directly to `
 # Sign in with Azure CLI (issues org-scoped Dataverse tokens cleanly)
 az login
 ```
-*(Install Azure CLI if needed: `winget install Microsoft.AzureCLI` on Windows or `brew install azure-cli` on macOS — or pass a token via `dev-server.config.json` / `DV_TOKEN`.)*
+*(Install Azure CLI if needed: `winget install Microsoft.AzureCLI` on Windows or `brew install azure-cli` on macOS — or pass `"token"` via `dev-server.config.json`.)*
 
 ### Step 2: Start a local proxy from the repo root
 

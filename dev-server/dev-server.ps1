@@ -4,7 +4,7 @@
 .DESCRIPTION
     Serves index.html, dvot_host.html, and tools/dvot_*.html on http://127.0.0.1:8787
     and proxies /api/data/* requests to Dataverse using locally acquired OAuth Bearer tokens
-    (`az account get-access-token`, JSON config, or $env:DV_TOKEN).
+    (`az account get-access-token` or JSON config "token").
 .EXAMPLE
     .\dev-server\dev-server.ps1 -Env https://yourorg.crm.dynamics.com
 .EXAMPLE
@@ -83,13 +83,13 @@ if ($Help) {
 Dataverse Open Tools - PowerShell Local Dev Server & Auth Proxy
 
 Usage:
-  .\dev-server\dev-server.ps1 [-Env <url|profile>] [-Config dev-server.config.json] [-Port 8787] [-Auth auto|az|env|config] [-Verbose|-Quiet] [-LocalOnly]
+  .\dev-server\dev-server.ps1 [-Env <url|profile>] [-Config dev-server.config.json] [-Port 8787] [-Auth auto|az|config] [-Verbose|-Quiet] [-LocalOnly]
 
 Options:
   -Env <val>        Target Dataverse org URL or named environment in dev-server.config.json (starts in -LocalOnly mode if omitted)
   -Config <path>    Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
   -Port <num>       Local HTTP port (default: 8787)
-  -Auth <mode>      Token source: auto (default), az (``az account get-access-token``), config (JSON token), or env (DV_TOKEN)
+  -Auth <mode>      Token source: auto (default), az (``az account get-access-token``), or config (JSON token)
   -Policy <mode>    Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
   -ReadOnly         Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
   -AllowOrigin      Allowed browser Origin(s), comma-separated (default: localhost, 127.0.0.1, dataverseopentools.github.io)
@@ -170,7 +170,7 @@ function Validate-JwtForDataverse([string]$Token, [string]$EnvUrl, [string]$Sour
             $expTime = [DateTimeOffset]::FromUnixTimeSeconds($expSec)
             if ($expTime -le [DateTimeOffset]::UtcNow.AddSeconds(15)) {
                 $expAud = if ($claims.PSObject.Properties['aud'] -and $claims.aud) { [string]$claims.aud } else { '' }
-                return @{ Ok = $false; Aud = $expAud; Reason = "Token from $SourceLabel expired at $($expTime.ToString('O')). Re-authenticate (``az login``) or update your token in dev-server.config.json / DV_TOKEN." }
+                return @{ Ok = $false; Aud = $expAud; Reason = "Token from $SourceLabel expired at $($expTime.ToString('O')). Re-authenticate (``az login``) or update your token in dev-server.config.json." }
             }
         } catch {}
     }
@@ -192,7 +192,7 @@ function Validate-JwtForDataverse([string]$Token, [string]$EnvUrl, [string]$Sour
             if ($norm -eq $targetOrigin -or $norm -eq '00000007-0000-0000-c000-000000000000') { $matched = $true; break }
         }
         if (-not $matched) {
-            $fixHint = "Run ``az login`` and start with ``-Auth az``, or provide a Dataverse org token for '$EnvUrl' in dev-server.config.json / DV_TOKEN."
+            $fixHint = "Run ``az login`` and start with ``-Auth az``, or provide a Dataverse org token for '$EnvUrl' in dev-server.config.json."
             return @{ Ok = $false; Aud = $joinedAud; Reason = "Token from $SourceLabel has audience '$joinedAud' which does not match target Dataverse URL '$EnvUrl'. $fixHint" }
         }
     }
@@ -224,14 +224,6 @@ function Reload-ConfigTokenFromDisk {
 }
 
 function Acquire-TokenFromCli([string]$EnvUrl, [string]$AuthMode, [bool]$ForceRefresh = $false) {
-    $tryEnv = {
-        $t = Clean-BearerToken $env:DV_TOKEN
-        if (-not $t) { return $null }
-        $chk = Validate-JwtForDataverse $t $EnvUrl 'DV_TOKEN env'
-        if (-not $chk.Ok) { throw $chk.Reason }
-        return @{ Value = $t; Source = 'DV_TOKEN env'; Aud = $chk.Aud }
-    }
-
     $tryConfig = {
         $raw = if ($ForceRefresh) { Reload-ConfigTokenFromDisk } else { $Script:ConfigToken }
         $t = Clean-BearerToken $raw
@@ -255,9 +247,7 @@ function Acquire-TokenFromCli([string]$EnvUrl, [string]$AuthMode, [bool]$ForceRe
     }
 
     if ($AuthMode -eq 'env') {
-        $t = & $tryEnv
-        if (-not $t) { throw 'DV_TOKEN env var is not set.' }
-        return $t
+        throw 'Environment-variable token auth (-Auth env / DV_TOKEN) was removed. Run `az login` (-Auth az or auto), or set "token" in dev-server.config.json.'
     }
     if ($AuthMode -eq 'config') {
         $t = & $tryConfig
@@ -265,12 +255,10 @@ function Acquire-TokenFromCli([string]$EnvUrl, [string]$AuthMode, [bool]$ForceRe
         return $t
     }
     if ($AuthMode -eq 'pac') {
-        throw 'PAC CLI (pac auth token) was removed because PAC CLI 2.x only issues Power Platform API tokens. Run `az login` (-Auth az or auto), or set "token" in dev-server.config.json / DV_TOKEN.'
+        throw 'PAC CLI (pac auth token) was removed because PAC CLI 2.x only issues Power Platform API tokens. Run `az login` (-Auth az or auto), or set "token" in dev-server.config.json.'
     }
     if ($AuthMode -eq 'az') { return (& $tryAz) }
 
-    $envTok = & $tryEnv
-    if ($envTok) { return $envTok }
     $cfgTok = & $tryConfig
     if ($cfgTok) { return $cfgTok }
 
@@ -628,7 +616,7 @@ function Invoke-DataverseProxy($Req, $Res, [string]$RawUrl, [string]$EnvUrl, [st
                 $wwwAuth = if ($proxyRes.Headers.WwwAuthenticate.Count -gt 0) { ", www-authenticate: $($proxyRes.Headers.WwwAuthenticate -join ', ')" } else { '' }
                 $srcInfo = if ($Script:CachedToken -and $Script:CachedToken.Source) { $Script:CachedToken.Source } else { $AuthMode }
                 $audInfo = if ($Script:CachedToken -and $Script:CachedToken.Aud) { ", aud: $($Script:CachedToken.Aud)" } else { '' }
-                $msg = "Dataverse returned HTTP 401 Unauthorized (token source: $srcInfo$audInfo, target: $EnvUrl$wwwAuth). Run ``az login`` with ``-Auth az`` (or set a token in dev-server.config.json / DV_TOKEN) and click Test & Retry Connection."
+                $msg = "Dataverse returned HTTP 401 Unauthorized (token source: $srcInfo$audInfo, target: $EnvUrl$wwwAuth). Run ``az login`` with ``-Auth az`` (or set a token in dev-server.config.json) and click Test & Retry Connection."
                 $respBytes = [System.Text.Encoding]::UTF8.GetBytes((@{ error = @{ message = $msg } } | ConvertTo-Json -Compress))
                 $ct = 'application/json; charset=utf-8'
             }

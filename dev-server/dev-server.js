@@ -4,7 +4,7 @@
  *
  * Serves dvot_host.html and local dvot_*.html files on http://127.0.0.1:8787
  * and proxies /api/data/* requests server-side to Dataverse using a locally acquired
- * OAuth Bearer token (via `az account get-access-token`, JSON config, or DV_TOKEN).
+ * OAuth Bearer token (via `az account get-access-token` or JSON config `"token"`).
  *
  * No credentials or tokens are ever passed to or stored in the browser.
  *
@@ -283,7 +283,7 @@ function validateJwtForDataverse(token, envUrl, sourceLabel = 'token') {
       ok: false,
       aud: String(claims.aud || ''),
       claims,
-      reason: `Token from ${sourceLabel} expired at ${new Date(claims.exp * 1000).toISOString()}. Re-authenticate (\`az login\`) or update your token in \`dev-server.config.json\` / \`DV_TOKEN\`.`
+      reason: `Token from ${sourceLabel} expired at ${new Date(claims.exp * 1000).toISOString()}. Re-authenticate (\`az login\`) or update your token in \`dev-server.config.json\`.`
     };
   }
 
@@ -295,7 +295,7 @@ function validateJwtForDataverse(token, envUrl, sourceLabel = 'token') {
       return norm === targetOrigin || norm === '00000007-0000-0000-c000-000000000000';
     });
     if (!matchesTarget) {
-      const fixHint = `Run \`az login\` and start with \`--auth az\`, or provide a Dataverse org token for '${envUrl}' in \`dev-server.config.json\` / \`DV_TOKEN\`.`;
+      const fixHint = `Run \`az login\` and start with \`--auth az\`, or provide a Dataverse org token for '${envUrl}' in \`dev-server.config.json\`.`;
       return {
         ok: false,
         aud: rawAuds.join(', '),
@@ -323,14 +323,6 @@ function reloadConfigTokenFromDisk(opts) {
 function acquireToken(opts, forceRefresh = false) {
   const { envUrl, auth: authMode } = opts;
 
-  const tryEnv = () => {
-    const t = (process.env.DV_TOKEN || '').trim().replace(/^Bearer\s+/i, '');
-    if (!t) return null;
-    const chk = validateJwtForDataverse(t, envUrl, 'DV_TOKEN env');
-    if (!chk.ok) throw new Error(chk.reason);
-    return { value: t, source: 'DV_TOKEN env', aud: chk.aud };
-  };
-
   const tryConfig = () => {
     const raw = forceRefresh ? reloadConfigTokenFromDisk(opts) : (opts.configToken || '');
     const t = String(raw || '').trim().replace(/^Bearer\s+/i, '');
@@ -352,9 +344,7 @@ function acquireToken(opts, forceRefresh = false) {
   };
 
   if (authMode === 'env') {
-    const t = tryEnv();
-    if (!t) throw new Error('DV_TOKEN env var is not set.');
-    return t;
+    throw new Error('Environment-variable token auth (--auth env / DV_TOKEN) was removed. Run `az login` (`--auth az` or `auto`), or set `"token"` in `dev-server.config.json`.');
   }
   if (authMode === 'config') {
     const t = tryConfig();
@@ -362,13 +352,11 @@ function acquireToken(opts, forceRefresh = false) {
     return t;
   }
   if (authMode === 'pac') {
-    throw new Error('PAC CLI (`pac auth token`) was removed because PAC CLI 2.x only issues Power Platform API tokens. Run `az login` (`--auth az` or `auto`), or set `"token"` in `dev-server.config.json` / `DV_TOKEN`.');
+    throw new Error('PAC CLI (`pac auth token`) was removed because PAC CLI 2.x only issues Power Platform API tokens. Run `az login` (`--auth az` or `auto`), or set `"token"` in `dev-server.config.json`.');
   }
   if (authMode === 'az') return tryAz();
 
-  // Auto order: DV_TOKEN -> config JSON token -> az
-  const envTok = tryEnv();
-  if (envTok) return envTok;
+  // Auto order: config JSON token -> az
   const cfgTok = tryConfig();
   if (cfgTok) return cfgTok;
 
@@ -747,7 +735,7 @@ function proxyToDataverse(req, res, opts, reqBodyBuffer, retried = false, onLogD
         } else {
           const wwwAuth = proxyRes.headers['www-authenticate'] ? `, www-authenticate: ${proxyRes.headers['www-authenticate']}` : '';
           const audInfo = cachedToken?.aud ? `, aud: ${cachedToken.aud}` : '';
-          const msg = `Dataverse returned HTTP 401 Unauthorized (token source: ${cachedToken?.source || opts.auth}${audInfo}, target: ${opts.envUrl}${wwwAuth}). Run \`az login\` with \`--auth az\` (or set a token in \`dev-server.config.json\` / \`DV_TOKEN\`) and click Test & Retry Connection.`;
+          const msg = `Dataverse returned HTTP 401 Unauthorized (token source: ${cachedToken?.source || opts.auth}${audInfo}, target: ${opts.envUrl}${wwwAuth}). Run \`az login\` with \`--auth az\` (or set a token in \`dev-server.config.json\`) and click Test & Retry Connection.`;
           const out = Buffer.from(JSON.stringify({ error: { message: msg } }), 'utf8');
           respHdrs['content-type'] = 'application/json; charset=utf-8';
           respHdrs['content-length'] = out.length;
@@ -910,13 +898,13 @@ if (require.main === module) {
 Dataverse Open Tools — Local Dev Server & Auth Proxy
 
 Usage:
-  node dev-server/dev-server.js [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|az|env|config] [--local-only]
+  node dev-server/dev-server.js [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|az|config] [--local-only]
 
 Options:
   --env <val>       Target Dataverse org URL or named environment in dev-server.config.json (starts in --local-only mode if omitted)
   --config <path>   Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
   --port <num>      Local HTTP port (default: 8787)
-  --auth <mode>     Token source: auto (default), az (\`az account get-access-token\`), config (JSON token), or env (DV_TOKEN)
+  --auth <mode>     Token source: auto (default), az (\`az account get-access-token\`), or config (JSON token)
   --policy <mode>   Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
   --read-only       Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
   --allow-origin    Allowed browser Origin(s), comma-separated or repeatable (default: localhost, 127.0.0.1, dataverseopentools.github.io)

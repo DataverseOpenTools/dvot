@@ -168,13 +168,13 @@ internal static class Program
 Dataverse Open Tools — Local C# (.NET) Dev Server & Auth Proxy
 
 Usage:
-  dotnet run --project dev-server -- [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|az|env|config] [--local-only]
+  dotnet run --project dev-server -- [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|az|config] [--local-only]
 
 Options:
   --env <val>       Target Dataverse org URL or named environment in dev-server.config.json (starts in --local-only mode if omitted)
   --config <path>   Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
   --port <num>      Local HTTP port (default: 8787)
-  --auth <mode>     Token source: auto (default), az (`az account get-access-token`), config (JSON token), or env (DV_TOKEN)
+  --auth <mode>     Token source: auto (default), az (`az account get-access-token`), or config (JSON token)
   --policy <mode>   Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
   --read-only       Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
   --allow-origin    Allowed browser Origin(s), comma-separated or repeatable (default: localhost, 127.0.0.1, dataverseopentools.github.io)
@@ -561,7 +561,7 @@ Options:
             if (expTime <= DateTimeOffset.UtcNow.AddSeconds(15))
             {
                 var expAud = claims["aud"]?.ToString() ?? "";
-                return (false, expAud, $"Token from {sourceLabel} expired at {expTime:O}. Re-authenticate (`az login`) or update your token in `dev-server.config.json` / `DV_TOKEN`.");
+                return (false, expAud, $"Token from {sourceLabel} expired at {expTime:O}. Re-authenticate (`az login`) or update your token in `dev-server.config.json`.");
             }
         }
 
@@ -592,7 +592,7 @@ Options:
             });
             if (!matched)
             {
-                var fixHint = $"Run `az login` and start with `--auth az`, or provide a Dataverse org token for '{envUrl}' in `dev-server.config.json` / `DV_TOKEN`.";
+                var fixHint = $"Run `az login` and start with `--auth az`, or provide a Dataverse org token for '{envUrl}' in `dev-server.config.json`.";
                 return (false, joinedAud, $"Token from {sourceLabel} has audience '{joinedAud}' which does not match target Dataverse URL '{envUrl}'. {fixHint}");
             }
         }
@@ -633,15 +633,6 @@ Options:
         var envUrl = opts.EnvUrl;
         var authMode = opts.Auth;
 
-        (string Value, string Source, string Aud)? TryEnv()
-        {
-            var raw = CleanBearer(Environment.GetEnvironmentVariable("DV_TOKEN"));
-            if (string.IsNullOrEmpty(raw)) return null;
-            var chk = ValidateJwtForDataverse(raw, envUrl, "DV_TOKEN env");
-            if (!chk.Ok) throw new InvalidOperationException(chk.Reason);
-            return (raw, "DV_TOKEN env", chk.Aud);
-        }
-
         (string Value, string Source, string Aud)? TryConfig()
         {
             var raw = CleanBearer(forceRefresh ? ReloadConfigTokenFromDisk(opts) : opts.ConfigToken);
@@ -665,14 +656,13 @@ Options:
             return (jwt, "az account get-access-token", chk.Aud);
         }
 
-        if (authMode == "env") return TryEnv() ?? throw new InvalidOperationException("DV_TOKEN env var is not set.");
+        if (authMode == "env")
+            throw new InvalidOperationException("Environment-variable token auth (--auth env / DV_TOKEN) was removed. Run `az login` (`--auth az` or `auto`), or set `\"token\"` in `dev-server.config.json`.");
         if (authMode == "config") return TryConfig() ?? throw new InvalidOperationException("No token/bearerToken found in JSON config.");
         if (authMode == "pac")
-            throw new InvalidOperationException("PAC CLI (`pac auth token`) was removed because PAC CLI 2.x only issues Power Platform API tokens. Run `az login` (`--auth az` or `auto`), or set `\"token\"` in `dev-server.config.json` / `DV_TOKEN`.");
+            throw new InvalidOperationException("PAC CLI (`pac auth token`) was removed because PAC CLI 2.x only issues Power Platform API tokens. Run `az login` (`--auth az` or `auto`), or set `\"token\"` in `dev-server.config.json`.");
         if (authMode == "az") return TryAz();
 
-        var envTok = TryEnv();
-        if (envTok is not null) return envTok;
         var cfgTok = TryConfig();
         if (cfgTok is not null) return cfgTok;
 
@@ -1240,7 +1230,7 @@ Options:
                 var cachedAud = cached?.Aud ?? "";
                 var audInfo = cachedAud.Length > 0 ? $", aud: {cachedAud}" : "";
                 var srcInfo = cached?.Source ?? opts.Auth;
-                var err401Msg = $"Dataverse returned HTTP 401 Unauthorized (token source: {srcInfo}{audInfo}, target: {opts.EnvUrl}{wwwAuth}). Run `az login` with `--auth az` (or set a token in `dev-server.config.json` / `DV_TOKEN`) and click Test & Retry Connection.";
+                var err401Msg = $"Dataverse returned HTTP 401 Unauthorized (token source: {srcInfo}{audInfo}, target: {opts.EnvUrl}{wwwAuth}). Run `az login` with `--auth az` (or set a token in `dev-server.config.json`) and click Test & Retry Connection.";
                 respBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = new { message = err401Msg } }));
                 contentType = "application/json; charset=utf-8";
             }
