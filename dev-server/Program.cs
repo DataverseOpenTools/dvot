@@ -43,6 +43,7 @@ internal static class Program
         public string ConfigFile { get; set; } = "";
         public string ConfigFullPath { get; set; } = "";
         public string ActiveEnvName { get; set; } = "";
+        public string CliToken { get; set; } = "";
         public string ConfigToken { get; set; } = "";
         public string EnvUrl { get; set; } = "";
         public int Port { get; set; } = 8787;
@@ -168,13 +169,14 @@ internal static class Program
 Dataverse Open Tools — Local C# (.NET) Dev Server & Auth Proxy
 
 Usage:
-  dotnet run --project dev-server -- [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|az|config] [--local-only]
+  dotnet run --project dev-server -- [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|az] [--token <jwt>] [--local-only]
 
 Options:
   --env <val>       Target Dataverse org URL or named environment in dev-server.config.json (starts in --local-only mode if omitted)
   --config <path>   Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
   --port <num>      Local HTTP port (default: 8787)
-  --auth <mode>     Token source: auto (default), az (`az account get-access-token`), or config (JSON token)
+  --auth <mode>     Token source: auto (default: CLI --token -> JSON config "token" -> az) or az (`az account get-access-token`)
+  --token <jwt>     Optional Bearer token override (falls back to JSON config "token" if omitted)
   --policy <mode>   Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
   --read-only       Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
   --allow-origin    Allowed browser Origin(s), comma-separated or repeatable (default: localhost, 127.0.0.1, dataverseopentools.github.io)
@@ -291,6 +293,7 @@ Options:
         var rawEnv = "";
         int? cliPort = null;
         var cliAuth = "";
+        var cliToken = "";
         var cliLog = "";
         bool? cliLocalOnly = null;
         bool? cliReadOnly = null;
@@ -333,6 +336,8 @@ Options:
             else if (arg.StartsWith("--port=")) cliPort = int.TryParse(arg[7..], out var pv2) && pv2 > 0 ? pv2 : null;
             else if (arg == "--auth" && i + 1 < args.Length) cliAuth = args[++i].Trim().ToLowerInvariant();
             else if (arg.StartsWith("--auth=")) cliAuth = arg[7..].Trim().ToLowerInvariant();
+            else if (arg == "--token" && i + 1 < args.Length) cliToken = args[++i];
+            else if (arg.StartsWith("--token=")) cliToken = arg[8..];
             else if (arg == "--policy" && i + 1 < args.Length) cliPolicy = args[++i].Trim().ToLowerInvariant();
             else if (arg.StartsWith("--policy=", StringComparison.Ordinal)) cliPolicy = arg[9..].Trim().ToLowerInvariant();
             else if (arg == "--allow-origin" && i + 1 < args.Length) cliOrigins.AddRange(ParseOriginsList(args[++i]));
@@ -429,6 +434,7 @@ Options:
             ConfigFile = loadedCfg is not null ? Path.GetRelativePath(rootDir, loadedCfg.Value.Path) : "",
             ConfigFullPath = loadedCfg is not null ? loadedCfg.Value.Path : "",
             ActiveEnvName = activeEnvName,
+            CliToken = CleanBearer(cliToken),
             ConfigToken = CleanBearer(rawCfgToken),
             EnvUrl = NormalizeEnvUrl(rawResolvedUrl),
             Port = resolvedPort,
@@ -633,8 +639,15 @@ Options:
         var envUrl = opts.EnvUrl;
         var authMode = opts.Auth;
 
-        (string Value, string Source, string Aud)? TryConfig()
+        (string Value, string Source, string Aud)? TryStaticToken()
         {
+            var cliTok = CleanBearer(opts.CliToken);
+            if (!string.IsNullOrEmpty(cliTok))
+            {
+                var chkCli = ValidateJwtForDataverse(cliTok, envUrl, "CLI --token");
+                if (!chkCli.Ok) throw new InvalidOperationException(chkCli.Reason);
+                return (cliTok, "CLI --token", chkCli.Aud);
+            }
             var raw = CleanBearer(forceRefresh ? ReloadConfigTokenFromDisk(opts) : opts.ConfigToken);
             if (string.IsNullOrEmpty(raw)) return null;
             var srcName = string.IsNullOrEmpty(opts.ConfigFile) ? "dev-server.config.json" : opts.ConfigFile;
@@ -657,14 +670,15 @@ Options:
         }
 
         if (authMode == "env")
-            throw new InvalidOperationException("Environment-variable token auth (--auth env / DV_TOKEN) was removed. Run `az login` (`--auth az` or `auto`), or set `\"token\"` in `dev-server.config.json`.");
-        if (authMode == "config") return TryConfig() ?? throw new InvalidOperationException("No token/bearerToken found in JSON config.");
+            throw new InvalidOperationException("Environment-variable token auth (--auth env / DV_TOKEN) was removed. Use `--auth az` or pass `--token` / `dev-server.config.json` `\"token\"`.");
+        if (authMode == "config")
+            throw new InvalidOperationException("`--auth config` was removed — pass `--token <jwt>` on CLI or set `\"token\"` in `dev-server.config.json` as fallback (`--auth auto`), or use `--auth az`.");
         if (authMode == "pac")
-            throw new InvalidOperationException("PAC CLI (`pac auth token`) was removed because PAC CLI 2.x only issues Power Platform API tokens. Run `az login` (`--auth az` or `auto`), or set `\"token\"` in `dev-server.config.json`.");
+            throw new InvalidOperationException("PAC CLI (`pac auth token`) was removed because PAC CLI 2.x only issues Power Platform API tokens. Use `--auth az` or pass `--token` / `dev-server.config.json` `\"token\"`.");
         if (authMode == "az") return TryAz();
 
-        var cfgTok = TryConfig();
-        if (cfgTok is not null) return cfgTok;
+        var tok = TryStaticToken();
+        if (tok is not null) return tok;
 
         return TryAz();
     }

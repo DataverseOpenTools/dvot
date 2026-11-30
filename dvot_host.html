@@ -835,7 +835,7 @@
             <strong>Next steps to resolve local CLI auth / 401 errors:</strong>
             <ol>
               <li><strong>Azure CLI (recommended):</strong> Run <code>az login</code> in your terminal, ensure your proxy uses <code>--auth auto</code> or <code>--auth az</code> (<code>-Auth az</code> in PowerShell), then click <strong>Test &amp; Retry Connection</strong>. <em>(Missing <code>az</code>? Install via <code>brew install azure-cli</code> or <code>winget install Microsoft.AzureCLI</code>.)</em></li>
-              <li><strong>Static Token:</strong> Paste an org-scoped Bearer token into <code>"token"</code> in <code>dev-server.config.json</code>, then click <strong>Test &amp; Retry Connection</strong>.</li>
+              <li><strong>Static Token:</strong> Pass <code>--token &lt;jwt&gt;</code> on startup or paste an org-scoped Bearer token into <code>"token"</code> in <code>dev-server.config.json</code>, then click <strong>Test &amp; Retry Connection</strong>.</li>
             </ol>
             <div class="modal-doc-links">
               <a href="https://dataverseopentools.github.io/setup/#troubleshooting" target="_blank" rel="noopener noreferrer">401 &amp; Auth Troubleshooting &rarr;</a>

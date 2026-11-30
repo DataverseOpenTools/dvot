@@ -86,6 +86,7 @@ function parseArgs(argv) {
     rawEnv: '',
     port: null,
     auth: '',
+    token: '',
     logMode: '',
     localOnly: null,
     readOnly: null,
@@ -126,6 +127,8 @@ function parseArgs(argv) {
     else if (arg.startsWith('--port=')) cli.port = parseInt(arg.slice(7), 10) || null;
     else if (arg === '--auth' && argv[i + 1]) cli.auth = argv[++i].toLowerCase();
     else if (arg.startsWith('--auth=')) cli.auth = arg.slice(7).toLowerCase();
+    else if (arg === '--token' && argv[i + 1]) cli.token = argv[++i];
+    else if (arg.startsWith('--token=')) cli.token = arg.slice(8);
     else if (arg === '--policy' && argv[i + 1]) cli.policy = argv[++i].trim().toLowerCase();
     else if (arg.startsWith('--policy=')) cli.policy = arg.slice(9).trim().toLowerCase();
     else if (arg === '--allow-origin' && argv[i + 1]) cli.allowOrigins.push(...parseOriginsList(argv[++i]));
@@ -168,6 +171,10 @@ function parseArgs(argv) {
     ? (profile.url || profile.envUrl || profile.env || '')
     : (requestedEnv || cfg.envUrl || cfg.env || '');
 
+  const rawCliToken = String(cli.token || '')
+    .trim()
+    .replace(/^Bearer\s+/i, '');
+
   const rawCfgToken = (profile?.token || profile?.bearerToken || cfg.token || cfg.bearerToken || '')
     .toString()
     .trim()
@@ -196,6 +203,7 @@ function parseArgs(argv) {
     configFile: loadedCfg ? path.relative(ROOT_DIR, loadedCfg.path) : '',
     configFullPath: loadedCfg ? loadedCfg.path : '',
     activeEnvName,
+    cliToken: rawCliToken,
     configToken: rawCfgToken,
     envUrl: rawResolvedEnv ? normalizeEnvUrl(rawResolvedEnv) : '',
     port,
@@ -323,7 +331,13 @@ function reloadConfigTokenFromDisk(opts) {
 function acquireToken(opts, forceRefresh = false) {
   const { envUrl, auth: authMode } = opts;
 
-  const tryConfig = () => {
+  const tryStaticToken = () => {
+    const cliTok = String(opts.cliToken || '').trim().replace(/^Bearer\s+/i, '');
+    if (cliTok) {
+      const chk = validateJwtForDataverse(cliTok, envUrl, 'CLI --token');
+      if (!chk.ok) throw new Error(chk.reason);
+      return { value: cliTok, source: 'CLI --token', aud: chk.aud };
+    }
     const raw = forceRefresh ? reloadConfigTokenFromDisk(opts) : (opts.configToken || '');
     const t = String(raw || '').trim().replace(/^Bearer\s+/i, '');
     if (!t) return null;
@@ -344,21 +358,19 @@ function acquireToken(opts, forceRefresh = false) {
   };
 
   if (authMode === 'env') {
-    throw new Error('Environment-variable token auth (--auth env / DV_TOKEN) was removed. Run `az login` (`--auth az` or `auto`), or set `"token"` in `dev-server.config.json`.');
+    throw new Error('Environment-variable token auth (--auth env / DV_TOKEN) was removed. Use `--auth az` or pass `--token` / `dev-server.config.json` `"token"`.');
   }
   if (authMode === 'config') {
-    const t = tryConfig();
-    if (!t) throw new Error('No token/bearerToken found in JSON config.');
-    return t;
+    throw new Error('`--auth config` was removed — pass `--token <jwt>` on CLI or set `"token"` in `dev-server.config.json` as fallback (`--auth auto`), or use `--auth az`.');
   }
   if (authMode === 'pac') {
-    throw new Error('PAC CLI (`pac auth token`) was removed because PAC CLI 2.x only issues Power Platform API tokens. Run `az login` (`--auth az` or `auto`), or set `"token"` in `dev-server.config.json`.');
+    throw new Error('PAC CLI (`pac auth token`) was removed because PAC CLI 2.x only issues Power Platform API tokens. Use `--auth az` or pass `--token` / `dev-server.config.json` `"token"`.');
   }
   if (authMode === 'az') return tryAz();
 
-  // Auto order: config JSON token -> az
-  const cfgTok = tryConfig();
-  if (cfgTok) return cfgTok;
+  // Auto order: CLI --token -> dev-server.config.json "token" fallback -> az
+  const tok = tryStaticToken();
+  if (tok) return tok;
 
   return tryAz();
 }
@@ -898,13 +910,14 @@ if (require.main === module) {
 Dataverse Open Tools — Local Dev Server & Auth Proxy
 
 Usage:
-  node dev-server/dev-server.js [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|az|config] [--local-only]
+  node dev-server/dev-server.js [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|az] [--token <jwt>] [--local-only]
 
 Options:
   --env <val>       Target Dataverse org URL or named environment in dev-server.config.json (starts in --local-only mode if omitted)
   --config <path>   Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
   --port <num>      Local HTTP port (default: 8787)
-  --auth <mode>     Token source: auto (default), az (\`az account get-access-token\`), or config (JSON token)
+  --auth <mode>     Token source: auto (default: CLI --token -> JSON config "token" -> az) or az (\`az account get-access-token\`)
+  --token <jwt>     Optional Bearer token override (falls back to JSON config "token" if omitted)
   --policy <mode>   Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
   --read-only       Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
   --allow-origin    Allowed browser Origin(s), comma-separated or repeatable (default: localhost, 127.0.0.1, dataverseopentools.github.io)

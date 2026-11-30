@@ -110,7 +110,7 @@ for (const f of ['dev-server/dev-server.js', 'dev-server/Program.cs', 'dev-serve
   assert(txt.includes('minSecurityPolicy') && txt.includes('allowedOrigins') && /readOnly|ReadOnly/i.test(txt), `${f} missing server-side trust/origin controls`);
   assert(/gzip|GZipStream/i.test(txt) && /uncompressed|Uncompressed/.test(txt), `${f} missing gzip / --uncompressed bundle support`);
   assert(/ValidateJwtForDataverse|Validate-JwtForDataverse|validateJwtForDataverse/.test(txt), `${f} missing JWT audience/expiry validation`);
-  assert(txt.includes('az account get-access-token'), `${f} missing Azure CLI token support`);
+  assert(txt.includes('az account get-access-token') && /--token|-Token/.test(txt), `${f} missing Azure CLI / --token support`);
   assert(!/TryPac|tryPac|Resolve-PacExecutable|Detect-PacOrgUrl|DetectPacOrgUrl|detectPacOrgUrl|tryEnv|TryEnv/.test(txt) && !txt.includes('microsoft-isvexptools.powerplatform-vscode'), `${f} should not rely on removed PAC CLI or env-token auth`);
   assert(txt.includes('dvot_all_in_one.html') && /--build-all-in-one|-BuildAllInOne/.test(txt), `${f} missing All-in-One bundle option`);
 }
@@ -473,8 +473,8 @@ const recentTools = [
   assert.strictEqual(expFail.ok, false);
   assert(expFail.reason.includes('expired'));
 
-  // Removed --auth pac and --auth env should return actionable 401 errors via proxy
-  for (const legacyAuth of ['pac', 'env']) {
+  // Removed --auth pac, --auth env, and --auth config should return actionable 401 errors via proxy
+  for (const legacyAuth of ['pac', 'env', 'config']) {
     const legacySrv = ds.createDevServer({
       envUrl: 'https://org.crm.dynamics.com',
       port: 0,
@@ -489,17 +489,17 @@ const recentTools = [
       const rLegacy = await reqHttpOn(legacySrv.address().port, 'GET', '/api/data/v9.2/WhoAmI');
       assert.strictEqual(rLegacy.status, 401);
       const legacyMsg = JSON.parse(rLegacy.body).error.message;
-      assert(/removed/i.test(legacyMsg) && legacyMsg.includes('az login'), `Unexpected ${legacyAuth} removal msg: ${legacyMsg}`);
+      assert(/removed/i.test(legacyMsg) && legacyMsg.includes('--auth az'), `Unexpected ${legacyAuth} removal msg: ${legacyMsg}`);
     } finally {
       await new Promise(resolve => legacySrv.close(resolve));
     }
   }
 
-  // HTTP 401 diagnostic check when token audience mismatches target Dataverse URL
+  // HTTP 401 diagnostic check when token audience mismatches target Dataverse URL (configToken fallback & cliToken override)
   const badAudSrv = ds.createDevServer({
     envUrl: 'https://org.crm.dynamics.com',
     port: 0,
-    auth: 'config',
+    auth: 'auto',
     configToken: makeFakeJwt({ aud: 'https://api.powerplatform.com', exp: futExp }),
     logMode: 'quiet',
     localOnly: false,
@@ -515,6 +515,28 @@ const recentTools = [
     assert(bodyMsg.includes('audience') && bodyMsg.includes('--auth az'), `Expected actionable 401 message, got: ${bodyMsg}`);
   } finally {
     await new Promise(resolve => badAudSrv.close(resolve));
+  }
+
+  // CLI --token must override config.json token fallback
+  const cliTokSrv = ds.createDevServer({
+    envUrl: 'https://org.crm.dynamics.com',
+    port: 0,
+    auth: 'auto',
+    cliToken: makeFakeJwt({ aud: 'https://other.crm.dynamics.com', exp: futExp }),
+    configToken: makeFakeJwt({ aud: 'https://api.powerplatform.com', exp: futExp }),
+    logMode: 'quiet',
+    localOnly: false,
+    readOnly: false,
+    allowedOrigins: ['http://127.0.0.1']
+  });
+  await new Promise((resolve, reject) => cliTokSrv.listen(0, '127.0.0.1', err => (err ? reject(err) : resolve())));
+  try {
+    const rCli = await reqHttpOn(cliTokSrv.address().port, 'GET', '/api/data/v9.2/WhoAmI');
+    assert.strictEqual(rCli.status, 401);
+    const cliMsg = JSON.parse(rCli.body).error.message;
+    assert(cliMsg.includes('CLI --token') && cliMsg.includes('other.crm.dynamics.com'), `Expected CLI --token precedence, got: ${cliMsg}`);
+  } finally {
+    await new Promise(resolve => cliTokSrv.close(resolve));
   }
   console.log('PASS: JWT audience/expiry validation & actionable 401 diagnostics verified');
 

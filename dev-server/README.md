@@ -125,7 +125,7 @@ Every field is optional:
 | `defaultEnvironment` | Top-level | `""` | Profile key under `environments` to use when started without `--env` / `-Env`. |
 | `env` / `envUrl` | Top-level | `""` | Direct Dataverse URL when you only target one environment (no `environments` block needed). |
 | `port` | Top-level or Profile | `8787` | Local HTTP port (`http://127.0.0.1:<port>`). |
-| `auth` | Top-level or Profile | `"auto"` | Bearer token source: `"auto"`, `"az"`, or `"config"`. |
+| `auth` | Top-level or Profile | `"auto"` | Bearer token source: `"auto"` (CLI `--token` / config `"token"` -> Azure CLI) or `"az"` (always Azure CLI). |
 | `logMode` | Top-level or Profile | `"api"` | Console request log filter: `"api"` (`/api/data/*` + errors), `"all"` (static files too), or `"quiet"` (errors only). |
 | `localOnly` | Top-level or Profile | `false` | If `true`, serves HTML tools from disk without proxying calls to Dataverse. |
 | `readOnly` | Top-level or Profile | `false` | If `true`, the proxy rejects all mutating Dataverse calls (`POST`, `PATCH`, `PUT`, `DELETE`) with HTTP `403`, allowing `GET`/`HEAD` only. |
@@ -152,9 +152,8 @@ In addition to the browser-side Host Security Gateway in `dvot_host.html`, the l
 
 | Mode | Token Source & Behavior | On HTTP `401` Expiry | Best Used When |
 |---|---|---|---|
-| **`auto`** *(default)* | Checks in order: JSON config `token`/`bearerToken` → `az account get-access-token`. | Retries with a fresh token from the active source. | You want zero setup and automatic fallback. |
-| **`az`** | Runs `az account get-access-token --resource <url> --query accessToken -o tsv` scoped strictly to the target org URL. | Fetches a fresh token from Azure CLI (`az login`). | Working across multiple tenants/environments or with service principals. |
-| **`config`** | Reads strictly `"token"` / `"bearerToken"` from `dev-server.config.json` (fails if empty; never runs `az`). | Re-reads `dev-server.config.json` from disk so you can paste a fresh token without restarting. | Azure CLI is unavailable and you supply tokens manually. |
+| **`auto`** *(default)* | Checks CLI `--token` (`-Token`), then falls back to `dev-server.config.json` `"token"`/`"bearerToken"`, then runs `az account get-access-token`. | Re-reads `dev-server.config.json` `"token"` or fetches a fresh token from Azure CLI. | Normal day-to-day use (CLI params override `dev-server.config.json` fallback cleanly). |
+| **`az`** | Always runs `az account get-access-token --resource <url> --query accessToken -o tsv` scoped strictly to the target org URL (ignores any `"token"` in config). | Fetches a fresh token from Azure CLI (`az login`). | You want to guarantee Azure CLI auth even if a profile or top-level config contains a static token. |
 
 ---
 
@@ -164,7 +163,8 @@ In addition to the browser-side Host Security Gateway in `dvot_host.html`, the l
 | `--env <url\|profile>` | `-Env <url\|profile>` | Target Dataverse org URL or named profile in config JSON (starts in `--local-only` mode if omitted) |
 | `--config <path>` | `-Config <path>` | Explicit path to JSON config (defaults to `./dev-server.config.json` or `dev-server/dev-server.config.json`) |
 | `--port <num>` | `-Port <num>` | Local HTTP port (default `8787`) |
-| `--auth auto\|az\|config` | `-Auth auto\|az\|config` | Bearer token source |
+| `--auth auto\|az` | `-Auth auto\|az` | Bearer token mode (`auto` uses `--token` / config `"token"` fallback -> `az`; `az` forces Azure CLI) |
+| `--token <jwt>` | `-Token <jwt>` | Optional Bearer token override (falls back to JSON config `"token"` if omitted) |
 | `--policy audit\|safe\|strict\|read-only` | `-Policy audit\|safe\|strict\|read-only` | Server-side minimum security policy floor |
 | `--read-only` | `-ReadOnly` | Block all mutating Dataverse API calls (`POST`/`PATCH`/`PUT`/`DELETE`) at proxy |
 | `--allow-origin <origins>` | `-AllowOrigin <origins>` | Allowed browser `Origin` headers (comma-separated) |

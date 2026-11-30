@@ -18,6 +18,7 @@ param(
     [int]$Port = 0,
     [ValidateSet('', 'auto', 'pac', 'az', 'env', 'config')]
     [string]$Auth = $(if ($env:DV_AUTH_MODE) { '' } else { '' }),
+    [string]$Token = '',
     [ValidateSet('', 'api', 'all', 'quiet')]
     [string]$LogMode = '',
     [switch]$Quiet,
@@ -71,6 +72,8 @@ if ($ExtraArgs) {
         elseif ($a.StartsWith('--port=')) { $Port = [int]$a.Substring(7) }
         elseif ($a -eq '--auth' -and ($i + 1) -lt $ExtraArgs.Count) { $Auth = $ExtraArgs[++$i].ToLowerInvariant() }
         elseif ($a.StartsWith('--auth=')) { $Auth = $a.Substring(7).ToLowerInvariant() }
+        elseif ($a -eq '--token' -and ($i + 1) -lt $ExtraArgs.Count) { $Token = $ExtraArgs[++$i] }
+        elseif ($a.StartsWith('--token=')) { $Token = $a.Substring(8) }
         elseif ($a -in @('--verbose', '-v')) { $LogMode = 'all' }
         elseif ($a -in @('--quiet', '-q')) { $Quiet = $true; $LogMode = 'quiet' }
         elseif ($a -eq '--log' -and ($i + 1) -lt $ExtraArgs.Count) { $LogMode = $ExtraArgs[++$i].ToLowerInvariant() }
@@ -83,13 +86,14 @@ if ($Help) {
 Dataverse Open Tools - PowerShell Local Dev Server & Auth Proxy
 
 Usage:
-  .\dev-server\dev-server.ps1 [-Env <url|profile>] [-Config dev-server.config.json] [-Port 8787] [-Auth auto|az|config] [-Verbose|-Quiet] [-LocalOnly]
+  .\dev-server\dev-server.ps1 [-Env <url|profile>] [-Config dev-server.config.json] [-Port 8787] [-Auth auto|az] [-Token <jwt>] [-Verbose|-Quiet] [-LocalOnly]
 
 Options:
   -Env <val>        Target Dataverse org URL or named environment in dev-server.config.json (starts in -LocalOnly mode if omitted)
   -Config <path>    Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
   -Port <num>       Local HTTP port (default: 8787)
-  -Auth <mode>      Token source: auto (default), az (``az account get-access-token``), or config (JSON token)
+  -Auth <mode>      Token source: auto (default: -Token -> JSON config "token" -> az) or az (``az account get-access-token``)
+  -Token <jwt>      Optional Bearer token override (falls back to JSON config "token" if omitted)
   -Policy <mode>    Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
   -ReadOnly         Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
   -AllowOrigin      Allowed browser Origin(s), comma-separated (default: localhost, 127.0.0.1, dataverseopentools.github.io)
@@ -114,6 +118,7 @@ $RootDir = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $ToolsDir = Join-Path $RootDir 'tools'
 $Script:TokenTtlSeconds = 40 * 60
 $Script:CachedToken = $null
+$Script:CliToken = Clean-BearerToken $Token
 $Script:ConfigToken = ''
 $Script:LoadedConfigPath = ''
 $Script:ActiveEnvName = ''
@@ -224,7 +229,13 @@ function Reload-ConfigTokenFromDisk {
 }
 
 function Acquire-TokenFromCli([string]$EnvUrl, [string]$AuthMode, [bool]$ForceRefresh = $false) {
-    $tryConfig = {
+    $tryStaticToken = {
+        $cliTok = Clean-BearerToken $Script:CliToken
+        if ($cliTok) {
+            $chkCli = Validate-JwtForDataverse $cliTok $EnvUrl 'CLI -Token'
+            if (-not $chkCli.Ok) { throw $chkCli.Reason }
+            return @{ Value = $cliTok; Source = 'CLI -Token'; Aud = $chkCli.Aud }
+        }
         $raw = if ($ForceRefresh) { Reload-ConfigTokenFromDisk } else { $Script:ConfigToken }
         $t = Clean-BearerToken $raw
         if (-not $t) { return $null }
@@ -247,20 +258,18 @@ function Acquire-TokenFromCli([string]$EnvUrl, [string]$AuthMode, [bool]$ForceRe
     }
 
     if ($AuthMode -eq 'env') {
-        throw 'Environment-variable token auth (-Auth env / DV_TOKEN) was removed. Run `az login` (-Auth az or auto), or set "token" in dev-server.config.json.'
+        throw 'Environment-variable token auth (-Auth env / DV_TOKEN) was removed. Use -Auth az or pass -Token / dev-server.config.json "token".'
     }
     if ($AuthMode -eq 'config') {
-        $t = & $tryConfig
-        if (-not $t) { throw 'No token/bearerToken found in JSON config.' }
-        return $t
+        throw '-Auth config was removed - pass -Token <jwt> on CLI or set "token" in dev-server.config.json as fallback (-Auth auto), or use -Auth az.'
     }
     if ($AuthMode -eq 'pac') {
-        throw 'PAC CLI (pac auth token) was removed because PAC CLI 2.x only issues Power Platform API tokens. Run `az login` (-Auth az or auto), or set "token" in dev-server.config.json.'
+        throw 'PAC CLI (pac auth token) was removed because PAC CLI 2.x only issues Power Platform API tokens. Use -Auth az or pass -Token / dev-server.config.json "token".'
     }
     if ($AuthMode -eq 'az') { return (& $tryAz) }
 
-    $cfgTok = & $tryConfig
-    if ($cfgTok) { return $cfgTok }
+    $tok = & $tryStaticToken
+    if ($tok) { return $tok }
 
     return (& $tryAz)
 }
