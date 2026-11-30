@@ -65,6 +65,15 @@ for (const f of toolFiles) {
 console.log(`PASS: All ${toolFiles.length} tools pass syntax, manifest, CSS token, DV SDK, and bootstrap checks`);
 
 // 4. Exact manifest, site-meta, and optional index.html parity
+function canonicalTextBytes(buf) {
+  const noBom = (buf.length >= 3 && buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF) ? buf.subarray(3) : buf;
+  let crCount = 0;
+  for (let i = 0; i < noBom.length - 1; i++) {
+    if (noBom[i] === 0x0D && noBom[i + 1] === 0x0A) crCount++;
+  }
+  return noBom.length - crCount;
+}
+
 const hostActualSize = fs.statSync(path.join(ROOT, 'dvot_host.html')).size;
 for (const mItem of manifest) {
   const actual = fs.statSync(path.join(TOOLS_DIR, mItem.wrName)).size;
@@ -74,7 +83,7 @@ assert(siteMeta, 'tools/site-meta.json missing (run node dev-server/dev-server.j
 assert.strictEqual(siteMeta.hostSizeBytes, hostActualSize, `site-meta hostSizeBytes mismatch: ${siteMeta.hostSizeBytes} !== ${hostActualSize}`);
 assert.strictEqual(siteMeta.toolCount, manifest.length, `site-meta toolCount mismatch: ${siteMeta.toolCount} !== ${manifest.length}`);
 for (const d of siteMeta.devServerFiles || []) {
-  const actual = fs.statSync(path.join(ROOT, d.path)).size;
+  const actual = canonicalTextBytes(fs.readFileSync(path.join(ROOT, d.path)));
   assert.strictEqual(d.sizeBytes, actual, `site-meta devServerFiles mismatch for ${d.path}: ${d.sizeBytes} !== ${actual}`);
 }
 if (indexHtml) {
@@ -88,7 +97,7 @@ if (indexHtml) {
     assert.strictEqual(t.sizeBytes, actual, `index.html size mismatch for ${t.file}: ${t.sizeBytes} !== ${actual}`);
   }
   for (const d of devArr) {
-    const actual = fs.statSync(path.join(ROOT, d.path)).size;
+    const actual = canonicalTextBytes(fs.readFileSync(path.join(ROOT, d.path)));
     assert.strictEqual(d.sizeBytes, actual, `DEV_SERVER_FILES mismatch for ${d.path}: ${d.sizeBytes} !== ${actual}`);
   }
 }
@@ -104,6 +113,11 @@ for (const f of ['dev-server/dev-server.js', 'dev-server/Program.cs', 'dev-serve
   assert(txt.includes('microsoft-isvexptools.powerplatform-vscode'), `${f} missing VS Code PAC CLI fallback path`);
   assert(txt.includes('dvot_all_in_one.html') && /--build-all-in-one|-BuildAllInOne/.test(txt), `${f} missing All-in-One bundle option`);
 }
+const psTxt = fs.readFileSync(path.join(ROOT, 'dev-server', 'dev-server.ps1'), 'utf8');
+assert(!/[^\x00-\x7F]/.test(psTxt.replace(/^\uFEFF/, '')), 'dev-server/dev-server.ps1 contains non-ASCII characters (unsafe on Windows PowerShell 5.1 without BOM)');
+const sampleBytes = Buffer.from('abc\ndef\n', 'utf8');
+const sampleBomCrlf = Buffer.concat([Buffer.from([0xEF, 0xBB, 0xBF]), Buffer.from('abc\r\ndef\r\n', 'utf8')]);
+assert.strictEqual(canonicalTextBytes(sampleBomCrlf), canonicalTextBytes(sampleBytes), 'canonicalTextBytes must ignore UTF-8 BOM and CRLF');
 console.log('PASS: All 3 dev-servers include MSCRMCallerID, CallerObjectId, gzip bundle compression, All-in-One build, JWT validation, and trust/origin controls');
 
 // 6. Boot & CONTEXT_INIT smoke test across newest 9 tools

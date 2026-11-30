@@ -6,7 +6,7 @@
       "path": "dev-server/dev-server.ps1",
       "archivePath": "dev-server/dev-server.ps1",
       "group": "ps",
-      "sizeBytes": 52801
+      "sizeBytes": 52834
     },
     {
       "path": "dev-server/DvOpenTools.Proxy.csproj",
@@ -30,7 +30,7 @@
       "path": "dev-server/dev-server.js",
       "archivePath": "dev-server/dev-server.js",
       "group": "node",
-      "sizeBytes": 46618
+      "sizeBytes": 47105
     },
     {
       "path": "dev-server/dev-server.config.example.json",

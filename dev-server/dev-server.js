@@ -510,6 +510,18 @@ function buildToolsManifest(prefix = 'dvot_') {
   return items;
 }
 
+function canonicalTextBytes(filePath) {
+  if (!fs.existsSync(filePath)) return 0;
+  const buf = fs.readFileSync(filePath);
+  // Ignore optional UTF-8 BOM and CRLF->LF line-ending differences so git/IDE encoding settings never break site-meta parity
+  const noBom = (buf.length >= 3 && buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF) ? buf.subarray(3) : buf;
+  let crCount = 0;
+  for (let i = 0; i < noBom.length - 1; i++) {
+    if (noBom[i] === 0x0D && noBom[i + 1] === 0x0A) crCount++;
+  }
+  return noBom.length - crCount;
+}
+
 function writeSiteMeta(manifestItems) {
   const hostPath = path.join(ROOT_DIR, 'dvot_host.html');
   const devServerDefs = [
@@ -524,10 +536,10 @@ function writeSiteMeta(manifestItems) {
   const meta = {
     hostSizeBytes: fs.existsSync(hostPath) ? fs.statSync(hostPath).size : 0,
     toolCount: manifestItems.length,
-    devServerFiles: devServerDefs.map(d => {
-      const fp = path.join(ROOT_DIR, d.path);
-      return { ...d, sizeBytes: fs.existsSync(fp) ? fs.statSync(fp).size : 0 };
-    })
+    devServerFiles: devServerDefs.map(d => ({
+      ...d,
+      sizeBytes: canonicalTextBytes(path.join(ROOT_DIR, d.path))
+    }))
   };
   fs.writeFileSync(path.join(TOOLS_DIR, 'site-meta.json'), JSON.stringify(meta, null, 2) + '\n', 'utf8');
 }

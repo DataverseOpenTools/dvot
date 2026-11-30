@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Dataverse Open Tools — Zero-Install PowerShell Local Dev Server & Dataverse Auth Proxy
+    Dataverse Open Tools - Zero-Install PowerShell Local Dev Server & Dataverse Auth Proxy
 .DESCRIPTION
     Serves index.html, dvot_host.html, and tools/dvot_*.html on http://127.0.0.1:8787
     and proxies /api/data/* requests to Dataverse using locally acquired OAuth Bearer tokens
@@ -80,7 +80,7 @@ if ($ExtraArgs) {
 
 if ($Help) {
     Write-Host @"
-Dataverse Open Tools — PowerShell Local Dev Server & Auth Proxy
+Dataverse Open Tools - PowerShell Local Dev Server & Auth Proxy
 
 Usage:
   .\dev-server\dev-server.ps1 [-Env <url|profile>] [-Config dev-server.config.json] [-Port 8787] [-Auth auto|pac|az|env|config] [-Verbose|-Quiet] [-LocalOnly]
@@ -414,7 +414,7 @@ function Build-ToolsManifest([string]$Prefix = 'dvot_') {
             wrName         = $wrName
             id             = if ($meta -and $meta.id) { $meta.id } else { $fallback.ToLowerInvariant() }
             name           = if ($meta -and $meta.name) { $meta.name } else { $fallback }
-            icon           = if ($meta -and $meta.icon) { $meta.icon } else { '🔧' }
+            icon           = if ($meta -and $meta.icon) { $meta.icon } else { [char]::ConvertFromUtf32(0x1F527) }
             category       = if ($meta -and $meta.category) { $meta.category } else { 'General' }
             version        = if ($meta -and $meta.version) { $meta.version } else { '1.0.0' }
             minHostVersion = if ($meta -and $meta.PSObject.Properties['minHostVersion']) { $meta.minHostVersion } else { $null }
@@ -505,11 +505,11 @@ function Build-ToolsBundle([string]$OutPath = '', [string]$Prefix = 'dvot_', [bo
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Dataverse Open Tools — Bundled Tool Pack ($($bundleTools.Count) tools)</title>
+  <title>Dataverse Open Tools &mdash; Bundled Tool Pack ($($bundleTools.Count) tools)</title>
   <style>body{font-family:Segoe UI,system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 16px;color:#1e293b}table{width:100%;border-collapse:collapse;margin-top:16px;font-size:13px}th,td{border:1px solid #cbd5e1;padding:8px 10px;text-align:left}th{background:#f1f5f9}</style>
 </head>
 <body>
-  <h1>📦 Dataverse Open Tools — Bundled Tool Pack ($($bundleTools.Count) tools)</h1>
+  <h1>&#128230; Dataverse Open Tools &mdash; Bundled Tool Pack ($($bundleTools.Count) tools)</h1>
   <p>Upload this single HTML Web Resource alongside <code>dvot_host.html</code> (name starting with <code>dvot_</code>), or import it in the Host via <strong>Load Tool from File</strong>.$compNote</p>
   <table>
     <thead><tr><th>Tool</th><th>Source File</th><th>Category</th><th>Version</th><th>Size</th></tr></thead>
@@ -914,11 +914,11 @@ $listener.Prefixes.Add($prefixUrl)
 $listener.Start()
 
 try {
-    $trustSummary = "$(if ($ReadOnly) { 'READ-ONLY (writes blocked)' } else { 'Read/Write' }) · $(if ($MinSecurityPolicy) { "Floor: $MinSecurityPolicy" } else { 'Floor: UI-controlled' }) · Origins: $($AllowedOrigins -join ', ')"
-    Write-Host "`n⚡ Dataverse Open Tools Local Server (PowerShell) running at: ${prefixUrl}dvot_host.html"
+    $trustSummary = "$(if ($ReadOnly) { 'READ-ONLY (writes blocked)' } else { 'Read/Write' }) | $(if ($MinSecurityPolicy) { "Floor: $MinSecurityPolicy" } else { 'Floor: UI-controlled' }) | Origins: $($AllowedOrigins -join ', ')"
+    Write-Host "`n[dvot] Dataverse Open Tools Local Server (PowerShell) running at: ${prefixUrl}dvot_host.html"
     Write-Host "   Mode: $(if ($LocalOnly) { 'Local UI only (no Dataverse proxy)' } else { "Proxying /api/data/* -> $Env" })"
     Write-Host "   Trust: $trustSummary"
-    Write-Host "   Request log: $LogMode · Local tools auto-discovered: $((Get-LocalToolWebResources).Count)"
+    Write-Host "   Request log: $LogMode | Local tools auto-discovered: $((Get-LocalToolWebResources).Count)"
     Write-Host "   Press Ctrl+C to stop.`n"
 
     while ($listener.IsListening) {
