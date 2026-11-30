@@ -4,7 +4,7 @@
 .DESCRIPTION
     Serves index.html, dvot_host.html, and tools/dvot_*.html on http://127.0.0.1:8787
     and proxies /api/data/* requests to Dataverse using locally acquired OAuth Bearer tokens
-    (`pac auth token`, `az account get-access-token`, or $env:DV_TOKEN).
+    (`az account get-access-token`, JSON config, or $env:DV_TOKEN).
 .EXAMPLE
     .\dev-server\dev-server.ps1 -Env https://yourorg.crm.dynamics.com
 .EXAMPLE
@@ -83,13 +83,13 @@ if ($Help) {
 Dataverse Open Tools - PowerShell Local Dev Server & Auth Proxy
 
 Usage:
-  .\dev-server\dev-server.ps1 [-Env <url|profile>] [-Config dev-server.config.json] [-Port 8787] [-Auth auto|pac|az|env|config] [-Verbose|-Quiet] [-LocalOnly]
+  .\dev-server\dev-server.ps1 [-Env <url|profile>] [-Config dev-server.config.json] [-Port 8787] [-Auth auto|az|env|config] [-Verbose|-Quiet] [-LocalOnly]
 
 Options:
-  -Env <val>        Target Dataverse org URL or named environment in dev-server.config.json (auto-detected via ``pac auth list`` / ``pac org who`` if omitted)
+  -Env <val>        Target Dataverse org URL or named environment in dev-server.config.json (starts in -LocalOnly mode if omitted)
   -Config <path>    Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
   -Port <num>       Local HTTP port (default: 8787)
-  -Auth <mode>      Token source: auto (default), config (JSON token), pac (``pac auth token``), az (``az account get-access-token``), or env (DV_TOKEN)
+  -Auth <mode>      Token source: auto (default), az (``az account get-access-token``), config (JSON token), or env (DV_TOKEN)
   -Policy <mode>    Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
   -ReadOnly         Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
   -AllowOrigin      Allowed browser Origin(s), comma-separated (default: localhost, 127.0.0.1, dataverseopentools.github.io)
@@ -127,47 +127,6 @@ function Normalize-EnvUrl([string]$Raw) {
     } catch {
         return $s.TrimEnd('/')
     }
-}
-
-function Resolve-PacExecutable {
-    $cmd = Get-Command pac -ErrorAction SilentlyContinue
-    if ($cmd) { return $cmd.Source }
-    $candidates = @()
-    $appData = [Environment]::GetFolderPath('ApplicationData')
-    $homeDir = [Environment]::GetFolderPath('UserProfile')
-    if ($appData) {
-        $candidates += (Join-Path $appData 'Code\User\globalStorage\microsoft-isvexptools.powerplatform-vscode\pac\tools\pac.exe')
-        $candidates += (Join-Path $appData 'Code - Insiders\User\globalStorage\microsoft-isvexptools.powerplatform-vscode\pac\tools\pac.exe')
-        $candidates += (Join-Path $appData 'Code/User/globalStorage/microsoft-isvexptools.powerplatform-vscode/pac/tools/pac')
-    }
-    if ($homeDir) {
-        $candidates += (Join-Path $homeDir '.dotnet/tools/pac')
-        $candidates += (Join-Path $homeDir '.dotnet\tools\pac.exe')
-    }
-    foreach ($c in $candidates) {
-        if ($c -and [System.IO.File]::Exists($c)) { return $c }
-    }
-    return 'pac'
-}
-
-function Detect-PacOrgUrl {
-    try {
-        $pacExe = Resolve-PacExecutable
-        $urlPattern = 'https://[a-zA-Z0-9.-]+\.(?:dynamics\.com|dynamics\.cn|microsoftdynamics\.us|appsplatform\.us)'
-        $listOut = ((& $pacExe auth list 2>&1 | Out-String) -replace '\x1B\[[0-9;]*[A-Za-z]', '')
-        if ($LASTEXITCODE -eq 0) {
-            foreach ($line in ($listOut -split "`r?`n")) {
-                if ($line -match '^\s*\[\d+\]\s+\*' -and $line -match $urlPattern) {
-                    return $Matches[0].TrimEnd('/')
-                }
-            }
-        }
-        $out = ((& $pacExe org who 2>&1 | Out-String) -replace '\x1B\[[0-9;]*[A-Za-z]', '')
-        if ($LASTEXITCODE -eq 0 -and $out -match $urlPattern) {
-            return $Matches[0].TrimEnd('/')
-        }
-    } catch {}
-    return ''
 }
 
 function Extract-JwtFromOutput([string]$Raw) {
@@ -211,8 +170,7 @@ function Validate-JwtForDataverse([string]$Token, [string]$EnvUrl, [string]$Sour
             $expTime = [DateTimeOffset]::FromUnixTimeSeconds($expSec)
             if ($expTime -le [DateTimeOffset]::UtcNow.AddSeconds(15)) {
                 $expAud = if ($claims.PSObject.Properties['aud'] -and $claims.aud) { [string]$claims.aud } else { '' }
-                $hintEnv = if ($EnvUrl) { $EnvUrl } else { 'https://yourorg.crm.dynamics.com' }
-                return @{ Ok = $false; Aud = $expAud; Reason = "Token from $SourceLabel expired at $($expTime.ToString('O')). Re-authenticate (``pac auth create --environment $hintEnv`` or ``az login``)." }
+                return @{ Ok = $false; Aud = $expAud; Reason = "Token from $SourceLabel expired at $($expTime.ToString('O')). Re-authenticate (``az login``) or update your token in dev-server.config.json / DV_TOKEN." }
             }
         } catch {}
     }
@@ -234,12 +192,7 @@ function Validate-JwtForDataverse([string]$Token, [string]$EnvUrl, [string]$Sour
             if ($norm -eq $targetOrigin -or $norm -eq '00000007-0000-0000-c000-000000000000') { $matched = $true; break }
         }
         if (-not $matched) {
-            $isPp = ($joinedAud -match '(?i)powerplatform\.com|powerapps\.com|bap\.microsoft\.com|graph\.microsoft\.com')
-            $fixHint = if ($isPp) {
-                "Newer PAC CLI profiles (UNIVERSAL) return a Power Platform API token ($joinedAud) from ``pac auth token`` instead of a Dataverse org token. Fix: run ``az login`` and start with ``-Auth az``, or provide a Dataverse token in dev-server.config.json / DV_TOKEN."
-            } else {
-                "Switch your active PAC profile (``pac auth list`` / ``pac auth select`` / ``pac auth create --environment $EnvUrl``) or start with ``-Auth az``."
-            }
+            $fixHint = "Run ``az login`` and start with ``-Auth az``, or provide a Dataverse org token for '$EnvUrl' in dev-server.config.json / DV_TOKEN."
             return @{ Ok = $false; Aud = $joinedAud; Reason = "Token from $SourceLabel has audience '$joinedAud' which does not match target Dataverse URL '$EnvUrl'. $fixHint" }
         }
     }
@@ -288,23 +241,6 @@ function Acquire-TokenFromCli([string]$EnvUrl, [string]$AuthMode, [bool]$ForceRe
         return @{ Value = $t; Source = 'dev-server.config.json token'; Aud = $chk.Aud }
     }
 
-    $tryPac = {
-        $pacExe = Resolve-PacExecutable
-        $out = (& $pacExe auth token 2>&1 | Out-String)
-        if ($LASTEXITCODE -ne 0) {
-            $detail = $out.Trim()
-            throw $(if ($detail) { "pac auth token failed ($LASTEXITCODE): $detail" } else { "pac auth token exited with $LASTEXITCODE" })
-        }
-        $jwt = Extract-JwtFromOutput $out
-        if (-not $jwt) {
-            $hintUrl = if ($EnvUrl) { $EnvUrl } else { 'https://yourorg.crm.dynamics.com' }
-            throw "Could not find JWT in ``pac auth token`` output. Run ``pac auth create --environment $hintUrl`` or try ``-Auth az``."
-        }
-        $chk = Validate-JwtForDataverse $jwt $EnvUrl 'pac auth token'
-        if (-not $chk.Ok) { throw $chk.Reason }
-        return @{ Value = $jwt; Source = 'pac auth token'; Aud = $chk.Aud }
-    }
-
     $tryAz = {
         if (-not $EnvUrl) { throw 'Environment URL is required for `az account get-access-token`.' }
         $out = (& az account get-access-token --resource $EnvUrl --query accessToken -o tsv 2>&1 | Out-String).Trim()
@@ -328,7 +264,9 @@ function Acquire-TokenFromCli([string]$EnvUrl, [string]$AuthMode, [bool]$ForceRe
         if (-not $t) { throw 'No token/bearerToken found in JSON config.' }
         return $t
     }
-    if ($AuthMode -eq 'pac') { return (& $tryPac) }
+    if ($AuthMode -eq 'pac') {
+        throw 'PAC CLI (pac auth token) was removed because PAC CLI 2.x only issues Power Platform API tokens. Run `az login` (-Auth az or auto), or set "token" in dev-server.config.json / DV_TOKEN.'
+    }
     if ($AuthMode -eq 'az') { return (& $tryAz) }
 
     $envTok = & $tryEnv
@@ -336,11 +274,7 @@ function Acquire-TokenFromCli([string]$EnvUrl, [string]$AuthMode, [bool]$ForceRe
     $cfgTok = & $tryConfig
     if ($cfgTok) { return $cfgTok }
 
-    $errs = @()
-    foreach ($fn in @($tryPac, $tryAz)) {
-        try { return (& $fn) } catch { $errs += $_.Exception.Message }
-    }
-    throw "No token source succeeded:`n  - $($errs -join "`n  - ")"
+    return (& $tryAz)
 }
 
 function Get-BearerToken([string]$EnvUrl, [string]$AuthMode, [bool]$IsLocalOnly, [bool]$ForceRefresh = $false) {
@@ -694,7 +628,7 @@ function Invoke-DataverseProxy($Req, $Res, [string]$RawUrl, [string]$EnvUrl, [st
                 $wwwAuth = if ($proxyRes.Headers.WwwAuthenticate.Count -gt 0) { ", www-authenticate: $($proxyRes.Headers.WwwAuthenticate -join ', ')" } else { '' }
                 $srcInfo = if ($Script:CachedToken -and $Script:CachedToken.Source) { $Script:CachedToken.Source } else { $AuthMode }
                 $audInfo = if ($Script:CachedToken -and $Script:CachedToken.Aud) { ", aud: $($Script:CachedToken.Aud)" } else { '' }
-                $msg = "Dataverse returned HTTP 401 Unauthorized (token source: $srcInfo$audInfo, target: $EnvUrl$wwwAuth). Run ``az login`` with ``-Auth az`` (or update your PAC profile with ``pac auth create --environment $EnvUrl``, or set a token in dev-server.config.json / DV_TOKEN) and click Test & Retry Connection."
+                $msg = "Dataverse returned HTTP 401 Unauthorized (token source: $srcInfo$audInfo, target: $EnvUrl$wwwAuth). Run ``az login`` with ``-Auth az`` (or set a token in dev-server.config.json / DV_TOKEN) and click Test & Retry Connection."
                 $respBytes = [System.Text.Encoding]::UTF8.GetBytes((@{ error = @{ message = $msg } } | ConvertTo-Json -Compress))
                 $ct = 'application/json; charset=utf-8'
             }
@@ -889,14 +823,8 @@ if ($loadedCfg) {
 
 $Env = Normalize-EnvUrl $Env
 if (-not $LocalOnly -and -not $Env) {
-    $detected = Detect-PacOrgUrl
-    if ($detected) {
-        $Env = $detected
-        Write-Host "[dev-server] Auto-detected Dataverse org from ``pac auth list`` / ``pac org who``: $detected"
-    } else {
-        Write-Host '[dev-server] No -Env provided and PAC org auto-detection (`pac auth list` / `pac org who`) unavailable; starting in -LocalOnly UI mode.'
-        $LocalOnly = $true
-    }
+    Write-Host '[dev-server] No -Env provided; starting in -LocalOnly UI mode.'
+    $LocalOnly = $true
 }
 
 if (-not $LocalOnly) {

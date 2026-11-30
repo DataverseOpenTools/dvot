@@ -17,9 +17,6 @@ internal static class Program
     private static readonly Regex ManifestScriptRegex = new(
         @"<script[^>]+id=[""']dvopentools-manifest[""'][^>]*>([\s\S]*?)<\/script>",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex PacUrlRegex = new(
-        @"https://[a-zA-Z0-9.-]+\.(?:dynamics\.com|dynamics\.cn|microsoftdynamics\.us|appsplatform\.us)",
-        RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex WebResourceDiscoveryRegex = new(
         @"/api/data/v[^/]+/webresourceset",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -98,17 +95,8 @@ internal static class Program
 
         if (!opts.LocalOnly && string.IsNullOrEmpty(opts.EnvUrl))
         {
-            var detected = DetectPacOrgUrl();
-            if (!string.IsNullOrEmpty(detected))
-            {
-                opts.EnvUrl = detected;
-                Console.WriteLine($"[dev-server] Auto-detected Dataverse org from `pac auth list` / `pac org who`: {detected}");
-            }
-            else
-            {
-                Console.WriteLine("[dev-server] No --env provided and PAC org auto-detection (`pac auth list` / `pac org who`) unavailable; starting in --local-only UI mode.");
-                opts.LocalOnly = true;
-            }
+            Console.WriteLine("[dev-server] No --env provided; starting in --local-only UI mode.");
+            opts.LocalOnly = true;
         }
 
         if (!opts.LocalOnly)
@@ -180,13 +168,13 @@ internal static class Program
 Dataverse Open Tools — Local C# (.NET) Dev Server & Auth Proxy
 
 Usage:
-  dotnet run --project dev-server -- [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|pac|az|env|config] [--local-only]
+  dotnet run --project dev-server -- [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|az|env|config] [--local-only]
 
 Options:
-  --env <val>       Target Dataverse org URL or named environment in dev-server.config.json (auto-detected via `pac auth list` / `pac org who` if omitted)
+  --env <val>       Target Dataverse org URL or named environment in dev-server.config.json (starts in --local-only mode if omitted)
   --config <path>   Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
   --port <num>      Local HTTP port (default: 8787)
-  --auth <mode>     Token source: auto (default), config (JSON token), pac (`pac auth token`), az (`az account get-access-token`), or env (DV_TOKEN)
+  --auth <mode>     Token source: auto (default), az (`az account get-access-token`), config (JSON token), or env (DV_TOKEN)
   --policy <mode>   Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
   --read-only       Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
   --allow-origin    Allowed browser Origin(s), comma-separated or repeatable (default: localhost, 127.0.0.1, dataverseopentools.github.io)
@@ -481,34 +469,6 @@ Options:
             : s.TrimEnd('/');
     }
 
-    private static string ResolveVsCodePacPath()
-    {
-        var candidates = new List<string>();
-        var exeName = OperatingSystem.IsWindows() ? "pac.exe" : "pac";
-        if (OperatingSystem.IsWindows())
-        {
-            var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            if (!string.IsNullOrEmpty(appData))
-            {
-                candidates.Add(Path.Combine(appData, "Code", "User", "globalStorage", "microsoft-isvexptools.powerplatform-vscode", "pac", "tools", "pac.exe"));
-                candidates.Add(Path.Combine(appData, "Code - Insiders", "User", "globalStorage", "microsoft-isvexptools.powerplatform-vscode", "pac", "tools", "pac.exe"));
-            }
-        }
-        else
-        {
-            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            if (!string.IsNullOrEmpty(home))
-            {
-                if (OperatingSystem.IsMacOS())
-                    candidates.Add(Path.Combine(home, "Library", "Application Support", "Code", "User", "globalStorage", "microsoft-isvexptools.powerplatform-vscode", "pac", "tools", "pac"));
-                else
-                    candidates.Add(Path.Combine(home, ".config", "Code", "User", "globalStorage", "microsoft-isvexptools.powerplatform-vscode", "pac", "tools", "pac"));
-                candidates.Add(Path.Combine(home, ".dotnet", "tools", exeName));
-            }
-        }
-        return candidates.FirstOrDefault(File.Exists) ?? "";
-    }
-
     private static string RunCli(string fileName, string arguments, int timeoutMs = 15000)
     {
         static (int exitCode, string stdout, string stderr) Exec(string exe, string args, int ms)
@@ -538,31 +498,9 @@ Options:
         {
             result = Exec(fileName, arguments, timeoutMs);
         }
-        catch (Exception ex) when (fileName == "pac" || OperatingSystem.IsWindows())
+        catch when (OperatingSystem.IsWindows())
         {
-            if (OperatingSystem.IsWindows())
-            {
-                try
-                {
-                    result = Exec("cmd.exe", $"/d /s /c {fileName} {arguments}", timeoutMs);
-                }
-                catch when (fileName == "pac")
-                {
-                    var vsPac = ResolveVsCodePacPath();
-                    if (string.IsNullOrEmpty(vsPac)) throw;
-                    result = Exec(vsPac, arguments, timeoutMs);
-                }
-            }
-            else if (fileName == "pac")
-            {
-                var vsPac = ResolveVsCodePacPath();
-                if (string.IsNullOrEmpty(vsPac)) throw new InvalidOperationException($"`pac` not found: {ex.Message}", ex);
-                result = Exec(vsPac, arguments, timeoutMs);
-            }
-            else
-            {
-                throw;
-            }
+            result = Exec("cmd.exe", $"/d /s /c {fileName} {arguments}", timeoutMs);
         }
 
         if (result.exitCode != 0)
@@ -571,36 +509,6 @@ Options:
             throw new InvalidOperationException($"`{fileName}` exited with {result.exitCode}: {msg.Trim()}");
         }
         return result.stdout;
-    }
-
-    private static string DetectPacOrgUrl()
-    {
-        try
-        {
-            var listOut = Regex.Replace(RunCli("pac", "auth list", 15000) ?? "", @"\x1B\[[0-9;]*[A-Za-z]", "");
-            foreach (var line in listOut.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-            {
-                if (Regex.IsMatch(line, @"^\s*\[\d+\]\s+\*"))
-                {
-                    var lm = PacUrlRegex.Match(line);
-                    if (lm.Success) return lm.Value.TrimEnd('/');
-                }
-            }
-        }
-        catch
-        {
-            // Fall back to `pac org who` below.
-        }
-        try
-        {
-            var output = Regex.Replace(RunCli("pac", "org who", 45000) ?? "", @"\x1B\[[0-9;]*[A-Za-z]", "");
-            var match = PacUrlRegex.Match(output);
-            return match.Success ? match.Value.TrimEnd('/') : "";
-        }
-        catch
-        {
-            return "";
-        }
     }
 
     private static string ExtractJwtFromOutput(string? raw)
@@ -653,7 +561,7 @@ Options:
             if (expTime <= DateTimeOffset.UtcNow.AddSeconds(15))
             {
                 var expAud = claims["aud"]?.ToString() ?? "";
-                return (false, expAud, $"Token from {sourceLabel} expired at {expTime:O}. Re-authenticate (`pac auth create --environment {(string.IsNullOrEmpty(envUrl) ? "https://yourorg.crm.dynamics.com" : envUrl)}` or `az login`).");
+                return (false, expAud, $"Token from {sourceLabel} expired at {expTime:O}. Re-authenticate (`az login`) or update your token in `dev-server.config.json` / `DV_TOKEN`.");
             }
         }
 
@@ -684,10 +592,7 @@ Options:
             });
             if (!matched)
             {
-                var isPp = rawAuds.Any(a => Regex.IsMatch(a, @"powerplatform\.com|powerapps\.com|bap\.microsoft\.com|graph\.microsoft\.com", RegexOptions.IgnoreCase));
-                var fixHint = isPp
-                    ? $"Newer PAC CLI profiles (UNIVERSAL) return a Power Platform API token ({joinedAud}) from `pac auth token` instead of a Dataverse org token. Fix: run `az login` and start with `--auth az`, or provide a Dataverse token in `dev-server.config.json` / `DV_TOKEN`."
-                    : $"Switch your active PAC profile (`pac auth list` / `pac auth select` / `pac auth create --environment {envUrl}`) or start with `--auth az`.";
+                var fixHint = $"Run `az login` and start with `--auth az`, or provide a Dataverse org token for '{envUrl}' in `dev-server.config.json` / `DV_TOKEN`.";
                 return (false, joinedAud, $"Token from {sourceLabel} has audience '{joinedAud}' which does not match target Dataverse URL '{envUrl}'. {fixHint}");
             }
         }
@@ -747,17 +652,6 @@ Options:
             return (raw, $"{srcName} token", chk.Aud);
         }
 
-        (string Value, string Source, string Aud) TryPac()
-        {
-            var output = RunCli("pac", "auth token", 15000);
-            var jwt = ExtractJwtFromOutput(output);
-            if (string.IsNullOrEmpty(jwt))
-                throw new InvalidOperationException($"Could not find JWT in `pac auth token` output. Run `pac auth create --environment {(string.IsNullOrEmpty(envUrl) ? "https://yourorg.crm.dynamics.com" : envUrl)}` or try `--auth az`.");
-            var chk = ValidateJwtForDataverse(jwt, envUrl, "pac auth token");
-            if (!chk.Ok) throw new InvalidOperationException(chk.Reason);
-            return (jwt, "pac auth token", chk.Aud);
-        }
-
         (string Value, string Source, string Aud) TryAz()
         {
             if (string.IsNullOrEmpty(envUrl))
@@ -773,7 +667,8 @@ Options:
 
         if (authMode == "env") return TryEnv() ?? throw new InvalidOperationException("DV_TOKEN env var is not set.");
         if (authMode == "config") return TryConfig() ?? throw new InvalidOperationException("No token/bearerToken found in JSON config.");
-        if (authMode == "pac") return TryPac();
+        if (authMode == "pac")
+            throw new InvalidOperationException("PAC CLI (`pac auth token`) was removed because PAC CLI 2.x only issues Power Platform API tokens. Run `az login` (`--auth az` or `auto`), or set `\"token\"` in `dev-server.config.json` / `DV_TOKEN`.");
         if (authMode == "az") return TryAz();
 
         var envTok = TryEnv();
@@ -781,10 +676,7 @@ Options:
         var cfgTok = TryConfig();
         if (cfgTok is not null) return cfgTok;
 
-        var errs = new List<string>();
-        try { return TryPac(); } catch (Exception ex) { errs.Add(ex.Message); }
-        try { return TryAz(); } catch (Exception ex) { errs.Add(ex.Message); }
-        throw new InvalidOperationException($"No token source succeeded:\n  - {string.Join("\n  - ", errs)}");
+        return TryAz();
     }
 
     private static async Task<string?> GetBearerTokenAsync(ProxyOptions opts, bool forceRefresh)
@@ -1348,7 +1240,7 @@ Options:
                 var cachedAud = cached?.Aud ?? "";
                 var audInfo = cachedAud.Length > 0 ? $", aud: {cachedAud}" : "";
                 var srcInfo = cached?.Source ?? opts.Auth;
-                var err401Msg = $"Dataverse returned HTTP 401 Unauthorized (token source: {srcInfo}{audInfo}, target: {opts.EnvUrl}{wwwAuth}). Run `az login` with `--auth az` (or update your PAC profile with `pac auth create --environment {opts.EnvUrl}`, or set a token in `dev-server.config.json` / `DV_TOKEN`) and click Test & Retry Connection.";
+                var err401Msg = $"Dataverse returned HTTP 401 Unauthorized (token source: {srcInfo}{audInfo}, target: {opts.EnvUrl}{wwwAuth}). Run `az login` with `--auth az` (or set a token in `dev-server.config.json` / `DV_TOKEN`) and click Test & Retry Connection.";
                 respBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = new { message = err401Msg } }));
                 contentType = "application/json; charset=utf-8";
             }

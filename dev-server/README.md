@@ -4,7 +4,7 @@ Run any of the three equivalent local proxies in this folder to connect **Datave
 
 All three options implement the exact same protocol on `http://127.0.0.1:8787`:
 - Serves workspace HTML files & `tools/dvot_*.html` (`Cache-Control: no-store`)
-- Acquires OAuth Bearer tokens server-side (`pac auth token`, `az account get-access-token`, JSON config `"token"`, or `DV_TOKEN`)
+- Acquires OAuth Bearer tokens server-side (`az account get-access-token`, JSON config `"token"`, or `DV_TOKEN`)
 - Exposes `GET /_proxy/status` and `/api/data/*` with CORS + Private Network Access headers
 - Merges un-uploaded local tools into `/api/data/*/webresourceset`
 
@@ -14,19 +14,13 @@ All three options implement the exact same protocol on `http://127.0.0.1:8787`:
 
 ### Step 1: Sign In Locally First (Required)
 
-Before starting a proxy, sign in on your machine with **either** Power Platform CLI or Azure CLI (unless using `"token"` in config or `DV_TOKEN`):
+Before starting a proxy, sign in with **Azure CLI** (unless passing `"token"` in config or `DV_TOKEN`):
 
 ```bash
-# Option A: Azure CLI (recommended — issues org-scoped Dataverse tokens cleanly)
 az login
-
-# Option B: Power Platform CLI (Windows, or cross-platform .NET global tool)
-pac auth create --environment https://yourorg.crm.dynamics.com
 ```
 
-> **Note (`pac` in VS Code vs PowerShell/CMD):** All three dev servers look for `pac` on `PATH` and also fall back automatically to VS Code's bundled **Power Platform Tools** path (`microsoft-isvexptools.powerplatform-vscode/pac/tools/pac[.exe]`) and `~/.dotnet/tools`. You can also install it globally via `dotnet tool install --global Microsoft.PowerApps.CLI.Tool`.
-
-> **Important (`pac auth token` vs Azure CLI `az`):** On newer PAC CLI versions, Universal auth profiles may make `pac auth token` return a **Power Platform API** token (`https://api.powerplatform.com` / `https://service.powerapps.com/`) instead of a **Dataverse org** token (`https://<yourorg>.crm.dynamics.com`), which Dataverse rejects with **HTTP 401**. The local dev servers check the JWT `aud` claim automatically: in `auto` mode they fall back to `az account get-access-token`, or in `pac` mode they report the exact audience mismatch. If `pac` returns a Power Platform API token, sign in with **`az login`** and run **`--auth az`** (`-Auth az`).
+*(Install Azure CLI if needed: `winget install Microsoft.AzureCLI` on Windows, `brew install azure-cli` on macOS, or see Microsoft Learn for Linux packages.)*
 
 ### Step 2: Start Any of the Three Proxies
 
@@ -61,7 +55,7 @@ node dev-server/dev-server.js --env https://yourorg.crm.dynamics.com
 
 ## Optional JSON Config (`dev-server.config.json`)
 
-The config file is **completely optional**. If omitted, the dev servers work with CLI flags, environment variables, `pac auth list` / `pac org who` auto-detection, or `--local-only` mode.
+The config file is **completely optional**. If omitted, the dev servers work with CLI flags (`--env <url>`), environment variables (`DV_ENV_URL`), or `--local-only` UI preview mode.
 
 To use a config file, create `dev-server.config.json` in the repo root or inside `dev-server/` (both locations are `.gitignore`d) or copy [`dev-server.config.example.json`](dev-server.config.example.json).
 
@@ -131,7 +125,7 @@ Every field is optional:
 | `defaultEnvironment` | Top-level | `""` | Profile key under `environments` to use when started without `--env` / `-Env`. |
 | `env` / `envUrl` | Top-level | `""` | Direct Dataverse URL when you only target one environment (no `environments` block needed). |
 | `port` | Top-level or Profile | `8787` | Local HTTP port (`http://127.0.0.1:<port>`). |
-| `auth` | Top-level or Profile | `"auto"` | Bearer token source: `"auto"`, `"pac"`, `"az"`, `"config"`, or `"env"`. |
+| `auth` | Top-level or Profile | `"auto"` | Bearer token source: `"auto"`, `"az"`, `"config"`, or `"env"`. |
 | `logMode` | Top-level or Profile | `"api"` | Console request log filter: `"api"` (`/api/data/*` + errors), `"all"` (static files too), or `"quiet"` (errors only). |
 | `localOnly` | Top-level or Profile | `false` | If `true`, serves HTML tools from disk without proxying calls to Dataverse. |
 | `readOnly` | Top-level or Profile | `false` | If `true`, the proxy rejects all mutating Dataverse calls (`POST`, `PATCH`, `PUT`, `DELETE`) with HTTP `403`, allowing `GET`/`HEAD` only. |
@@ -141,7 +135,7 @@ Every field is optional:
 | `url` | Profile | `""` | Dataverse org URL for that profile (aliases: `envUrl`, `env`). |
 | `token` / `bearerToken` | Top-level or Profile | `""` | Optional static JWT Bearer token (`"Bearer "` prefix stripped automatically). Kept strictly in server memory and never returned to the browser. |
 
-**Precedence order:** CLI flags → Environment variables (`DV_ENV_URL`, `DV_TOKEN`, `PORT`, `DV_AUTH_MODE`, `DV_READ_ONLY`, `DV_SECURITY_POLICY`, `DV_ALLOW_ORIGINS`) → Active `environments.<name>` profile → Top-level JSON config → `pac auth list` / `pac org who` auto-detection.
+**Precedence order:** CLI flags → Environment variables (`DV_ENV_URL`, `DV_TOKEN`, `PORT`, `DV_AUTH_MODE`, `DV_READ_ONLY`, `DV_SECURITY_POLICY`, `DV_ALLOW_ORIGINS`) → Active `environments.<name>` profile → Top-level JSON config → `--local-only` fallback.
 
 ---
 
@@ -158,10 +152,9 @@ In addition to the browser-side Host Security Gateway in `dvot_host.html`, the l
 
 | Mode | Token Source & Behavior | On HTTP `401` Expiry | Best Used When |
 |---|---|---|---|
-| **`auto`** *(default)* | Checks in order: `DV_TOKEN` env var → JSON config `token`/`bearerToken` → `pac auth token` → `az account get-access-token`. | Retries with a fresh token from the active source. | You want zero setup and automatic fallback. |
-| **`pac`** | Runs `pac auth token` (requires `pac auth create` / `pac auth select --index <N>`). Ignores JSON token and `az`. | Re-runs `pac auth token` (cached for 40 min). | You switch orgs via PAC CLI and want to avoid accidental `az` fallback. |
+| **`auto`** *(default)* | Checks in order: `DV_TOKEN` env var → JSON config `token`/`bearerToken` → `az account get-access-token`. | Retries with a fresh token from the active source. | You want zero setup and automatic fallback. |
 | **`az`** | Runs `az account get-access-token --resource <url> --query accessToken -o tsv` scoped strictly to the target org URL. | Fetches a fresh token from Azure CLI (`az login`). | Working across multiple tenants/environments or with service principals. |
-| **`config`** | Reads strictly `"token"` / `"bearerToken"` from `dev-server.config.json` (fails if empty; never runs `pac` or `az`). | Re-reads `dev-server.config.json` from disk so you can paste a fresh token without restarting. | Neither `pac` nor `az` is available and you paste tokens manually. |
+| **`config`** | Reads strictly `"token"` / `"bearerToken"` from `dev-server.config.json` (fails if empty; never runs `az`). | Re-reads `dev-server.config.json` from disk so you can paste a fresh token without restarting. | Azure CLI is unavailable and you supply tokens manually. |
 | **`env`** | Reads strictly the `DV_TOKEN` environment variable from process memory. | Re-reads `DV_TOKEN`. | Running from CI/scripts without writing tokens to disk (`$env:DV_TOKEN = "eyJ..."`). |
 
 ---
@@ -169,10 +162,10 @@ In addition to the browser-side Host Security Gateway in `dvot_host.html`, the l
 ## Common CLI Flags
 | Flag (`.cs` / `.js`) | PowerShell Parameter | Description |
 |---|---|---|
-| `--env <url\|profile>` | `-Env <url\|profile>` | Target Dataverse org URL or named profile in config JSON (auto-detected via `pac auth list` / `pac org who` if omitted) |
+| `--env <url\|profile>` | `-Env <url\|profile>` | Target Dataverse org URL or named profile in config JSON (starts in `--local-only` mode if omitted) |
 | `--config <path>` | `-Config <path>` | Explicit path to JSON config (defaults to `./dev-server.config.json` or `dev-server/dev-server.config.json`) |
 | `--port <num>` | `-Port <num>` | Local HTTP port (default `8787`) |
-| `--auth auto\|pac\|az\|env\|config` | `-Auth auto\|pac\|az\|env\|config` | Bearer token source |
+| `--auth auto\|az\|env\|config` | `-Auth auto\|az\|env\|config` | Bearer token source |
 | `--policy audit\|safe\|strict\|read-only` | `-Policy audit\|safe\|strict\|read-only` | Server-side minimum security policy floor |
 | `--read-only` | `-ReadOnly` | Block all mutating Dataverse API calls (`POST`/`PATCH`/`PUT`/`DELETE`) at proxy |
 | `--allow-origin <origins>` | `-AllowOrigin <origins>` | Allowed browser `Origin` headers (comma-separated) |
@@ -188,8 +181,8 @@ In addition to the browser-side Host Security Gateway in `dvot_host.html`, the l
 ## Troubleshooting
 
 - **Initial token fetch failed / HTTP `401`:**
-  - Confirm `pac auth list` / `pac org who` shows your target org URL (switch with `pac auth select --index <N>` or create via `pac auth create --environment https://yourorg.crm.dynamics.com`), or run `az login` and pass `--auth az` / `-Auth az`.
-  - If an error reports a **token audience mismatch** (for example `https://api.powerplatform.com` or `https://service.powerapps.com/` instead of `https://yourorg.crm.dynamics.com`), your active PAC Universal profile issued a Power Platform API token rather than a Dataverse org token — use **`az login`** + **`--auth az`**, or supply a Dataverse org token in `dev-server.config.json` / `DV_TOKEN`.
+  - Run `az login` (`brew install azure-cli` on macOS or `winget install Microsoft.AzureCLI` on Windows) and start with `--auth auto` or `--auth az` (`-Auth az`), or supply an org-scoped Bearer token in `dev-server.config.json` / `DV_TOKEN`.
+  - If an error reports a **token audience mismatch** (for example `https://api.powerplatform.com` instead of `https://yourorg.crm.dynamics.com`), check any pasted `dev-server.config.json` / `DV_TOKEN` value or switch to **`az login`** + **`--auth az`**.
 - **`404 Not Found` at `http://127.0.0.1:8787/dvot_host.html`:** You downloaded only the `dev-server` proxy without `dvot_host.html` and `tools/`. Keep the proxy running and open `https://dataverseopentools.github.io/dvot/dvot_host.html` instead (or clone the full `dvot` repo).
 - **Browser cannot reach `http://127.0.0.1:8787` from `https://dataverseopentools.github.io`:** Click **Allow** on Chrome/Edge's Local Network Access prompt, disable Brave Shields for `dataverseopentools.github.io`, or clone the repo and browse to `http://127.0.0.1:8787/dvot_host.html` directly (works in Safari and Firefox too).
 - **HTTP `403` (`Origin '...' is not in local dev-server allowedOrigins`):** If opening `dvot_host.html` via `file://`, add `--allow-origin null` (`-AllowOrigin null` in PowerShell). For custom local ports/domains, pass `--allow-origin https://your-host`.

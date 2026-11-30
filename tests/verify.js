@@ -110,7 +110,8 @@ for (const f of ['dev-server/dev-server.js', 'dev-server/Program.cs', 'dev-serve
   assert(txt.includes('minSecurityPolicy') && txt.includes('allowedOrigins') && /readOnly|ReadOnly/i.test(txt), `${f} missing server-side trust/origin controls`);
   assert(/gzip|GZipStream/i.test(txt) && /uncompressed|Uncompressed/.test(txt), `${f} missing gzip / --uncompressed bundle support`);
   assert(/ValidateJwtForDataverse|Validate-JwtForDataverse|validateJwtForDataverse/.test(txt), `${f} missing JWT audience/expiry validation`);
-  assert(txt.includes('microsoft-isvexptools.powerplatform-vscode'), `${f} missing VS Code PAC CLI fallback path`);
+  assert(txt.includes('az account get-access-token') && txt.includes('DV_TOKEN'), `${f} missing Azure CLI / DV_TOKEN support`);
+  assert(!/TryPac|tryPac|Resolve-PacExecutable|Detect-PacOrgUrl|DetectPacOrgUrl|detectPacOrgUrl/.test(txt) && !txt.includes('microsoft-isvexptools.powerplatform-vscode'), `${f} should not rely on removed PAC CLI auth`);
   assert(txt.includes('dvot_all_in_one.html') && /--build-all-in-one|-BuildAllInOne/.test(txt), `${f} missing All-in-One bundle option`);
 }
 const psTxt = fs.readFileSync(path.join(ROOT, 'dev-server', 'dev-server.ps1'), 'utf8');
@@ -446,7 +447,7 @@ const recentTools = [
     try { fs.unlinkSync(tmpRaw); } catch {}
   }
 
-  // 11. JWT audience/expiry validation & clear 401 diagnostics (PAC Power Platform API vs Dataverse org mismatch)
+  // 11. JWT audience/expiry validation & clear 401 diagnostics
   const makeFakeJwt = claims => {
     const enc = obj => Buffer.from(JSON.stringify(obj), 'utf8').toString('base64url');
     return `${enc({ alg: 'RS256', typ: 'JWT' })}.${enc(claims)}.sig`;
@@ -458,19 +459,39 @@ const recentTools = [
     ds.extractJwtFromOutput(`\x1b[32mAccess token:\x1b[0m ${makeFakeJwt({ aud: 'https://org.crm.dynamics.com', exp: futExp })}\n`),
     makeFakeJwt({ aud: 'https://org.crm.dynamics.com', exp: futExp })
   );
-  assert.strictEqual(ds.validateJwtForDataverse(makeFakeJwt({ aud: 'https://org.crm.dynamics.com/', exp: futExp }), 'https://org.crm.dynamics.com', 'pac auth token').ok, true);
-  assert.strictEqual(ds.validateJwtForDataverse(makeFakeJwt({ aud: ['00000007-0000-0000-c000-000000000000'], exp: futExp }), 'https://org.crm.dynamics.com', 'pac auth token').ok, true);
+  assert.strictEqual(ds.validateJwtForDataverse(makeFakeJwt({ aud: 'https://org.crm.dynamics.com/', exp: futExp }), 'https://org.crm.dynamics.com', 'az account get-access-token').ok, true);
+  assert.strictEqual(ds.validateJwtForDataverse(makeFakeJwt({ aud: ['00000007-0000-0000-c000-000000000000'], exp: futExp }), 'https://org.crm.dynamics.com', 'az account get-access-token').ok, true);
 
-  const ppMismatch = ds.validateJwtForDataverse(makeFakeJwt({ aud: 'https://api.powerplatform.com', exp: futExp }), 'https://org.crm.dynamics.com', 'pac auth token');
+  const ppMismatch = ds.validateJwtForDataverse(makeFakeJwt({ aud: 'https://api.powerplatform.com', exp: futExp }), 'https://org.crm.dynamics.com', 'config token');
   assert.strictEqual(ppMismatch.ok, false);
   assert(ppMismatch.reason.includes('--auth az') && ppMismatch.reason.includes('api.powerplatform.com'), `Unexpected mismatch reason: ${ppMismatch.reason}`);
 
-  const orgMismatch = ds.validateJwtForDataverse(makeFakeJwt({ aud: 'https://other.crm.dynamics.com', exp: futExp }), 'https://org.crm.dynamics.com', 'pac auth token');
+  const orgMismatch = ds.validateJwtForDataverse(makeFakeJwt({ aud: 'https://other.crm.dynamics.com', exp: futExp }), 'https://org.crm.dynamics.com', 'config token');
   assert.strictEqual(orgMismatch.ok, false);
 
-  const expFail = ds.validateJwtForDataverse(makeFakeJwt({ aud: 'https://org.crm.dynamics.com', exp: pastExp }), 'https://org.crm.dynamics.com', 'pac auth token');
+  const expFail = ds.validateJwtForDataverse(makeFakeJwt({ aud: 'https://org.crm.dynamics.com', exp: pastExp }), 'https://org.crm.dynamics.com', 'az account get-access-token');
   assert.strictEqual(expFail.ok, false);
   assert(expFail.reason.includes('expired'));
+
+  // Removed --auth pac should return actionable 401 migration error via proxy
+  const pacRemovedSrv = ds.createDevServer({
+    envUrl: 'https://org.crm.dynamics.com',
+    port: 0,
+    auth: 'pac',
+    logMode: 'quiet',
+    localOnly: false,
+    readOnly: false,
+    allowedOrigins: ['http://127.0.0.1']
+  });
+  await new Promise((resolve, reject) => pacRemovedSrv.listen(0, '127.0.0.1', err => (err ? reject(err) : resolve())));
+  try {
+    const rPac = await reqHttpOn(pacRemovedSrv.address().port, 'GET', '/api/data/v9.2/WhoAmI');
+    assert.strictEqual(rPac.status, 401);
+    const pacMsg = JSON.parse(rPac.body).error.message;
+    assert(/removed/i.test(pacMsg) && pacMsg.includes('az login'), `Unexpected pac removal msg: ${pacMsg}`);
+  } finally {
+    await new Promise(resolve => pacRemovedSrv.close(resolve));
+  }
 
   // HTTP 401 diagnostic check when token audience mismatches target Dataverse URL
   const badAudSrv = ds.createDevServer({

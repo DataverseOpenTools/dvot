@@ -14,8 +14,8 @@ Zero-trust, single-file HTML developer workbench and tool suite for **Microsoft 
 | Mode | Best For | Requirements |
 |---|---|---|
 | **1. Inside Dynamics 365 (Web Resources)** | Teams & makers who want zero CLI / zero local server setup | Power Apps Maker access to upload & publish 1 All-in-One HTML Web Resource (or Host + Bundle) |
-| **2. Hosted Workbench + Local Proxy** | Switching across Dev / UAT / Prod without uploading to Dataverse | `pac` or `az` CLI login + any `dev-server` proxy |
-| **3. Local Repo Clone** | Tool authors, offline preview, or browsers blocking `https://` → `127.0.0.1` | `git clone` + `pac`/`az` login + any `dev-server` proxy |
+| **2. Hosted Workbench + Local Proxy** | Switching across Dev / UAT / Prod without uploading to Dataverse | `az` CLI login + any `dev-server` proxy |
+| **3. Local Repo Clone** | Tool authors, offline preview, or browsers blocking `https://` → `127.0.0.1` | `git clone` + `az` CLI login + any `dev-server` proxy |
 
 ---
 
@@ -52,12 +52,10 @@ Browsers block cross-origin requests from `github.io` or `file://` directly to `
 ### Step 1: Sign in on your machine first
 
 ```bash
-# Option A: Azure CLI (recommended — issues org-scoped Dataverse tokens cleanly)
+# Sign in with Azure CLI (issues org-scoped Dataverse tokens cleanly)
 az login
-
-# Option B: Power Platform CLI (note: Universal PAC profiles may return api.powerplatform.com from `pac auth token`; use `--auth az` if 401 occurs)
-pac auth create --environment https://yourorg.crm.dynamics.com
 ```
+*(Install Azure CLI if needed: `winget install Microsoft.AzureCLI` on Windows or `brew install azure-cli` on macOS — or pass a token via `dev-server.config.json` / `DV_TOKEN`.)*
 
 ### Step 2: Start a local proxy from the repo root
 

@@ -4,13 +4,13 @@
  *
  * Serves dvot_host.html and local dvot_*.html files on http://127.0.0.1:8787
  * and proxies /api/data/* requests server-side to Dataverse using a locally acquired
- * OAuth Bearer token (via `pac auth token`, `az account get-access-token`, or DV_TOKEN).
+ * OAuth Bearer token (via `az account get-access-token`, JSON config, or DV_TOKEN).
  *
  * No credentials or tokens are ever passed to or stored in the browser.
  *
  * Usage:
  *   node dev-server/dev-server.js --env https://yourorg.crm.dynamics.com
- *   node dev-server/dev-server.js --env https://yourorg.crm.dynamics.com --port 8787 --auth pac
+ *   node dev-server/dev-server.js --env https://yourorg.crm.dynamics.com --port 8787 --auth az
  *   node dev-server/dev-server.js --local-only
  */
 
@@ -221,25 +221,6 @@ function normalizeEnvUrl(raw) {
   try { return new URL(s).origin; } catch { return s.replace(/\/+$/, ''); }
 }
 
-function resolveVsCodePacPath() {
-  const candidates = [];
-  if (process.platform === 'win32' && process.env.APPDATA) {
-    candidates.push(path.join(process.env.APPDATA, 'Code', 'User', 'globalStorage', 'microsoft-isvexptools.powerplatform-vscode', 'pac', 'tools', 'pac.exe'));
-    candidates.push(path.join(process.env.APPDATA, 'Code - Insiders', 'User', 'globalStorage', 'microsoft-isvexptools.powerplatform-vscode', 'pac', 'tools', 'pac.exe'));
-  } else {
-    const home = process.env.HOME || '';
-    if (home) {
-      if (process.platform === 'darwin') {
-        candidates.push(path.join(home, 'Library', 'Application Support', 'Code', 'User', 'globalStorage', 'microsoft-isvexptools.powerplatform-vscode', 'pac', 'tools', 'pac'));
-      } else {
-        candidates.push(path.join(home, '.config', 'Code', 'User', 'globalStorage', 'microsoft-isvexptools.powerplatform-vscode', 'pac', 'tools', 'pac'));
-      }
-      candidates.push(path.join(home, '.dotnet', 'tools', process.platform === 'win32' ? 'pac.exe' : 'pac'));
-    }
-  }
-  return candidates.find(p => fs.existsSync(p)) || '';
-}
-
 function runCli(file, args, timeoutMs = 15000) {
   const execOpts = { encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'pipe'] };
   const formatErr = err => {
@@ -254,43 +235,10 @@ function runCli(file, args, timeoutMs = 15000) {
       try {
         return execFileSync('cmd.exe', ['/d', '/s', '/c', cmdStr], execOpts);
       } catch (winErr) {
-        if (file === 'pac') {
-          const vsPac = resolveVsCodePacPath();
-          if (vsPac) {
-            try { return execFileSync(vsPac, args, execOpts); } catch (e2) { throw new Error(formatErr(e2)); }
-          }
-        }
         throw new Error(formatErr(winErr));
       }
     }
-    if (err.code === 'ENOENT' && file === 'pac') {
-      const vsPac = resolveVsCodePacPath();
-      if (vsPac) {
-        try { return execFileSync(vsPac, args, execOpts); } catch (e2) { throw new Error(formatErr(e2)); }
-      }
-    }
     throw new Error(formatErr(err));
-  }
-}
-
-function detectPacOrgUrl() {
-  const urlRe = /https:\/\/[a-zA-Z0-9.-]+\.(?:dynamics\.com|dynamics\.cn|microsoftdynamics\.us|appsplatform\.us)/i;
-  const stripAnsi = s => String(s || '').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
-  try {
-    const listOut = stripAnsi(runCli('pac', ['auth', 'list'], 15000));
-    for (const line of listOut.split(/\r?\n/)) {
-      if (/^\s*\[\d+\]\s+\*/.test(line)) {
-        const m = line.match(urlRe);
-        if (m) return m[0].replace(/\/+$/, '');
-      }
-    }
-  } catch {}
-  try {
-    const out = stripAnsi(runCli('pac', ['org', 'who'], 45000));
-    const match = out.match(urlRe);
-    return match ? match[0].replace(/\/+$/, '') : '';
-  } catch {
-    return '';
   }
 }
 
@@ -335,7 +283,7 @@ function validateJwtForDataverse(token, envUrl, sourceLabel = 'token') {
       ok: false,
       aud: String(claims.aud || ''),
       claims,
-      reason: `Token from ${sourceLabel} expired at ${new Date(claims.exp * 1000).toISOString()}. Re-authenticate (\`pac auth create --environment ${envUrl || 'https://yourorg.crm.dynamics.com'}\` or \`az login\`).`
+      reason: `Token from ${sourceLabel} expired at ${new Date(claims.exp * 1000).toISOString()}. Re-authenticate (\`az login\`) or update your token in \`dev-server.config.json\` / \`DV_TOKEN\`.`
     };
   }
 
@@ -347,10 +295,7 @@ function validateJwtForDataverse(token, envUrl, sourceLabel = 'token') {
       return norm === targetOrigin || norm === '00000007-0000-0000-c000-000000000000';
     });
     if (!matchesTarget) {
-      const isPowerPlatformApi = rawAuds.some(a => /powerplatform\.com|powerapps\.com|bap\.microsoft\.com|graph\.microsoft\.com/i.test(a));
-      const fixHint = isPowerPlatformApi
-        ? `Newer PAC CLI profiles (UNIVERSAL) return a Power Platform API token (${rawAuds.join(', ')}) from \`pac auth token\` instead of a Dataverse org token. Fix: run \`az login\` and start with \`--auth az\`, or provide a Dataverse token in \`dev-server.config.json\` / \`DV_TOKEN\`.`
-        : `Switch your active PAC profile (\`pac auth list\` / \`pac auth select\` / \`pac auth create --environment ${envUrl}\`) or start with \`--auth az\`.`;
+      const fixHint = `Run \`az login\` and start with \`--auth az\`, or provide a Dataverse org token for '${envUrl}' in \`dev-server.config.json\` / \`DV_TOKEN\`.`;
       return {
         ok: false,
         aud: rawAuds.join(', '),
@@ -396,15 +341,6 @@ function acquireToken(opts, forceRefresh = false) {
     return { value: t, source: src, aud: chk.aud };
   };
 
-  const tryPac = () => {
-    const out = runCli('pac', ['auth', 'token'], 15000);
-    const jwt = extractJwtFromOutput(out);
-    if (!jwt) throw new Error('Could not find JWT in `pac auth token` output. Run `pac auth create --environment ' + (envUrl || 'https://yourorg.crm.dynamics.com') + '` or try `--auth az`.');
-    const chk = validateJwtForDataverse(jwt, envUrl, 'pac auth token');
-    if (!chk.ok) throw new Error(chk.reason);
-    return { value: jwt, source: 'pac auth token', aud: chk.aud };
-  };
-
   const tryAz = () => {
     if (!envUrl) throw new Error('Environment URL is required for `az account get-access-token`.');
     const out = runCli('az', ['account', 'get-access-token', '--resource', envUrl, '--query', 'accessToken', '-o', 'tsv'], 15000).trim();
@@ -425,20 +361,18 @@ function acquireToken(opts, forceRefresh = false) {
     if (!t) throw new Error('No token/bearerToken found in JSON config.');
     return t;
   }
-  if (authMode === 'pac') return tryPac();
+  if (authMode === 'pac') {
+    throw new Error('PAC CLI (`pac auth token`) was removed because PAC CLI 2.x only issues Power Platform API tokens. Run `az login` (`--auth az` or `auto`), or set `"token"` in `dev-server.config.json` / `DV_TOKEN`.');
+  }
   if (authMode === 'az') return tryAz();
 
-  // Auto order: DV_TOKEN -> config JSON token -> pac -> az
+  // Auto order: DV_TOKEN -> config JSON token -> az
   const envTok = tryEnv();
   if (envTok) return envTok;
   const cfgTok = tryConfig();
   if (cfgTok) return cfgTok;
 
-  const errs = [];
-  for (const fn of [tryPac, tryAz]) {
-    try { return fn(); } catch (e) { errs.push(e.message); }
-  }
-  throw new Error(`No token source succeeded:\n  - ${errs.join('\n  - ')}`);
+  return tryAz();
 }
 
 function getBearerToken(opts, forceRefresh = false) {
@@ -813,7 +747,7 @@ function proxyToDataverse(req, res, opts, reqBodyBuffer, retried = false, onLogD
         } else {
           const wwwAuth = proxyRes.headers['www-authenticate'] ? `, www-authenticate: ${proxyRes.headers['www-authenticate']}` : '';
           const audInfo = cachedToken?.aud ? `, aud: ${cachedToken.aud}` : '';
-          const msg = `Dataverse returned HTTP 401 Unauthorized (token source: ${cachedToken?.source || opts.auth}${audInfo}, target: ${opts.envUrl}${wwwAuth}). Run \`az login\` with \`--auth az\` (or update your PAC profile with \`pac auth create --environment ${opts.envUrl}\`, or set a token in \`dev-server.config.json\` / \`DV_TOKEN\`) and click Test & Retry Connection.`;
+          const msg = `Dataverse returned HTTP 401 Unauthorized (token source: ${cachedToken?.source || opts.auth}${audInfo}, target: ${opts.envUrl}${wwwAuth}). Run \`az login\` with \`--auth az\` (or set a token in \`dev-server.config.json\` / \`DV_TOKEN\`) and click Test & Retry Connection.`;
           const out = Buffer.from(JSON.stringify({ error: { message: msg } }), 'utf8');
           respHdrs['content-type'] = 'application/json; charset=utf-8';
           respHdrs['content-length'] = out.length;
@@ -976,13 +910,13 @@ if (require.main === module) {
 Dataverse Open Tools — Local Dev Server & Auth Proxy
 
 Usage:
-  node dev-server/dev-server.js [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|pac|az|env|config] [--local-only]
+  node dev-server/dev-server.js [--env <url|profile>] [--config dev-server.config.json] [--port 8787] [--auth auto|az|env|config] [--local-only]
 
 Options:
-  --env <val>       Target Dataverse org URL or named environment in dev-server.config.json (auto-detected via \`pac auth list\` / \`pac org who\` if omitted)
+  --env <val>       Target Dataverse org URL or named environment in dev-server.config.json (starts in --local-only mode if omitted)
   --config <path>   Path to JSON environment config (default: ./dev-server.config.json or dev-server/dev-server.config.json)
   --port <num>      Local HTTP port (default: 8787)
-  --auth <mode>     Token source: auto (default), config (JSON token), pac (\`pac auth token\`), az (\`az account get-access-token\`), or env (DV_TOKEN)
+  --auth <mode>     Token source: auto (default), az (\`az account get-access-token\`), config (JSON token), or env (DV_TOKEN)
   --policy <mode>   Server-side floor: audit, safe, strict, or read-only (overrides browser downgrade)
   --read-only       Block all mutating Dataverse API requests (POST/PATCH/PUT/DELETE) at proxy
   --allow-origin    Allowed browser Origin(s), comma-separated or repeatable (default: localhost, 127.0.0.1, dataverseopentools.github.io)
@@ -1017,14 +951,8 @@ Options:
   }
 
   if (!opts.localOnly && !opts.envUrl) {
-    const detected = detectPacOrgUrl();
-    if (detected) {
-      opts.envUrl = detected;
-      console.log(`[dev-server] Auto-detected Dataverse org from \`pac auth list\` / \`pac org who\`: ${detected}`);
-    } else {
-      console.log('[dev-server] No --env provided and PAC org auto-detection (`pac auth list` / `pac org who`) unavailable; starting in --local-only UI mode.');
-      opts.localOnly = true;
-    }
+    console.log('[dev-server] No --env provided; starting in --local-only UI mode.');
+    opts.localOnly = true;
   }
 
   if (!opts.localOnly) {

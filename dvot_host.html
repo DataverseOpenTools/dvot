@@ -834,12 +834,11 @@
           <div class="resolve-steps">
             <strong>Next steps to resolve local CLI auth / 401 errors:</strong>
             <ol>
-              <li><strong>Azure CLI (recommended if PAC returns <code>api.powerplatform.com</code>):</strong> Run <code>az login</code> in your terminal, then <strong>restart</strong> your proxy with <code>--auth az</code> (<code>-Auth az</code> in PowerShell) or set <code>"auth": "auto"</code> in <code>dev-server.config.json</code>.</li>
-              <li><strong>Power Platform CLI (PAC):</strong> Run <code>pac auth create --environment https://yourorg.crm.dynamics.com</code> <em>(note: use <code>--environment</code>, not <code>--url</code>)</em>, or switch active profile via <code>pac auth list</code> &rarr; <code>pac auth select --index &lt;N&gt;</code>.</li>
+              <li><strong>Azure CLI (recommended):</strong> Run <code>az login</code> in your terminal, ensure your proxy uses <code>--auth auto</code> or <code>--auth az</code> (<code>-Auth az</code> in PowerShell), then click <strong>Test &amp; Retry Connection</strong>. <em>(Missing <code>az</code>? Install via <code>brew install azure-cli</code> or <code>winget install Microsoft.AzureCLI</code>.)</em></li>
               <li><strong>Static Token:</strong> Paste an org-scoped Bearer token into <code>"token"</code> in <code>dev-server.config.json</code> (or env <code>DV_TOKEN</code>), then click <strong>Test &amp; Retry Connection</strong>.</li>
             </ol>
             <div class="modal-doc-links">
-              <a href="https://dataverseopentools.github.io/setup/#troubleshooting" target="_blank" rel="noopener noreferrer">401 &amp; PAC Auth Troubleshooting &rarr;</a>
+              <a href="https://dataverseopentools.github.io/setup/#troubleshooting" target="_blank" rel="noopener noreferrer">401 &amp; Auth Troubleshooting &rarr;</a>
               <a href="https://dataverseopentools.github.io/setup/#hosted-proxy" target="_blank" rel="noopener noreferrer">Local Proxy Setup Guide &rarr;</a>
               <a href="https://github.com/DataverseOpenTools/dvot/blob/main/dev-server/README.md" target="_blank" rel="noopener noreferrer">Proxy Config &amp; Auth README &rarr;</a>
             </div>
@@ -877,8 +876,8 @@
         <label>Local Proxy URL</label>
         <input type="url" id="proxy-url-input" placeholder="http://127.0.0.1:8787">
         <div class="resolve-steps">
-          <strong>1. Sign in locally first</strong> <em>(tokens stay in proxy memory)</em>:<br>
-          <code>az login</code> <em>(recommended)</em> &nbsp;|&nbsp; <code>pac auth create --environment https://yourorg.crm.dynamics.com</code><br>
+          <strong>1. Sign in with Azure CLI first</strong> <em>(tokens stay in proxy memory; or use config <code>"token"</code> / <code>DV_TOKEN</code>)</em>:<br>
+          <code>az login</code> &nbsp;<em>(Install: <code>brew install azure-cli</code> or <code>winget install Microsoft.AzureCLI</code>)</em><br>
           <strong>2. Start a local proxy</strong> <em>(omit <code>dev-server/</code> for single-script downloads)</em>:<br>
           <strong>PowerShell:</strong> <code>.\dev-server\dev-server.ps1 -Env https://yourorg.crm.dynamics.com</code><br>
           <strong>C# (.NET):</strong> <code>dotnet run --project dev-server -- --env https://yourorg.crm.dynamics.com</code><br>
