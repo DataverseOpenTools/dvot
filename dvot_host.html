@@ -420,7 +420,8 @@
     .overlay.open { display: flex; }
     .modal {
       background: var(--modal-bg); border-radius: 8px;
-      padding: 24px; width: 420px;
+      padding: 24px; width: 420px; max-width: 94vw;
+      max-height: 90vh; overflow-y: auto;
       box-shadow: 0 20px 60px rgba(0,0,0,0.28);
       color: var(--text-primary);
     }
@@ -456,6 +457,31 @@
       margin-bottom: 14px; line-height: 1.55;
     }
     [data-theme="dark"] .warn-box { background: #3a2e00; border-color: #856200; color: #ffd966; }
+
+    .proxy-err-box {
+      display: none; background: #fde7e9; border: 1px solid #d13438;
+      border-radius: 4px; padding: 9px 11px; font-size: 11.5px; color: #a4262c;
+      line-height: 1.55; margin-top: 10px;
+    }
+    [data-theme="dark"] .proxy-err-box { background: #431c20; border-color: #99363b; color: #fca5a5; }
+    .proxy-err-box a { color: inherit; font-weight: 700; }
+
+    .resolve-steps {
+      background: rgba(128,128,128,0.07); border: 1px solid var(--border);
+      border-radius: 5px; padding: 9px 12px; font-size: 11.5px;
+      line-height: 1.6; margin-top: 8px; color: var(--text-primary);
+    }
+    .resolve-steps ol { margin: 4px 0 0 18px; padding: 0; }
+    .resolve-steps li { margin-bottom: 3px; }
+    .resolve-steps code { font-size: 11px; }
+
+    .modal-doc-links {
+      display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 11.5px;
+    }
+    .modal-doc-links a {
+      color: var(--accent); text-decoration: none; font-weight: 600;
+    }
+    .modal-doc-links a:hover { text-decoration: underline; }
 
     /* ═══════════════════════════════════════════
        TOAST
@@ -796,7 +822,7 @@
 
   <!-- ══════════════ 401 AUTH / CONNECTION EXPIRED MODAL ══════════════ -->
   <div class="overlay" id="auth-modal">
-    <div class="modal" style="width:520px;">
+    <div class="modal" style="width:560px;">
       <h2>🔑 Connection Update Required (401 Unauthorized)</h2>
       <div class="warn-box" id="auth-modal-msg" style="margin-bottom:12px;">
         Your Dataverse session or local proxy Bearer token was rejected (HTTP 401). Pending API calls are paused to avoid repeated failed requests.
@@ -805,8 +831,18 @@
         <div class="form-row">
           <label>Local Proxy URL</label>
           <input type="url" id="auth-proxy-input" placeholder="http://127.0.0.1:8787">
-          <div class="form-hint" style="line-height:1.55;">
-            Update your token in <code>dev-server.config.json</code>, refresh CLI auth (<code>az login</code> with <code>--auth az</code>, or <code>pac auth create --environment &lt;env&gt;</code>), or switch Proxy URL, then click <strong>Test &amp; Retry Connection</strong>.
+          <div class="resolve-steps">
+            <strong>Next steps to resolve local CLI auth / 401 errors:</strong>
+            <ol>
+              <li><strong>Azure CLI (recommended if PAC returns <code>api.powerplatform.com</code>):</strong> Run <code>az login</code> in your terminal, then <strong>restart</strong> your proxy with <code>--auth az</code> (<code>-Auth az</code> in PowerShell) or set <code>"auth": "auto"</code> in <code>dev-server.config.json</code>.</li>
+              <li><strong>Power Platform CLI (PAC):</strong> Run <code>pac auth create --environment https://yourorg.crm.dynamics.com</code> <em>(note: use <code>--environment</code>, not <code>--url</code>)</em>, or switch active profile via <code>pac auth list</code> &rarr; <code>pac auth select --index &lt;N&gt;</code>.</li>
+              <li><strong>Static Token:</strong> Paste an org-scoped Bearer token into <code>"token"</code> in <code>dev-server.config.json</code> (or env <code>DV_TOKEN</code>), then click <strong>Test &amp; Retry Connection</strong>.</li>
+            </ol>
+            <div class="modal-doc-links">
+              <a href="https://dataverseopentools.github.io/setup/#troubleshooting" target="_blank" rel="noopener noreferrer">401 &amp; PAC Auth Troubleshooting &rarr;</a>
+              <a href="https://dataverseopentools.github.io/setup/#hosted-proxy" target="_blank" rel="noopener noreferrer">Local Proxy Setup Guide &rarr;</a>
+              <a href="https://github.com/DataverseOpenTools/dvot/blob/main/dev-server/README.md" target="_blank" rel="noopener noreferrer">Proxy Config &amp; Auth README &rarr;</a>
+            </div>
           </div>
         </div>
       </div>
@@ -814,8 +850,11 @@
         <p style="font-size:12.5px;color:var(--text-secondary);line-height:1.6;">
           Your Dynamics 365 browser session may have expired or signed out. Re-authenticate in another tab or reload this host page, then test the session.
         </p>
+        <div class="modal-doc-links">
+          <a href="https://dataverseopentools.github.io/setup/#troubleshooting" target="_blank" rel="noopener noreferrer">Troubleshooting Guide &rarr;</a>
+        </div>
       </div>
-      <div id="auth-modal-err" style="display:none;color:#d13438;font-size:12px;margin-bottom:10px;font-weight:600;"></div>
+      <div id="auth-modal-err" class="proxy-err-box" style="margin-top:0;margin-bottom:10px;font-weight:600;"></div>
       <div class="modal-footer" style="justify-content:space-between;">
         <button class="btn btn-secondary" id="auth-pause-btn">Pause API Calls</button>
         <div style="display:flex;gap:8px;">
@@ -829,7 +868,7 @@
 
   <!-- ══════════════ LOCAL PROXY URL MODAL ══════════════ -->
   <div class="overlay" id="proxy-modal">
-    <div class="modal" style="width:520px;">
+    <div class="modal" style="width:560px;">
       <h2>🔌 Local Proxy Server</h2>
       <div class="warn-box" id="proxy-mode-banner" style="margin-bottom:14px;">
         Running outside Power Platform. Point the host to your running local proxy server.
@@ -837,12 +876,19 @@
       <div class="form-row">
         <label>Local Proxy URL</label>
         <input type="url" id="proxy-url-input" placeholder="http://127.0.0.1:8787">
-        <div class="form-hint" style="line-height:1.65;">
-          Dataverse Environment URL and Bearer token stay strictly inside your local proxy:<br>
+        <div class="resolve-steps">
+          <strong>1. Sign in locally first</strong> <em>(tokens stay in proxy memory)</em>:<br>
+          <code>az login</code> <em>(recommended)</em> &nbsp;|&nbsp; <code>pac auth create --environment https://yourorg.crm.dynamics.com</code><br>
+          <strong>2. Start a local proxy</strong> <em>(omit <code>dev-server/</code> for single-script downloads)</em>:<br>
           <strong>PowerShell:</strong> <code>.\dev-server\dev-server.ps1 -Env https://yourorg.crm.dynamics.com</code><br>
           <strong>C# (.NET):</strong> <code>dotnet run --project dev-server -- --env https://yourorg.crm.dynamics.com</code><br>
           <strong>Node.js:</strong> <code>node dev-server/dev-server.js --env https://yourorg.crm.dynamics.com</code>
+          <div class="modal-doc-links">
+            <a href="https://dataverseopentools.github.io/setup/#hosted-proxy" target="_blank" rel="noopener noreferrer">Step-by-Step Proxy Guide &rarr;</a>
+            <a href="https://dataverseopentools.github.io/setup/#troubleshooting" target="_blank" rel="noopener noreferrer">Troubleshooting (401 / CORS / Network) &rarr;</a>
+          </div>
         </div>
+        <div id="proxy-modal-err" class="proxy-err-box"></div>
       </div>
       <div class="modal-footer" style="justify-content:space-between;">
         <button class="btn btn-secondary" id="proxy-clear" style="color:#d13438;">Clear URL</button>
@@ -3096,13 +3142,33 @@
     }
 
     /* ─── External Proxy Modal ───────────────────────────────── */
-    function openProxyModal() {
+    function setProxyModalError(errMsg = '') {
+      const errEl = document.getElementById('proxy-modal-err');
+      if (!errEl) return;
+      const msg = typeof errMsg === 'string' ? errMsg.trim() : '';
+      if (!msg) {
+        errEl.style.display = 'none';
+        errEl.innerHTML = '';
+        return;
+      }
+      errEl.style.display = 'block';
+      errEl.innerHTML =
+        `<strong>Connection failed:</strong> ${esc(msg)}<br>` +
+        `Check: 1) proxy is running at <code>${esc(getApiBaseUrl() || 'http://127.0.0.1:8787')}</code>, ` +
+        `2) accept browser <strong>Local Network Access</strong> prompts, ` +
+        `3) disable Brave Shields for this site, ` +
+        `4) if opening via <code>file://</code>, start proxy with <code>--allow-origin null</code>. ` +
+        `<a href="https://dataverseopentools.github.io/setup/#troubleshooting" target="_blank" rel="noopener noreferrer">Troubleshooting Guide &rarr;</a>`;
+    }
+
+    function openProxyModal(errMsg = '') {
       const banner = document.getElementById('proxy-mode-banner');
       if (banner) {
         banner.innerHTML = S.runtimeMode === 'local_file'
           ? '<strong>Local File Mode (<code>file://</code>):</strong> Direct browser calls to Dataverse are blocked by CORS. Point this host to your running local proxy URL (PowerShell, C# .NET, or Node.js). Environment URL and Bearer token stay strictly inside your local server.'
           : `<strong>External Domain Mode (<code>${esc(location.host || location.origin)}</code>):</strong> Dataverse blocks cross-origin calls from non-Power Platform domains. Point this host to your local proxy URL (Environment URL and auth stay local on your machine).`;
       }
+      setProxyModalError(errMsg);
       const inp = document.getElementById('proxy-url-input');
       if (inp) {
         const fallback = (location.protocol !== 'file:' && (location.hostname === '127.0.0.1' || location.hostname === 'localhost'))
@@ -3114,11 +3180,12 @@
       setTimeout(() => inp?.focus(), 20);
     }
 
-    async function reconnectViaProxy(forceRefresh = false) {
+    async function reconnectViaProxy(forceRefresh = false, { reopenOnError = false } = {}) {
       try {
         S.ctx = await buildContext({ bypassAuthGate: true });
         S.authExpired = false;
         S.authErrorMsg = '';
+        setProxyModalError('');
         setStatus(true);
         await discoverTools(forceRefresh);
         toast(`Connected to proxy (${S.proxyTargetHost || getApiBaseUrl()}).`, 'success');
@@ -3127,6 +3194,7 @@
           S.pendingLaunchToolId = '';
           await openTool(targetTool);
         }
+        return true;
       } catch (err) {
         console.error('[dvopentools] Proxy connection failed:', err);
         if (err.status === 401) {
@@ -3148,7 +3216,12 @@
         S.tools = mergeDiscoveredTools([...embedded, ...staticFallback]);
         renderSidebar();
         toast(`Could not reach proxy at ${getApiBaseUrl()}: ${err.message}`, 'error', 7000);
-        if (err.status === 401) openAuthReconnectModal(err.message);
+        if (err.status === 401) {
+          openAuthReconnectModal(err.message);
+        } else if (reopenOnError) {
+          openProxyModal(err.message);
+        }
+        return false;
       }
     }
 
@@ -3160,16 +3233,23 @@
         document.getElementById('proxy-url-input').focus();
         return;
       }
-      S.cfg.proxyUrl = normalized;
-      S.proxyTargetHost = '';
-      S.authExpired = false;
-      S.authErrorMsg = '';
-      S.externalHtmlCache.clear();
-      S.bundleHtmlCache.clear();
-      ls.set('cfg', S.cfg);
-      document.getElementById('proxy-modal').classList.remove('open');
-      setStatus(false);
-      await reconnectViaProxy(false);
+      const btn = document.getElementById('proxy-save');
+      if (btn) { btn.disabled = true; btn.textContent = 'Connecting…'; }
+      try {
+        S.cfg.proxyUrl = normalized;
+        S.proxyTargetHost = '';
+        S.authExpired = false;
+        S.authErrorMsg = '';
+        S.externalHtmlCache.clear();
+        S.bundleHtmlCache.clear();
+        ls.set('cfg', S.cfg);
+        setProxyModalError('');
+        document.getElementById('proxy-modal').classList.remove('open');
+        setStatus(false);
+        await reconnectViaProxy(false, { reopenOnError: true });
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Test & Connect'; }
+      }
     }
 
     async function clearProxyUrl() {
@@ -3313,7 +3393,7 @@
       if (S.authExpired) openAuthReconnectModal(S.authErrorMsg);
       else openProxyModal();
     });
-    document.getElementById('empty-proxy-btn')?.addEventListener('click', openProxyModal);
+    document.getElementById('empty-proxy-btn')?.addEventListener('click', () => openProxyModal());
     document.getElementById('st-conn')?.addEventListener('click', () => {
       if (S.authExpired) openAuthReconnectModal(S.authErrorMsg);
       else if (S.isExternalMode) openProxyModal();
@@ -3631,9 +3711,11 @@
                   theme: S.cfg.theme, runtimeMode: S.runtimeMode };
         setStatus(false);
         toast(
-          S.isExternalMode
-            ? `Could not connect to local proxy at ${getApiBaseUrl()}. Make sure your dev-server proxy is running.`
-            : 'Could not connect to Dataverse API. Running in limited mode.',
+          err?.status === 401
+            ? 'Authentication required (HTTP 401) — click "🔑 Update Auth (401)" for resolution steps or retry.'
+            : S.isExternalMode
+              ? `Could not connect to local proxy at ${getApiBaseUrl()}. Click "🔌 Proxy URL" for setup & troubleshooting steps.`
+              : 'Could not connect to Dataverse API. Running in limited mode.',
           'error', 7000
         );
       }
