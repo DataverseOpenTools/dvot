@@ -165,6 +165,17 @@
     "sizeBytes": 10200
   },
   {
+    "wrName": "dvot_teamchanges.html",
+    "id": "team-changes",
+    "name": "Team Change Radar",
+    "icon": "📡",
+    "category": "Diagnostics",
+    "version": "1.0.0",
+    "minHostVersion": "2025.11.1",
+    "description": "Track who modified which Dataverse components in a shared Dev environment, flag multi-solution collisions and Default-Solution orphans, inspect Dev x Component matrices, and drill into layer stacks & audit trails.",
+    "sizeBytes": 53642
+  },
+  {
     "wrName": "dvot_ribbon.html",
     "id": "ribbon-inspector",
     "name": "Command Bar & Ribbon",

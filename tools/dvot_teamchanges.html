@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Team Change Radar</title>
+  <script type="application/json" id="dvopentools-manifest">
+  {
+    "id":             "team-changes",
+    "name":           "Team Change Radar",
+    "version":        "1.0.0",
+    "description":    "Track who modified which Dataverse components in a shared Dev environment, flag multi-solution collisions and Default-Solution orphans, inspect Dev x Component matrices, and drill into layer stacks & audit trails.",
+    "icon":           "📡",
+    "category":       "Diagnostics",
+    "author":         "Ashish Vishwakarma",
+    "minHostVersion": "2025.11.1"
+  }
+  </script>
+  <style>
+    .tc-pulse {
+      display: flex; align-items: stretch; gap: 8px; overflow-x: auto; padding: 8px 14px;
+      background: var(--bg); border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .tc-dev-card {
+      flex: 0 0 auto; min-width: 195px; max-width: 240px; padding: 8px 10px;
+      border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card);
+      cursor: pointer; display: flex; flex-direction: column; gap: 4px; text-align: left;
+      transition: border-color .12s, background .12s;
+    }
+    .tc-dev-card:hover { border-color: var(--primary); background: var(--primary-subtle); }
+    .tc-dev-card.active { border-color: var(--primary); background: var(--primary-subtle); box-shadow: inset 0 0 0 1px var(--primary); }
+    .tc-dev-top { display: flex; align-items: center; gap: 7px; }
+    .tc-avatar {
+      width: 24px; height: 24px; border-radius: 50%; background: var(--primary); color: #fff;
+      font-size: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .tc-avatar.bot { background: var(--text-muted); }
+    .tc-dev-name { font-weight: 600; font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tc-dev-meta { font-size: 11px; color: var(--text-sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tc-dev-flags { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 10px; }
+
+    .tc-main { flex: 1; min-height: 0; display: flex; overflow: hidden; }
+    .tc-center { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .tc-drawer {
+      width: 430px; max-width: 46vw; flex-shrink: 0; border-left: 1px solid var(--border);
+      background: var(--bg-alt); display: flex; flex-direction: column; min-height: 0;
+    }
+    .tc-drawer.collapsed { display: none; }
+    @media (max-width: 980px) { .tc-drawer { width: 340px; max-width: 55vw; } }
+
+    .tc-row { cursor: pointer; }
+    .tc-row.selected td { background: var(--primary-subtle); }
+    .tc-sol-pill {
+      display: inline-block; padding: 1px 6px; margin: 1px 2px 1px 0; border-radius: 4px;
+      font-size: 10px; font-weight: 600; border: 1px solid var(--border); background: var(--bg-alt); color: var(--text);
+    }
+    .tc-group-hdr td {
+      background: var(--bg-alt); font-weight: 700; color: var(--text); border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border); padding: 7px 10px;
+    }
+    .tc-heat-btn {
+      min-width: 34px; padding: 3px 8px; border-radius: 4px; border: 1px solid var(--border);
+      background: var(--bg-card); color: var(--text); font-weight: 600; font-size: 11px; cursor: pointer;
+    }
+    .tc-heat-btn:hover { border-color: var(--primary); }
+    .tc-heat-low { background: var(--primary-subtle); border-color: var(--primary); color: var(--primary); }
+    .tc-heat-high { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .tc-layer-item {
+      border: 1px solid var(--border); border-radius: 5px; padding: 8px 10px; background: var(--bg-card);
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .tc-layer-item.active-unmanaged { border-color: var(--warn-color); background: var(--warn-bg); }
+    .tc-chk-lbl { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text); cursor: pointer; user-select: none; }
+    .tc-audit-diff { margin-top: 6px; font-size: 11px; border-top: 1px dashed var(--border); padding-top: 6px; }
+  </style>
+</head>
+<body class="dv-app">
+
+  <div class="dv-toolbar">
+    <strong>📡 Team Change Radar</strong>
+    <select id="sel-window" title="Lookback time window">
+      <option value="1">Last 24 Hours</option>
+      <option value="7" selected>Last 7 Days</option>
+      <option value="14">Last 14 Days</option>
+      <option value="30">Last 30 Days</option>
+      <option value="90">Last 90 Days</option>
+      <option value="0">All Recent (Top 500/type)</option>
+    </select>
+    <select id="sel-solution" style="max-width:210px;" title="Filter by unmanaged solution or risk">
+      <option value="ALL">All Solutions &amp; Orphans</option>
+    </select>
+    <select id="sel-dev" style="max-width:190px;" title="Filter by developer">
+      <option value="ALL">All Developers</option>
+    </select>
+    <input type="text" id="inp-search" placeholder="Filter component, table, solution, GUID…" style="flex:1;min-width:170px;">
+    <label class="tc-chk-lbl" title="Hide SYSTEM, empty modifier, and Entra Application/Integration users">
+      <input type="checkbox" id="chk-hide-bots" checked> Hide SYSTEM / Bots
+    </label>
+    <label class="tc-chk-lbl" title="Show only unmanaged items or managed items included in a custom unmanaged solution">
+      <input type="checkbox" id="chk-custom-only" checked> Custom / In Solutions Only
+    </label>
+    <button class="dv-btn dv-btn-primary" id="btn-scan">↻ Scan</button>
+    <button class="dv-btn" id="btn-csv" disabled>📥 CSV</button>
+  </div>
+
+  <div class="tc-pulse" id="dev-pulse">
+    <div style="font-size:12px;color:var(--text-sec);padding:6px 0;">Waiting for initial environment scan…</div>
+  </div>
+
+  <div class="dv-tabs" id="main-tabs">
+    <button class="dv-tab-btn active" data-tab="feed">🔥 Change Feed (<span id="cnt-feed">0</span>)</button>
+    <button class="dv-tab-btn" data-tab="risks">⚠️ Collisions &amp; Orphans (<span id="cnt-risks">0</span>)</button>
+    <button class="dv-tab-btn" data-tab="matrix">🧮 Dev Matrix</button>
+    <div class="dv-spacer"></div>
+    <span id="scan-summary" style="font-size:11px;color:var(--text-sec);align-self:center;padding-bottom:4px;"></span>
+  </div>
+
+  <div class="tc-main">
+    <div class="tc-center">
+      <div class="dv-strip" id="sub-bar">
+        <div class="dv-seg-group" id="feed-group-btns">
+          <button class="dv-seg-btn active" data-group="time">Chronological</button>
+          <button class="dv-seg-btn" data-group="dev">By Developer</button>
+          <button class="dv-seg-btn" data-group="solution">By Solution</button>
+        </div>
+        <div class="dv-seg-group" id="type-group-btns">
+          <button class="dv-seg-btn active" data-tcat="ALL">All Types</button>
+          <button class="dv-seg-btn" data-tcat="Automation">Automation</button>
+          <button class="dv-seg-btn" data-tcat="Code">Web Resources</button>
+          <button class="dv-seg-btn" data-tcat="UI">Forms / Views / Apps</button>
+          <button class="dv-seg-btn" data-tcat="Config">Config &amp; Security</button>
+        </div>
+        <div class="dv-seg-group" id="risk-filter-btns" style="display:none;">
+          <button class="dv-seg-btn active" data-risk="ALL">All Risks</button>
+          <button class="dv-seg-btn" data-risk="collision">💥 Multi-Solution</button>
+          <button class="dv-seg-btn" data-risk="orphan">👻 Default-Only Orphan</button>
+          <button class="dv-seg-btn" data-risk="override">🧱 Managed Override</button>
+        </div>
+        <div class="dv-seg-group" id="matrix-mode-btns" style="display:none;">
+          <button class="dv-seg-btn active" data-mmode="type">Dev × Component Type</button>
+          <button class="dv-seg-btn" data-mmode="solution">Dev × Feature Solution</button>
+        </div>
+        <div class="dv-spacer"></div>
+        <span id="view-note" style="font-size:11px;color:var(--text-sec);"></span>
+      </div>
+
+      <div class="dv-scroll" id="main-body">
+        <div class="dv-empty">Connecting to Dataverse…</div>
+      </div>
+    </div>
+
+    <aside class="tc-drawer collapsed" id="detail-drawer">
+      <div class="dv-card-hdr">
+        <div style="min-width:0;flex:1;">
+          <div id="drawer-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Component Details</div>
+          <div id="drawer-sub" style="font-size:11px;color:var(--text-sec);font-weight:400;font-family:var(--dv-mono);"></div>
+        </div>
+        <button class="dv-btn dv-btn-sm" id="btn-close-drawer" title="Close drawer">✕</button>
+      </div>
+      <div class="dv-scroll dv-pad" id="drawer-body">
+        <div class="dv-empty">Click any component row to inspect solution memberships, layer stack, and audit trail.</div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="dv-footer">
+    <span class="dv-pill" id="tel-pill">Ready</span>
+    <span id="tel-msg">Shared Dev oversight — GET-only component &amp; solution scan</span>
+    <div class="dv-spacer"></div>
+    <span id="tel-count">0 items</span>
+  </footer>
+
+  <script>
+    'use strict';
+
+    const HOST_ORIGIN = window.location.origin;
+    const $ = id => document.getElementById(id);
+    const normGuid = v => String(v || '').replace(/[{}]/g, '').toLowerCase();
+
+    const EXCLUDED_SYSTEM_SOLUTIONS = new Set(['default', 'active', 'basic']);
+    const ANNOTATION_HDR = { 'Prefer': 'odata.include-annotations="OData.Community.Display.V1.FormattedValue"' };
+
+    const SOURCES = [
+      {
+        key: 'workflow', typeCode: 29, layerName: 'Workflow', entitySet: 'workflows',
+        entityLogicalName: 'workflow', toolId: 'flow-codeview', tCat: 'Automation',
+        idField: 'workflowid', nameField: 'name', tableField: 'primaryentity',
+        select: 'workflowid,name,category,type,statecode,primaryentity,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
+        extraFilter: 'type eq 1',
+        labelFn: r => r.category === 5 ? 'Cloud Flow' : r.category === 2 ? 'Business Rule' : r.category === 4 ? 'BPF' : 'Classic Workflow'
+      },
+      {
+        key: 'webresource', typeCode: 61, layerName: 'WebResource', entitySet: 'webresourceset',
+        entityLogicalName: 'webresource', toolId: 'wr-manager', tCat: 'Code',
+        idField: 'webresourceid', nameField: 'name', altNameField: 'displayname', tableField: '',
+        select: 'webresourceid,name,displayname,webresourcetype,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
+        labelFn: () => 'Web Resource'
+      },
+      {
+        key: 'systemform', typeCode: 60, layerName: 'SystemForm', entitySet: 'systemforms',
+        entityLogicalName: 'systemform', toolId: 'form-view', tCat: 'UI',
+        idField: 'formid', nameField: 'name', tableField: 'objecttypecode',
+        select: 'formid,name,objecttypecode,type,formactivationstate,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
+        labelFn: () => 'System Form'
+      },
+      {
+        key: 'savedquery', typeCode: 26, layerName: 'SavedQuery', entitySet: 'savedqueries',
+        entityLogicalName: 'savedquery', toolId: 'form-view', tCat: 'UI',
+        idField: 'savedqueryid', nameField: 'name', tableField: 'returnedtypecode',
+        select: 'savedqueryid,name,returnedtypecode,querytype,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
+        labelFn: () => 'System View'
+      },
+      {
+        key: 'appmodule', typeCode: 80, layerName: 'AppModule', entitySet: 'appmodules',
+        entityLogicalName: 'appmodule', toolId: 'app-sitemap', tCat: 'UI',
+        idField: 'appmoduleid', nameField: 'name', altNameField: 'uniquename', tableField: '',
+        select: 'appmoduleid,name,uniquename,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
+        labelFn: () => 'Model-Driven App'
+      },
+      {
+        key: 'canvasapp', typeCode: 300, layerName: 'CanvasApp', entitySet: 'canvasapps',
+        entityLogicalName: 'canvasapp', toolId: 'solution-layers', tCat: 'UI',
+        idField: 'canvasappid', nameField: 'displayname', altNameField: 'name', tableField: '',
+        select: 'canvasappid,name,displayname,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
+        labelFn: () => 'Canvas App'
+      },
+      {
+        key: 'appaction', typeCode: 0, layerName: 'appaction', entitySet: 'appactions',
+        entityLogicalName: 'appaction', toolId: 'ribbon-inspector', tCat: 'UI',
+        idField: 'appactionid', nameField: 'buttonlabeltext', altNameField: 'name', tableField: 'contextentitylogicalname',
+        select: 'appactionid,name,buttonlabeltext,contextentitylogicalname,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
+        labelFn: () => 'Command Bar'
+      },
+      {
+        key: 'ribbondiff', typeCode: 50, layerName: 'RibbonDiff', entitySet: 'ribbondiffs',
+        entityLogicalName: 'ribbondiff', toolId: 'ribbon-inspector', tCat: 'UI',
+        idField: 'ribbondiffid', nameField: 'diffid', tableField: 'entity',
+        select: 'ribbondiffid,diffid,entity,difftype,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
+        labelFn: () => 'Ribbon Diff'
+      },
+      {
+        key: 'pluginassembly', typeCode: 91, layerName: 'PluginAssembly', entitySet: 'pluginassemblies',
+        entityLogicalName: 'pluginassembly', toolId: 'plugin-manager', tCat: 'Automation',
+        idField: 'pluginassemblyid', nameField: 'name', tableField: '',
+        select: 'pluginassemblyid,name,version,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
+        labelFn: () => 'Plugin Assembly'
+      },
+      {
+        key: 'pluginstep', typeCode: 92, layerName: 'SDKMessageProcessingStep', entitySet: 'sdkmessageprocessingsteps',
+        entityLogicalName: 'sdkmessageprocessingstep', toolId: 'plugin-manager', tCat: 'Automation',
+        idField: 'sdkmessageprocessingstepid', nameField: 'name', tableField: '',
+        select: 'sdkmessageprocessingstepid,name,stage,mode,statecode,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
+        labelFn: () => 'Plugin Step'
+      },
+      {
+        key: 'customapi', typeCode: 0, layerName: 'CustomAPI', entitySet: 'customapis',
+        entityLogicalName: 'customapi', toolId: 'custom-api', tCat: 'Automation',
+        idField: 'customapiid', nameField: 'displayname', altNameField: 'uniquename', tableField: 'boundentitylogicalname',
+        select: 'customapiid,uniquename,displayname,boundentitylogicalname,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
+        labelFn: () => 'Custom API'
+      },
+      {
+        key: 'envvar', typeCode: 380, layerName: 'EnvironmentVariableDefinition', entitySet: 'environmentvariabledefinitions',
+        entityLogicalName: 'environmentvariabledefinition', toolId: 'env-vars', tCat: 'Config',
+        idField: 'environmentvariabledefinitionid', nameField: 'displayname', altNameField: 'schemaname', tableField: '',
+        select: 'environmentvariabledefinitionid,schemaname,displayname,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
+        labelFn: () => 'Env Variable'
+      },
+      {
+        key: 'connref', typeCode: 371, layerName: 'connectionreference', entitySet: 'connectionreferences',
+        entityLogicalName: 'connectionreference', toolId: 'conn-refs', tCat: 'Config',
+        idField: 'connectionreferenceid', nameField: 'connectionreferencedisplayname', altNameField: 'connectionreferencelogicalname', tableField: '',
+        select: 'connectionreferenceid,connectionreferencedisplayname,connectionreferencelogicalname,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
+        labelFn: () => 'Connection Ref'
+      },
+      {
+        key: 'role', typeCode: 20, layerName: 'Role', entitySet: 'roles',
+        entityLogicalName: 'role', toolId: 'role-matrix', tCat: 'Config',
+        idField: 'roleid', nameField: 'name', tableField: '',
+        select: 'roleid,name,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
+        extraFilter: '_parentroleid_value eq null',
+        labelFn: () => 'Security Role'
+      },
+      {
+        key: 'fsp', typeCode: 70, layerName: 'FieldSecurityProfile', entitySet: 'fieldsecurityprofiles',
+        entityLogicalName: 'fieldsecurityprofile', toolId: 'field-security', tCat: 'Config',
+        idField: 'fieldsecurityprofileid', nameField: 'name', tableField: '',
+        select: 'fieldsecurityprofileid,name,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
+        labelFn: () => 'Column Security'
+      }
+    ];
+
+    const S = {
+      context: null,
+      scanning: false,
+      solutions: [],
+      featureSolutions: [],
+      solByObjectId: new Map(),
+      userById: new Map(),
+      items: [],
+      skippedSources: [],
+      activeTab: 'feed',
+      feedGroup: 'time',
+      typeCat: 'ALL',
+      riskFilter: 'ALL',
+      matrixMode: 'type',
+      selectedKey: '',
+      lastScanAt: null
+    };
+
+    function formatRelTime(iso) {
+      if (!iso) return '—';
+      const ms = Date.now() - new Date(iso).getTime();
+      if (!Number.isFinite(ms) || ms < 0) return new Date(iso).toLocaleDateString();
+      const mins = Math.floor(ms / 60000);
+      if (mins < 1) return 'just now';
+      if (mins < 60) return `${mins}m ago`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return `${hrs}h ago`;
+      const days = Math.floor(hrs / 24);
+      if (days < 30) return `${days}d ago`;
+      return new Date(iso).toLocaleDateString();
+    }
+
+    function initialsOf(name) {
+      const parts = String(name || '?').trim().split(/\s+/).filter(Boolean);
+      if (!parts.length) return '?';
+      if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+
+    function isSystemOrBotUser(userId, userName) {
+      const n = String(userName || '').trim();
+      const up = n.toUpperCase();
+      if (!n || up === 'SYSTEM' || n.startsWith('# ')) return true;
+      if (/^Microsoft\b/i.test(n) || /\bDeployment\b/i.test(n)) return true;
+      const u = S.userById.get(normGuid(userId));
+      if (u && (u.applicationid || u.isintegrationuser)) return true;
+      return false;
+    }
+
+    async function fetchBounded(path, maxPages = 3) {
+      if (DV.fetchAll) return await DV.fetchAll(path, { headers: ANNOTATION_HDR }, maxPages);
+      const res = await DV.fetch(path, { headers: ANNOTATION_HDR });
+      return res?.value || [];
+    }
+
+    async function fetchSourceRecords(src, cutoffIso) {
+      const filters = [];
+      if (cutoffIso) filters.push(`modifiedon ge ${cutoffIso}`);
+      if (src.extraFilter) filters.push(src.extraFilter);
+      const fPart = filters.length ? `&$filter=${encodeURIComponent(filters.join(' and '))}` : '';
+      const buildUrl = sel => `/${src.entitySet}?$select=${sel}${fPart}&$orderby=modifiedon desc&$top=250`;
+
+      try {
+        return await fetchBounded(buildUrl(src.select), 2);
+      } catch (err) {
+        // Fallback if ismanaged (or extra optional field) is unsupported on this entity set in target org
+        if (/400|property|attribute|ismanaged/i.test(err.message || '')) {
+          const fallbackSelect = src.select.split(',').filter(c => c !== 'ismanaged').join(',');
+          return await fetchBounded(buildUrl(fallbackSelect), 2);
+        }
+        throw err;
+      }
+    }
+
+    async function loadSolutionsAndUsers() {
+      const [solRes, usrRes] = await Promise.allSettled([
+        fetchBounded('/solutions?$filter=isvisible eq true&$select=solutionid,uniquename,friendlyname,version,ismanaged&$orderby=friendlyname asc', 4),
+        fetchBounded('/systemusers?$select=systemuserid,fullname,applicationid,isintegrationuser&$top=500', 3)
+      ]);
+
+      S.solutions = solRes.status === 'fulfilled' ? solRes.value : [];
+      S.featureSolutions = S.solutions.filter(s => !s.ismanaged && !EXCLUDED_SYSTEM_SOLUTIONS.has(String(s.uniquename || '').toLowerCase()));
+
+      S.userById = new Map();
+      if (usrRes.status === 'fulfilled') {
+        for (const u of usrRes.value) {
+          S.userById.set(normGuid(u.systemuserid), u);
+        }
+      }
+
+      S.solByObjectId = new Map();
+      // Batch _solutionid_value OR clauses (max 8 IDs per query) to keep round-trips tiny
+      const chunks = [];
+      for (let i = 0; i < S.featureSolutions.length; i += 8) {
+        chunks.push(S.featureSolutions.slice(i, i + 8));
+      }
+      const solNameById = new Map(S.featureSolutions.map(s => [normGuid(s.solutionid), s]));
+      await Promise.allSettled(chunks.map(async batch => {
+        const orExpr = batch.map(s => `_solutionid_value eq ${s.solutionid}`).join(' or ');
+        const rows = await fetchBounded(`/solutioncomponents?$filter=${encodeURIComponent(orExpr)}&$select=objectid,componenttype,_solutionid_value&$top=500`, 10);
+        for (const row of rows) {
+          const oid = normGuid(row.objectid);
+          const sid = normGuid(row._solutionid_value);
+          const sol = solNameById.get(sid);
+          if (!oid || !sol) continue;
+          let arr = S.solByObjectId.get(oid);
+          if (!arr) { arr = []; S.solByObjectId.set(oid, arr); }
+          if (!arr.some(x => normGuid(x.solutionid) === sid)) arr.push(sol);
+        }
+      }));
+    }
+
+    async function scanEnvironment() {
+      if (!S.context || !window.DV || S.scanning) return;
+      S.scanning = true;
+      $('btn-scan').disabled = true;
+      $('btn-scan').textContent = 'Scanning…';
+      $('tel-pill').textContent = 'Scanning';
+      $('main-body').innerHTML = DV.ui.empty('Scanning Dataverse components and unmanaged feature solutions…');
+
+      const days = Number($('sel-window').value || 0);
+      const cutoffIso = days > 0 ? new Date(Date.now() - days * 86400000).toISOString() : '';
+
+      try {
+        await loadSolutionsAndUsers();
+        const results = await Promise.allSettled(SOURCES.map(src => fetchSourceRecords(src, cutoffIso)));
+
+        const collected = [];
+        const skipped = [];
+        results.forEach((res, idx) => {
+          const src = SOURCES[idx];
+          if (res.status === 'rejected') {
+            skipped.push(`${src.key}: ${res.reason?.message || 'failed'}`);
+            return;
+          }
+          for (const rec of res.value || []) {
+            const oid = normGuid(rec[src.idField]);
+            if (!oid) continue;
+            const modById = normGuid(rec._modifiedby_value);
+            const modByName = rec['_modifiedby_value@OData.Community.Display.V1.FormattedValue']
+              || S.userById.get(modById)?.fullname
+              || (modById ? modById.slice(0, 8) : 'Unknown');
+            const createdById = normGuid(rec._createdby_value);
+            const createdByName = rec['_createdby_value@OData.Community.Display.V1.FormattedValue']
+              || S.userById.get(createdById)?.fullname
+              || '—';
+            const rawName = (src.nameField && rec[src.nameField]) || (src.altNameField && rec[src.altNameField]) || oid;
+            const tableName = (src.tableField && rec[src.tableField] && rec[src.tableField] !== 'none') ? String(rec[src.tableField]) : '';
+            const featureSols = S.solByObjectId.get(oid) || [];
+            const isBot = isSystemOrBotUser(modById, modByName);
+            const isManaged = Boolean(rec.ismanaged);
+
+            collected.push({
+              key: `${src.key}:${oid}`,
+              id: oid,
+              sourceKey: src.key,
+              typeCode: src.typeCode,
+              layerName: src.layerName,
+              entityLogicalName: src.entityLogicalName,
+              toolId: src.toolId,
+              tCat: src.tCat,
+              typeLabel: src.labelFn(rec),
+              name: String(rawName),
+              table: tableName,
+              modifiedOn: rec.modifiedon || '',
+              modifiedTs: rec.modifiedon ? new Date(rec.modifiedon).getTime() : 0,
+              modifiedById: modById,
+              modifiedBy: modByName,
+              createdOn: rec.createdon || '',
+              createdBy: createdByName,
+              isBot,
+              isManaged,
+              solutions: featureSols,
+              isCollision: featureSols.length >= 2,
+              isOrphan: !isManaged && featureSols.length === 0,
+              isOverride: isManaged && featureSols.length >= 1,
+              raw: rec
+            });
+          }
+        });
+
+        collected.sort((a, b) => b.modifiedTs - a.modifiedTs);
+        S.items = collected;
+        S.skippedSources = skipped;
+        S.lastScanAt = new Date();
+        populateDropdowns();
+        renderAll();
+        $('tel-pill').textContent = 'Done';
+        $('tel-msg').textContent = `Scanned ${SOURCES.length - skipped.length}/${SOURCES.length} sources · ${S.featureSolutions.length} feature solution(s)` +
+          (skipped.length ? ` (${skipped.length} source skipped)` : '');
+        DV.setTitle(`Team Radar (${getFilteredItems({ ignoreTab: true }).length})`);
+      } catch (err) {
+        $('main-body').innerHTML = DV.ui.error(err.message);
+        $('tel-pill').textContent = 'Error';
+        $('tel-msg').textContent = err.message;
+        DV.notify(err.message, 'error');
+      } finally {
+        S.scanning = false;
+        $('btn-scan').disabled = false;
+        $('btn-scan').textContent = '↻ Scan';
+      }
+    }
+
+    function getBaseFilteredItems() {
+      const hideBots = $('chk-hide-bots').checked;
+      const customOnly = $('chk-custom-only').checked;
+      return S.items.filter(it => {
+        if (hideBots && it.isBot) return false;
+        if (customOnly && it.isManaged && it.solutions.length === 0) return false;
+        return true;
+      });
+    }
+
+    function getFilteredItems({ ignoreTab = false } = {}) {
+      const solVal = $('sel-solution').value;
+      const devVal = $('sel-dev').value;
+      const q = $('inp-search').value.trim().toLowerCase();
+
+      return getBaseFilteredItems().filter(it => {
+        if (devVal && devVal !== 'ALL' && it.modifiedBy !== devVal) return false;
+        if (solVal === 'COLLISIONS' && !it.isCollision) return false;
+        else if (solVal === 'ORPHANS' && !it.isOrphan) return false;
+        else if (solVal === 'IN_SOL' && it.solutions.length === 0) return false;
+        else if (solVal && solVal !== 'ALL' && solVal !== 'COLLISIONS' && solVal !== 'ORPHANS' && solVal !== 'IN_SOL') {
+          if (!it.solutions.some(s => normGuid(s.solutionid) === solVal)) return false;
+        }
+        if (S.typeCat !== 'ALL' && it.tCat !== S.typeCat) return false;
+        if (q) {
+          const solTxt = it.solutions.map(s => `${s.friendlyname} ${s.uniquename}`).join(' ');
+          const hay = `${it.name} ${it.table} ${it.typeLabel} ${it.modifiedBy} ${solTxt} ${it.id}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        if (!ignoreTab && S.activeTab === 'risks') {
+          const hasRisk = it.isCollision || it.isOrphan || it.isOverride;
+          if (!hasRisk) return false;
+          if (S.riskFilter === 'collision' && !it.isCollision) return false;
+          if (S.riskFilter === 'orphan' && !it.isOrphan) return false;
+          if (S.riskFilter === 'override' && !it.isOverride) return false;
+        }
+        return true;
+      });
+    }
+
+    function populateDropdowns() {
+      const base = getBaseFilteredItems();
+      const prevSol = $('sel-solution').value;
+      const prevDev = $('sel-dev').value;
+
+      const devCounts = new Map();
+      for (const it of base) devCounts.set(it.modifiedBy, (devCounts.get(it.modifiedBy) || 0) + 1);
+      const sortedDevs = Array.from(devCounts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
+      $('sel-dev').innerHTML = '<option value="ALL">All Developers (' + sortedDevs.length + ')</option>' +
+        sortedDevs.map(([name, cnt]) => `<option value="${DV.esc(name)}">${DV.esc(name)} (${cnt})</option>`).join('');
+      if (sortedDevs.some(([n]) => n === prevDev)) $('sel-dev').value = prevDev;
+
+      const solOpts = S.featureSolutions.map(s => `<option value="${DV.esc(normGuid(s.solutionid))}">${DV.esc(s.friendlyname)} (${DV.esc(s.uniquename)})</option>`).join('');
+      $('sel-solution').innerHTML = `
+        <option value="ALL">All Solutions &amp; Orphans</option>
+        <option value="COLLISIONS">💥 Multi-Solution Collisions</option>
+        <option value="ORPHANS">👻 Default-Solution Orphans</option>
+        <option value="IN_SOL">📦 Inside Feature Solutions</option>
+        ${solOpts ? `<optgroup label="Unmanaged Feature Solutions">${solOpts}</optgroup>` : ''}`;
+      if ([...$('sel-solution').options].some(o => o.value === prevSol)) $('sel-solution').value = prevSol;
+    }
+
+    function renderDeveloperPulse() {
+      const base = getBaseFilteredItems();
+      const pulseEl = $('dev-pulse');
+      if (!base.length) {
+        pulseEl.innerHTML = `<div style="font-size:12px;color:var(--text-sec);padding:4px 0;">No changes matched current base filters (${S.items.length} raw items scanned).</div>`;
+        return;
+      }
+
+      const byDev = new Map();
+      for (const it of base) {
+        let agg = byDev.get(it.modifiedBy);
+        if (!agg) {
+          agg = { name: it.modifiedBy, isBot: it.isBot, count: 0, latestTs: 0, latestIso: '', collisions: 0, orphans: 0, types: new Map() };
+          byDev.set(it.modifiedBy, agg);
+        }
+        agg.count++;
+        if (it.modifiedTs > agg.latestTs) { agg.latestTs = it.modifiedTs; agg.latestIso = it.modifiedOn; }
+        if (it.isCollision) agg.collisions++;
+        if (it.isOrphan) agg.orphans++;
+        agg.types.set(it.typeLabel, (agg.types.get(it.typeLabel) || 0) + 1);
+      }
+
+      const activeDev = $('sel-dev').value;
+      const cards = Array.from(byDev.values()).sort((a, b) => b.count - a.count || b.latestTs - a.latestTs);
+      pulseEl.innerHTML = cards.map(d => {
+        const topTypes = Array.from(d.types.entries()).sort((a, b) => b[1] - a[1]).slice(0, 3)
+          .map(([t, c]) => `${c} ${t}`).join(' · ');
+        const isSel = activeDev === d.name;
+        return `<button type="button" class="tc-dev-card${isSel ? ' active' : ''}" data-dev="${DV.esc(d.name)}">
+          <div class="tc-dev-top">
+            <span class="tc-avatar${d.isBot ? ' bot' : ''}">${DV.esc(initialsOf(d.name))}</span>
+            <div style="min-width:0;flex:1;">
+              <div class="tc-dev-name" title="${DV.esc(d.name)}">${DV.esc(d.name)}</div>
+              <div class="tc-dev-meta"><strong>${d.count}</strong> edit${d.count === 1 ? '' : 's'} · ${DV.esc(formatRelTime(d.latestIso))}</div>
+            </div>
+          </div>
+          <div class="tc-dev-meta" title="${DV.esc(topTypes)}">${DV.esc(topTypes)}</div>
+          <div class="tc-dev-flags">
+            ${d.isBot ? '<span class="dv-badge dv-b-muted">Bot / System</span>' : ''}
+            ${d.collisions ? `<span class="dv-badge dv-b-err">💥 ${d.collisions} collision${d.collisions > 1 ? 's' : ''}</span>` : ''}
+            ${d.orphans ? `<span class="dv-badge dv-b-warn">👻 ${d.orphans} orphan${d.orphans > 1 ? 's' : ''}</span>` : ''}
+          </div>
+        </button>`;
+      }).join('');
+
+      pulseEl.querySelectorAll('.tc-dev-card').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const picked = btn.dataset.dev;
+          $('sel-dev').value = ($('sel-dev').value === picked) ? 'ALL' : picked;
+          renderAll();
+        });
+      });
+    }
+
+    function renderSolutionBadges(it) {
+      if (!it.solutions.length) {
+        return it.isManaged
+          ? '<span class="dv-badge dv-b-muted">Managed Base</span>'
+          : '<span class="dv-badge dv-b-warn">Default Solution only</span>';
+      }
+      return it.solutions.map(s => `<span class="tc-sol-pill" title="${DV.esc(s.uniquename)}">${DV.esc(s.friendlyname)}</span>`).join('');
+    }
+
+    function renderRiskBadges(it) {
+      const out = [];
+      if (it.isCollision) out.push('<span class="dv-badge dv-b-err" title="In 2+ custom unmanaged solutions">💥 Multi-Solution</span>');
+      if (it.isOrphan) out.push('<span class="dv-badge dv-b-warn" title="Not inside any custom unmanaged feature solution">👻 Orphan</span>');
+      if (it.isOverride) out.push('<span class="dv-badge dv-b-info" title="Managed component customized in feature solution">🧱 Override</span>');
+      return out.length ? out.join(' ') : '<span style="color:var(--text-muted);font-size:11px;">OK</span>';
+    }
+
+    function renderFeedRow(it) {
+      const sel = S.selectedKey === it.key ? ' selected' : '';
+      return `<tr class="tc-row${sel}" data-key="${DV.esc(it.key)}">
+        <td style="white-space:nowrap;" title="${DV.esc(it.modifiedOn ? new Date(it.modifiedOn).toLocaleString() : '')}">
+          <strong>${DV.esc(formatRelTime(it.modifiedOn))}</strong>
+          <div style="font-size:10px;color:var(--text-muted);">${DV.esc(it.modifiedOn ? new Date(it.modifiedOn).toLocaleDateString() : '')}</div>
+        </td>
+        <td><strong>${DV.esc(it.modifiedBy)}</strong></td>
+        <td style="max-width:340px;">
+          <div style="font-weight:600;word-break:break-word;">${DV.esc(it.name)}</div>
+          <div style="font-size:10px;color:var(--text-sec);font-family:var(--dv-mono);">${it.table ? `${DV.esc(it.table)} · ` : ''}${DV.esc(it.id)}</div>
+        </td>
+        <td><span class="dv-badge dv-b-info">${DV.esc(it.typeLabel)}</span></td>
+        <td>${renderSolutionBadges(it)}</td>
+        <td>${renderRiskBadges(it)}</td>
+      </tr>`;
+    }
+
+    function renderTableShell(rowsHtml) {
+      return `<table class="dv-table">
+        <thead><tr><th>Modified</th><th>Developer</th><th>Component</th><th>Type</th><th>Feature Solution(s)</th><th>Flags</th></tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>`;
+    }
+
+    function wireRowClicks() {
+      $('main-body').querySelectorAll('.tc-row').forEach(tr => {
+        tr.addEventListener('click', () => {
+          const item = S.items.find(x => x.key === tr.dataset.key);
+          if (item) openDrawer(item);
+        });
+      });
+    }
+
+    function renderFeedOrRisks(rows) {
+      if (!rows.length) {
+        const msg = S.activeTab === 'risks'
+          ? 'No multi-solution collisions, Default-Solution orphans, or managed overrides found in this slice.'
+          : 'No modified components match the active filters.';
+        $('main-body').innerHTML = DV.ui.empty(msg);
+        return;
+      }
+
+      if (S.activeTab === 'feed' && S.feedGroup === 'dev') {
+        const groups = new Map();
+        for (const r of rows) {
+          if (!groups.has(r.modifiedBy)) groups.set(r.modifiedBy, []);
+          groups.get(r.modifiedBy).push(r);
+        }
+        let html = '';
+        for (const [dev, list] of groups.entries()) {
+          html += `<tr class="tc-group-hdr"><td colspan="6">👤 ${DV.esc(dev)} <span class="dv-badge dv-b-info">${list.length}</span></td></tr>`;
+          html += list.map(renderFeedRow).join('');
+        }
+        $('main-body').innerHTML = renderTableShell(html);
+      } else if (S.activeTab === 'feed' && S.feedGroup === 'solution') {
+        const groups = new Map();
+        for (const r of rows) {
+          const keys = r.solutions.length ? r.solutions.map(s => `${s.friendlyname} (${s.uniquename})`) : [r.isManaged ? 'Managed Base' : '👻 Default Solution Only (Orphan)'];
+          for (const k of keys) {
+            if (!groups.has(k)) groups.set(k, []);
+            groups.get(k).push(r);
+          }
+        }
+        const sortedGroups = Array.from(groups.entries()).sort((a, b) => b[1].length - a[1].length);
+        let html = '';
+        for (const [solTitle, list] of sortedGroups) {
+          html += `<tr class="tc-group-hdr"><td colspan="6">📦 ${DV.esc(solTitle)} <span class="dv-badge dv-b-info">${list.length}</span></td></tr>`;
+          html += list.map(renderFeedRow).join('');
+        }
+        $('main-body').innerHTML = renderTableShell(html);
+      } else {
+        $('main-body').innerHTML = renderTableShell(rows.map(renderFeedRow).join(''));
+      }
+      wireRowClicks();
+    }
+
+    function renderMatrix(rows) {
+      if (!rows.length) {
+        $('main-body').innerHTML = DV.ui.empty('No component activity available to build Dev Matrix.');
+        return;
+      }
+
+      const colSet = new Map();
+      const devStats = new Map();
+
+      for (const it of rows) {
+        let d = devStats.get(it.modifiedBy);
+        if (!d) { d = { name: it.modifiedBy, total: 0, risks: 0, counts: new Map() }; devStats.set(it.modifiedBy, d); }
+        d.total++;
+        if (it.isCollision || it.isOrphan) d.risks++;
+
+        if (S.matrixMode === 'type') {
+          colSet.set(it.typeLabel, it.typeLabel);
+          d.counts.set(it.typeLabel, (d.counts.get(it.typeLabel) || 0) + 1);
+        } else {
+          const solKeys = it.solutions.length
+            ? it.solutions.map(s => ({ id: normGuid(s.solutionid), label: s.friendlyname }))
+            : [{ id: 'ORPHANS', label: '👻 Default-Only' }];
+          for (const sk of solKeys) {
+            colSet.set(sk.id, sk.label);
+            d.counts.set(sk.id, (d.counts.get(sk.id) || 0) + 1);
+          }
+        }
+      }
+
+      const cols = Array.from(colSet.entries());
+      const devs = Array.from(devStats.values()).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+      const maxCell = Math.max(1, ...devs.flatMap(d => cols.map(([cid]) => d.counts.get(cid) || 0)));
+
+      const hdr = cols.map(([, lbl]) => `<th title="${DV.esc(lbl)}">${DV.esc(lbl)}</th>`).join('');
+      const bodyRows = devs.map(d => {
+        const cells = cols.map(([cid]) => {
+          const cnt = d.counts.get(cid) || 0;
+          if (!cnt) return '<td style="color:var(--text-muted);text-align:center;">·</td>';
+          const cls = cnt >= Math.ceil(maxCell * 0.6) && cnt >= 3 ? 'tc-heat-high' : 'tc-heat-low';
+          return `<td style="text-align:center;"><button type="button" class="tc-heat-btn ${cls}" data-dev="${DV.esc(d.name)}" data-col="${DV.esc(cid)}">${cnt}</button></td>`;
+        }).join('');
+        return `<tr>
+          <td><strong>${DV.esc(d.name)}</strong></td>
+          <td style="text-align:center;"><strong>${d.total}</strong></td>
+          <td style="text-align:center;">${d.risks ? `<span class="dv-badge dv-b-err">${d.risks}</span>` : '<span style="color:var(--text-muted);">0</span>'}</td>
+          ${cells}
+        </tr>`;
+      }).join('');
+
+      $('main-body').innerHTML = `<table class="dv-table">
+        <thead><tr><th>Developer</th><th style="text-align:center;">Total</th><th style="text-align:center;">⚠️ Risks</th>${hdr}</tr></thead>
+        <tbody>${bodyRows}</tbody>
+      </table>`;
+
+      $('main-body').querySelectorAll('.tc-heat-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          $('sel-dev').value = btn.dataset.dev;
+          if (S.matrixMode === 'solution') {
+            $('sel-solution').value = btn.dataset.col;
+          } else {
+            $('inp-search').value = '';
+            const sample = rows.find(r => r.typeLabel === btn.dataset.col);
+            if (sample) S.typeCat = sample.tCat;
+          }
+          S.activeTab = 'feed';
+          renderAll();
+        });
+      });
+    }
+
+    function renderAll() {
+      const feedRows = getFilteredItems({ ignoreTab: true });
+      const riskRows = feedRows.filter(it => it.isCollision || it.isOrphan || it.isOverride);
+      const visibleRows = getFilteredItems({ ignoreTab: false });
+
+      $('cnt-feed').textContent = String(feedRows.length);
+      $('cnt-risks').textContent = String(riskRows.length);
+      $('btn-csv').disabled = visibleRows.length === 0;
+      $('tel-count').textContent = `${visibleRows.length} shown · ${S.items.length} scanned`;
+
+      const collCnt = feedRows.filter(x => x.isCollision).length;
+      const orphCnt = feedRows.filter(x => x.isOrphan).length;
+      $('scan-summary').textContent = S.lastScanAt
+        ? `${collCnt} collision(s) · ${orphCnt} orphan(s) · scanned ${S.lastScanAt.toLocaleTimeString()}`
+        : '';
+
+      $('main-tabs').querySelectorAll('.dv-tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === S.activeTab));
+      $('feed-group-btns').style.display = S.activeTab === 'feed' ? 'inline-flex' : 'none';
+      $('type-group-btns').style.display = S.activeTab === 'matrix' && S.matrixMode === 'solution' ? 'none' : 'inline-flex';
+      $('risk-filter-btns').style.display = S.activeTab === 'risks' ? 'inline-flex' : 'none';
+      $('matrix-mode-btns').style.display = S.activeTab === 'matrix' ? 'inline-flex' : 'none';
+
+      $('feed-group-btns').querySelectorAll('.dv-seg-btn').forEach(b => b.classList.toggle('active', b.dataset.group === S.feedGroup));
+      $('type-group-btns').querySelectorAll('.dv-seg-btn').forEach(b => b.classList.toggle('active', b.dataset.tcat === S.typeCat));
+      $('risk-filter-btns').querySelectorAll('.dv-seg-btn').forEach(b => b.classList.toggle('active', b.dataset.risk === S.riskFilter));
+      $('matrix-mode-btns').querySelectorAll('.dv-seg-btn').forEach(b => b.classList.toggle('active', b.dataset.mmode === S.matrixMode));
+
+      $('view-note').textContent = S.activeTab === 'matrix'
+        ? 'Click any count cell to drill into those edits'
+        : 'Click any row to inspect layers & full audit history';
+
+      renderDeveloperPulse();
+
+      if (!S.items.length && !S.lastScanAt) return;
+      if (S.activeTab === 'matrix') renderMatrix(feedRows);
+      else renderFeedOrRisks(visibleRows);
+    }
+
+    function openTargetTool(it) {
+      if (it.toolId === 'flow-codeview') { DV.openTool('flow-codeview', { flowId: it.id }); return; }
+      if (it.toolId === 'wr-manager') { DV.openTool('wr-manager', { name: it.name }); return; }
+      DV.openTool(it.toolId);
+    }
+
+    async function loadDrawerAuditAndLayers(it) {
+      const layerSlot = $('drawer-layers');
+      const auditSlot = $('drawer-audits');
+      if (!layerSlot || !auditSlot) return;
+
+      const srcDef = SOURCES.find(s => s.key === it.sourceKey);
+      const targetRef = JSON.stringify({ '@odata.id': `${srcDef ? srcDef.entitySet : it.entityLogicalName + 's'}(${it.id})` });
+      const pParam = JSON.stringify({ PageNumber: 1, Count: 25, ReturnTotalRecordCount: false });
+
+      const [layerRes, auditRes] = await Promise.allSettled([
+        DV.fetch(`/msdyn_componentlayers?$filter=${encodeURIComponent(`msdyn_componentid eq '${it.id}' and msdyn_solutioncomponentname eq '${it.layerName}'`)}&$select=msdyn_componentlayerid,msdyn_solutionname,msdyn_order,msdyn_publishername,msdyn_changes`),
+        DV.fetch(`/RetrieveRecordChangeHistory(Target=@t,PagingInfo=@p)?@t=${encodeURIComponent(targetRef)}&@p=${encodeURIComponent(pParam)}`, { headers: { 'Prefer': 'odata.include-annotations="*"' } })
+      ]);
+
+      if (S.selectedKey !== it.key) return;
+
+      if (layerRes.status === 'fulfilled') {
+        const layers = (layerRes.value?.value || []).sort((a, b) => (b.msdyn_order ?? 0) - (a.msdyn_order ?? 0));
+        layerSlot.innerHTML = !layers.length
+          ? '<div style="font-size:11px;color:var(--text-sec);">No layer records returned.</div>'
+          : layers.map((l, idx) => {
+              const isActive = String(l.msdyn_solutionname || '').toLowerCase() === 'active';
+              return `<div class="tc-layer-item${isActive ? ' active-unmanaged' : ''}">
+                <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">
+                  <strong>#${l.msdyn_order ?? idx + 1} · ${DV.esc(l.msdyn_solutionname || 'Unknown')}</strong>
+                  <span class="dv-badge ${isActive ? 'dv-b-warn' : 'dv-b-ok'}">${isActive ? 'Active Unmanaged' : 'Managed'}</span>
+                </div>
+                <div style="font-size:11px;color:var(--text-sec);">Publisher: ${DV.esc(l.msdyn_publishername || '—')}</div>
+              </div>`;
+            }).join('');
+      } else {
+        layerSlot.innerHTML = `<div style="font-size:11px;color:var(--text-sec);">Layer query unavailable (${DV.esc(layerRes.reason?.message || 'error')}).</div>`;
+      }
+
+      if (auditRes.status === 'fulfilled') {
+        const details = auditRes.value?.AuditDetailCollection?.AuditDetails || [];
+        if (!details.length) {
+          auditSlot.innerHTML = '<div style="font-size:11px;color:var(--text-sec);">No audit trail rows found. (Either Auditing is off for <code>' + DV.esc(it.entityLogicalName) + '</code>, or no audited edits occurred yet — showing latest modifier from the component table above.)</div>';
+        } else {
+          auditSlot.innerHTML = details.map(d => {
+            const rec = d.AuditRecord || {};
+            const who = rec['_userid_value@OData.Community.Display.V1.FormattedValue'] || S.userById.get(normGuid(rec._userid_value))?.fullname || 'Unknown';
+            const op = rec['operation@OData.Community.Display.V1.FormattedValue'] || rec.operation || 'Update';
+            const act = rec['action@OData.Community.Display.V1.FormattedValue'] || '';
+            const when = rec.createdon ? new Date(rec.createdon).toLocaleString() : '—';
+            const oldVals = d.OldValue || {};
+            const newVals = d.NewValue || {};
+            const changedKeys = [...new Set([...Object.keys(oldVals), ...Object.keys(newVals)])].filter(k => !k.startsWith('@') && !k.startsWith('_') && k !== 'modifiedon' && k !== 'versionnumber');
+            const diffHtml = changedKeys.length
+              ? `<div class="tc-audit-diff">Changed fields: <code>${changedKeys.slice(0, 8).map(DV.esc).join(', ')}${changedKeys.length > 8 ? ` (+${changedKeys.length - 8} more)` : ''}</code></div>`
+              : '';
+            return `<div class="tc-layer-item">
+              <div style="display:flex;justify-content:space-between;gap:6px;">
+                <strong>${DV.esc(who)}</strong>
+                <span class="dv-badge dv-b-info">${DV.esc(act || op)}</span>
+              </div>
+              <div style="font-size:11px;color:var(--text-sec);">${DV.esc(when)} (${DV.esc(formatRelTime(rec.createdon))})</div>
+              ${diffHtml}
+            </div>`;
+          }).join('');
+        }
+      } else {
+        auditSlot.innerHTML = `<div style="font-size:11px;color:var(--text-sec);">Audit history unavailable (${DV.esc(auditRes.reason?.message || 'auditing disabled')}).</div>`;
+      }
+    }
+
+    async function openDrawer(it) {
+      S.selectedKey = it.key;
+      $('main-body').querySelectorAll('.tc-row').forEach(tr => tr.classList.toggle('selected', tr.dataset.key === it.key));
+      $('detail-drawer').classList.remove('collapsed');
+      $('drawer-title').textContent = it.name;
+      $('drawer-sub').textContent = `${it.typeLabel} · ${it.id}`;
+
+      const solListHtml = it.solutions.length
+        ? it.solutions.map(s => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border-subtle);">
+            <strong>${DV.esc(s.friendlyname)}</strong>
+            <code style="color:var(--text-sec);">${DV.esc(s.uniquename)} v${DV.esc(s.version || '')}</code>
+          </div>`).join('')
+        : (it.isManaged
+            ? '<div style="font-size:11px;color:var(--text-sec);">Managed base component (no custom unmanaged solution references it).</div>'
+            : '<div style="color:var(--warn-color);font-weight:600;font-size:12px;">👻 Not in any custom unmanaged solution — edited in Default Solution only.</div>');
+
+      $('drawer-body').innerHTML = `
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <span class="dv-badge dv-b-info">${DV.esc(it.typeLabel)}</span>
+          ${renderRiskBadges(it)}
+        </div>
+
+        <div class="dv-card">
+          <div class="dv-card-hdr">Attribution &amp; Ownership</div>
+          <div class="dv-card-body" style="display:grid;grid-template-columns:105px 1fr;gap:5px 10px;font-size:12px;">
+            <span style="color:var(--text-sec);">Modified By</span><strong>${DV.esc(it.modifiedBy)}</strong>
+            <span style="color:var(--text-sec);">Modified On</span><span>${DV.esc(it.modifiedOn ? new Date(it.modifiedOn).toLocaleString() : '—')} (${DV.esc(formatRelTime(it.modifiedOn))})</span>
+            <span style="color:var(--text-sec);">Created By</span><span>${DV.esc(it.createdBy)}</span>
+            <span style="color:var(--text-sec);">Table / Scope</span><code>${DV.esc(it.table || 'Global / N/A')}</code>
+            <span style="color:var(--text-sec);">Object GUID</span><code>${DV.esc(it.id)}</code>
+          </div>
+        </div>
+
+        <div class="dv-card">
+          <div class="dv-card-hdr"><span>Unmanaged Feature Solutions (${it.solutions.length})</span>${it.isCollision ? '<span class="dv-badge dv-b-err">Collision</span>' : ''}</div>
+          <div class="dv-card-body">${solListHtml}</div>
+        </div>
+
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="dv-btn dv-btn-sm" id="btn-jump-tool">Open in ${DV.esc(it.toolId)}</button>
+          <button type="button" class="dv-btn dv-btn-sm" id="btn-jump-layers">📦 Solution Layers</button>
+          <button type="button" class="dv-btn dv-btn-sm" id="btn-jump-audit">🕵️ Audit Explorer</button>
+          <button type="button" class="dv-btn dv-btn-sm" id="btn-copy-guid">📋 Copy GUID</button>
+        </div>
+
+        <div class="dv-card">
+          <div class="dv-card-hdr">Solution Layers (msdyn_componentlayer)</div>
+          <div class="dv-card-body" id="drawer-layers" style="display:flex;flex-direction:column;gap:6px;">
+            <span style="font-size:11px;color:var(--text-sec);">Loading layer stack…</span>
+          </div>
+        </div>
+
+        <div class="dv-card">
+          <div class="dv-card-hdr">Edit History (Audit Trail)</div>
+          <div class="dv-card-body" id="drawer-audits" style="display:flex;flex-direction:column;gap:6px;">
+            <span style="font-size:11px;color:var(--text-sec);">Querying RetrieveRecordChangeHistory…</span>
+          </div>
+        </div>`;
+
+      $('btn-jump-tool').addEventListener('click', () => openTargetTool(it));
+      $('btn-jump-layers').addEventListener('click', () => DV.openTool('solution-layers'));
+      $('btn-jump-audit').addEventListener('click', () => DV.openTool('audit-history'));
+      $('btn-copy-guid').addEventListener('click', () => DV.copyText(it.id, 'Copied component GUID'));
+
+      await loadDrawerAuditAndLayers(it);
+    }
+
+    function exportVisibleCsv() {
+      const rows = getFilteredItems({ ignoreTab: S.activeTab === 'matrix' });
+      if (!rows.length) return;
+      const headers = ['Modified On', 'Modified By', 'Component', 'Type', 'Table', 'Object ID', 'Managed', 'Feature Solutions', 'Collision', 'Orphan'];
+      const data = rows.map(r => [
+        r.modifiedOn,
+        r.modifiedBy,
+        r.name,
+        r.typeLabel,
+        r.table,
+        r.id,
+        r.isManaged ? 'Yes' : 'No',
+        r.solutions.map(s => `${s.friendlyname} (${s.uniquename})`).join('; '),
+        r.isCollision ? 'Yes' : 'No',
+        r.isOrphan ? 'Yes' : 'No'
+      ]);
+      DV.exportCsv(`team_changes_${new Date().toISOString().slice(0, 10)}.csv`, headers, data);
+    }
+
+    function wireEvents() {
+      $('btn-scan').addEventListener('click', scanEnvironment);
+      $('sel-window').addEventListener('change', scanEnvironment);
+      $('sel-solution').addEventListener('change', renderAll);
+      $('sel-dev').addEventListener('change', renderAll);
+      $('inp-search').addEventListener('input', renderAll);
+      $('chk-hide-bots').addEventListener('change', () => { populateDropdowns(); renderAll(); });
+      $('chk-custom-only').addEventListener('change', () => { populateDropdowns(); renderAll(); });
+      $('btn-csv').addEventListener('click', exportVisibleCsv);
+      $('btn-close-drawer').addEventListener('click', () => {
+        S.selectedKey = '';
+        $('detail-drawer').classList.add('collapsed');
+        $('main-body').querySelectorAll('.tc-row').forEach(tr => tr.classList.remove('selected'));
+      });
+
+      $('main-tabs').querySelectorAll('.dv-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          S.activeTab = btn.dataset.tab;
+          renderAll();
+        });
+      });
+      $('feed-group-btns').querySelectorAll('.dv-seg-btn').forEach(btn => {
+        btn.addEventListener('click', () => { S.feedGroup = btn.dataset.group; renderAll(); });
+      });
+      $('type-group-btns').querySelectorAll('.dv-seg-btn').forEach(btn => {
+        btn.addEventListener('click', () => { S.typeCat = btn.dataset.tcat; renderAll(); });
+      });
+      $('risk-filter-btns').querySelectorAll('.dv-seg-btn').forEach(btn => {
+        btn.addEventListener('click', () => { S.riskFilter = btn.dataset.risk; renderAll(); });
+      });
+      $('matrix-mode-btns').querySelectorAll('.dv-seg-btn').forEach(btn => {
+        btn.addEventListener('click', () => { S.matrixMode = btn.dataset.mmode; renderAll(); });
+      });
+    }
+
+    wireEvents();
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', async e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') {
+        S.context = e.data.payload;
+        await scanEnvironment();
+      }
+    });
+  </script>
+</body>
+</html>

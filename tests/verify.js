@@ -126,7 +126,8 @@ const recentTools = [
   'tools/dvot_solutioninspector.html',
   'tools/dvot_appsitemap.html',
   'tools/dvot_dataimporter.html',
-  'tools/dvot_flowstatediff.html'
+  'tools/dvot_flowstatediff.html',
+  'tools/dvot_teamchanges.html'
 ];
 
 (async () => {
@@ -752,6 +753,114 @@ const recentTools = [
     console.log(`PASS: All-in-One bundle (${(aioMeta.bytes / 1024).toFixed(1)} KB) & zero startup /webresourceset query checks verified`);
   } finally {
     try { fs.unlinkSync(tmpAio); } catch {}
+  }
+
+  // 13. Team Change Radar collision, orphan, override, bot-filtering, and drawer audit checks
+  {
+    const tcHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_teamchanges.html'), 'utf8');
+    const tcScript = tcHtml.match(/<script(?![^>]*type="application\/json")[^>]*>([\s\S]*?)<\/script>/i)[1];
+    const tcEls = new Map();
+    const tcHandlers = [];
+    const tcFetches = [];
+    const nowIso = new Date().toISOString();
+    const mkTcEl = id => {
+      const el = new FakeEl(id);
+      if (id === 'chk-hide-bots' || id === 'chk-custom-only') el.checked = true;
+      if (id === 'sel-window') el.value = '7';
+      if (id === 'sel-solution' || id === 'sel-dev') el.value = 'ALL';
+      return el;
+    };
+    const tcCtx = vm.createContext({
+      console, Math, Date, Map, Set, Promise,
+      encodeURIComponent, decodeURIComponent,
+      location: { origin: 'https://org.crm.dynamics.com' },
+      document: {
+        getElementById: id => (tcEls.has(id) ? tcEls.get(id) : (tcEls.set(id, mkTcEl(id)), tcEls.get(id))),
+        createElement: () => mkTcEl(),
+        querySelectorAll: () => []
+      },
+      DV: {
+        esc: s => String(s ?? ''),
+        ui: { empty: s => s, error: s => s },
+        notify() {}, copyText: async () => {}, exportCsv() {}, openTool() {}, setTitle() {},
+        async fetch(p) {
+          tcFetches.push(p);
+          if (p.startsWith('/solutions?')) {
+            return {
+              value: [
+                { solutionid: '00000000-0000-0000-0000-000000000001', uniquename: 'Default', friendlyname: 'Default', ismanaged: false },
+                { solutionid: '11111111-1111-1111-1111-111111111111', uniquename: 'Sprint_A', friendlyname: 'Sprint A', version: '1.0', ismanaged: false },
+                { solutionid: '22222222-2222-2222-2222-222222222222', uniquename: 'Sprint_B', friendlyname: 'Sprint B', version: '1.0', ismanaged: false }
+              ]
+            };
+          }
+          if (p.startsWith('/systemusers?')) {
+            return {
+              value: [
+                { systemuserid: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', fullname: 'Alex Dev', applicationid: null, isintegrationuser: false },
+                { systemuserid: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', fullname: 'Deploy App', applicationid: 'cccccccc-cccc-cccc-cccc-cccccccccccc', isintegrationuser: true }
+              ]
+            };
+          }
+          if (p.startsWith('/solutioncomponents?')) {
+            return {
+              value: [
+                { objectid: '10000000-0000-0000-0000-000000000001', componenttype: 61, _solutionid_value: '11111111-1111-1111-1111-111111111111' },
+                { objectid: '10000000-0000-0000-0000-000000000001', componenttype: 61, _solutionid_value: '22222222-2222-2222-2222-222222222222' },
+                { objectid: '10000000-0000-0000-0000-000000000003', componenttype: 60, _solutionid_value: '11111111-1111-1111-1111-111111111111' }
+              ]
+            };
+          }
+          if (p.startsWith('/webresourceset?')) {
+            return {
+              value: [
+                { webresourceid: '10000000-0000-0000-0000-000000000001', name: 'new_shared.js', modifiedon: nowIso, _modifiedby_value: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '_modifiedby_value@OData.Community.Display.V1.FormattedValue': 'Alex Dev', ismanaged: false },
+                { webresourceid: '10000000-0000-0000-0000-000000000002', name: 'new_orphan.js', modifiedon: nowIso, _modifiedby_value: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '_modifiedby_value@OData.Community.Display.V1.FormattedValue': 'Alex Dev', ismanaged: false },
+                { webresourceid: '10000000-0000-0000-0000-000000000004', name: 'new_bot.js', modifiedon: nowIso, _modifiedby_value: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '_modifiedby_value@OData.Community.Display.V1.FormattedValue': 'Deploy App', ismanaged: false }
+              ]
+            };
+          }
+          if (p.startsWith('/systemforms?')) {
+            return {
+              value: [
+                { formid: '10000000-0000-0000-0000-000000000003', name: 'Account Main', objecttypecode: 'account', modifiedon: nowIso, _modifiedby_value: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '_modifiedby_value@OData.Community.Display.V1.FormattedValue': 'Alex Dev', ismanaged: true },
+                { formid: '10000000-0000-0000-0000-000000000005', name: 'Managed Unedited', objecttypecode: 'contact', modifiedon: nowIso, _modifiedby_value: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '_modifiedby_value@OData.Community.Display.V1.FormattedValue': 'Alex Dev', ismanaged: true }
+              ]
+            };
+          }
+          if (p.startsWith('/roles?') && p.includes('ismanaged')) {
+            throw new Error('HTTP 400: Could not find a property named ismanaged on type role');
+          }
+          if (p.startsWith('/msdyn_componentlayers?')) {
+            return { value: [{ msdyn_solutionname: 'Active', msdyn_order: 2, msdyn_publishername: 'Default' }] };
+          }
+          if (p.startsWith('/RetrieveRecordChangeHistory')) {
+            return { AuditDetailCollection: { AuditDetails: [{ AuditRecord: { createdon: nowIso, '_userid_value@OData.Community.Display.V1.FormattedValue': 'Alex Dev', 'operation@OData.Community.Display.V1.FormattedValue': 'Update' }, OldValue: { content: 'a' }, NewValue: { content: 'b' } }] } };
+          }
+          return { value: [] };
+        }
+      }
+    });
+    tcCtx.window = tcCtx;
+    tcCtx.parent = { postMessage() {} };
+    tcCtx.addEventListener = (ev, fn) => { if (ev === 'message') tcHandlers.push(fn); };
+    vm.runInContext(tcScript, tcCtx);
+    for (const fn of tcHandlers) {
+      await fn({ origin: 'https://org.crm.dynamics.com', data: { source: 'dvopentools-host', type: 'CONTEXT_INIT', payload: { environmentUrl: 'https://org.crm.dynamics.com', apiVersion: '9.2' } } });
+    }
+    const vis = tcCtx.getFilteredItems({ ignoreTab: true });
+    assert.strictEqual(vis.length, 3, `Expected 3 visible custom items (excluding bot & unmodified managed base), got ${vis.length}`);
+    const shared = vis.find(x => x.name === 'new_shared.js');
+    const orphan = vis.find(x => x.name === 'new_orphan.js');
+    const override = vis.find(x => x.name === 'Account Main');
+    assert(shared?.isCollision && !shared.isOrphan, 'Expected new_shared.js to be flagged as Multi-Solution Collision');
+    assert(orphan?.isOrphan && !orphan.isCollision, 'Expected new_orphan.js to be flagged as Default-Only Orphan');
+    assert(override?.isOverride && !override.isOrphan, 'Expected Account Main to be flagged as Managed Override');
+    assert(tcFetches.some(u => u.startsWith('/roles?') && !u.includes('ismanaged')), 'Expected roles query fallback without ismanaged');
+    await tcCtx.openDrawer(shared);
+    assert(tcFetches.some(u => u.includes('webresourceset(10000000-0000-0000-0000-000000000001)')), 'Expected drawer audit query to use webresourceset');
+    assert(tcEls.get('drawer-audits').innerHTML.includes('Alex Dev'), 'Expected drawer audit history to render modifier');
+    console.log('PASS: Team Change Radar classification, noise filtering, role fallback, and drawer history verified');
   }
 
   function reqHttpOn(port, method, p, hdrs = {}) {
