@@ -857,6 +857,9 @@ const recentTools = [
     assert(orphan?.isOrphan && !orphan.isCollision, 'Expected new_orphan.js to be flagged as Default-Only Orphan');
     assert(override?.isOverride && !override.isOrphan, 'Expected Account Main to be flagged as Managed Override');
     assert(tcFetches.some(u => u.startsWith('/roles?') && !u.includes('ismanaged')), 'Expected roles query fallback without ismanaged');
+    assert(!tcEls.get('main-body').innerHTML.includes('<th>Feature Solution(s)</th>'), 'Expected Change Feed to omit Feature Solution(s) column');
+    vm.runInContext("S.activeTab = 'risks'; renderAll();", tcCtx);
+    assert(tcEls.get('main-body').innerHTML.includes('<th>Feature Solution(s)</th>'), 'Expected Collisions & Orphans tab to include Feature Solution(s) column');
     await tcCtx.openDrawer(shared);
     assert(tcFetches.some(u => u.includes('webresourceset(10000000-0000-0000-0000-000000000001)')), 'Expected drawer audit query to use webresourceset');
     assert(tcEls.get('drawer-audits').innerHTML.includes('Alex Dev'), 'Expected drawer audit history to render modifier');

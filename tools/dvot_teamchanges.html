@@ -627,7 +627,7 @@
       return out.length ? out.join(' ') : '<span style="color:var(--text-muted);font-size:11px;">OK</span>';
     }
 
-    function renderFeedRow(it) {
+    function renderFeedRow(it, showSolutions = false) {
       const sel = S.selectedKey === it.key ? ' selected' : '';
       return `<tr class="tc-row${sel}" data-key="${DV.esc(it.key)}">
         <td style="white-space:nowrap;" title="${DV.esc(it.modifiedOn ? new Date(it.modifiedOn).toLocaleString() : '')}">
@@ -635,19 +635,19 @@
           <div style="font-size:10px;color:var(--text-muted);">${DV.esc(it.modifiedOn ? new Date(it.modifiedOn).toLocaleDateString() : '')}</div>
         </td>
         <td><strong>${DV.esc(it.modifiedBy)}</strong></td>
-        <td style="max-width:340px;">
+        <td>
           <div style="font-weight:600;word-break:break-word;">${DV.esc(it.name)}</div>
           <div style="font-size:10px;color:var(--text-sec);font-family:var(--dv-mono);">${it.table ? `${DV.esc(it.table)} · ` : ''}${DV.esc(it.id)}</div>
         </td>
         <td><span class="dv-badge dv-b-info">${DV.esc(it.typeLabel)}</span></td>
-        <td>${renderSolutionBadges(it)}</td>
+        ${showSolutions ? `<td>${renderSolutionBadges(it)}</td>` : ''}
         <td>${renderRiskBadges(it)}</td>
       </tr>`;
     }
 
-    function renderTableShell(rowsHtml) {
+    function renderTableShell(rowsHtml, showSolutions = false) {
       return `<table class="dv-table">
-        <thead><tr><th>Modified</th><th>Developer</th><th>Component</th><th>Type</th><th>Feature Solution(s)</th><th>Flags</th></tr></thead>
+        <thead><tr><th>Modified</th><th>Developer</th><th>Component</th><th>Type</th>${showSolutions ? '<th>Feature Solution(s)</th>' : ''}<th>Flags</th></tr></thead>
         <tbody>${rowsHtml}</tbody>
       </table>`;
     }
@@ -670,6 +670,9 @@
         return;
       }
 
+      const showSolutions = S.activeTab === 'risks';
+      const colSpan = showSolutions ? 6 : 5;
+
       if (S.activeTab === 'feed' && S.feedGroup === 'dev') {
         const groups = new Map();
         for (const r of rows) {
@@ -678,10 +681,10 @@
         }
         let html = '';
         for (const [dev, list] of groups.entries()) {
-          html += `<tr class="tc-group-hdr"><td colspan="6">👤 ${DV.esc(dev)} <span class="dv-badge dv-b-info">${list.length}</span></td></tr>`;
-          html += list.map(renderFeedRow).join('');
+          html += `<tr class="tc-group-hdr"><td colspan="${colSpan}">👤 ${DV.esc(dev)} <span class="dv-badge dv-b-info">${list.length}</span></td></tr>`;
+          html += list.map(r => renderFeedRow(r, showSolutions)).join('');
         }
-        $('main-body').innerHTML = renderTableShell(html);
+        $('main-body').innerHTML = renderTableShell(html, showSolutions);
       } else if (S.activeTab === 'feed' && S.feedGroup === 'solution') {
         const groups = new Map();
         for (const r of rows) {
@@ -694,12 +697,12 @@
         const sortedGroups = Array.from(groups.entries()).sort((a, b) => b[1].length - a[1].length);
         let html = '';
         for (const [solTitle, list] of sortedGroups) {
-          html += `<tr class="tc-group-hdr"><td colspan="6">📦 ${DV.esc(solTitle)} <span class="dv-badge dv-b-info">${list.length}</span></td></tr>`;
-          html += list.map(renderFeedRow).join('');
+          html += `<tr class="tc-group-hdr"><td colspan="${colSpan}">📦 ${DV.esc(solTitle)} <span class="dv-badge dv-b-info">${list.length}</span></td></tr>`;
+          html += list.map(r => renderFeedRow(r, showSolutions)).join('');
         }
-        $('main-body').innerHTML = renderTableShell(html);
+        $('main-body').innerHTML = renderTableShell(html, showSolutions);
       } else {
-        $('main-body').innerHTML = renderTableShell(rows.map(renderFeedRow).join(''));
+        $('main-body').innerHTML = renderTableShell(rows.map(r => renderFeedRow(r, showSolutions)).join(''), showSolutions);
       }
       wireRowClicks();
     }
