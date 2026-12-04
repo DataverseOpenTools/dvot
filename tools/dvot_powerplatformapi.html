@@ -103,6 +103,7 @@
       <input type="text" id="var-wf" class="pp-mono" style="width:235px;" placeholder="{workflowId} GUID…">
       <select id="sel-flows" style="max-width:190px;display:none;"></select>
       <button type="button" class="dv-btn dv-btn-sm" id="btn-load-flows" title="Fetch cloudFlows for this Environment ID">🔄 Load Flows</button>
+      <button type="button" class="dv-btn dv-btn-sm" id="btn-probe-runs" title="Fan out flowRuns across up to 20 cloudFlows to benchmark Environment Timeline feasibility">⚡ Probe Env Runs</button>
     </div>
     <div class="dv-spacer"></div>
     <select id="history-select" style="max-width:190px;"><option value="">History (0)</option></select>
@@ -198,28 +199,64 @@
 
     const ENDPOINTS = [
       {
-        id: 'pa-list-flows', cat: 'Power Automate', method: 'GET',
-        name: 'List Cloud Flows',
-        path: '/powerautomate/environments/{environmentId}/cloudFlows?api-version=2024-10-01',
-        doc: 'Optional query params: workflowId, resourceId, createdBy, ownerId, createdOnStartDate, createdOnEndDate, modifiedOnStartDate, modifiedOnEndDate (YYYY-MM-DD).'
-      },
-      {
-        id: 'pa-list-flows-mod', cat: 'Power Automate', method: 'GET',
-        name: 'List Cloud Flows (Modified Since)',
-        path: `/powerautomate/environments/{environmentId}/cloudFlows?modifiedOnStartDate=${new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10)}&api-version=2024-10-01`,
-        doc: 'Lists Cloud Flows modified since the given YYYY-MM-DD date inside the environment.'
-      },
-      {
-        id: 'pa-list-runs', cat: 'Power Automate', method: 'GET',
-        name: 'List Flow Runs',
+        id: 'pa-list-runs', cat: 'Power Automate · Flow Runs', method: 'GET',
+        name: 'List Flow Runs (by Workflow)',
         path: '/powerautomate/environments/{environmentId}/flowRuns?workflowId={workflowId}&api-version=2024-10-01',
-        doc: 'Requires both {environmentId} and {workflowId} (use "Load Flows" above to pick a Workflow ID).'
+        doc: 'Requires {environmentId} and {workflowId}. Returns runs (50/page + nextLink) with startTime, endTime, status, code. Note: Power Platform API 2024-10-01 has no environment-wide flowRuns filter or single-run cancel/resubmit endpoints yet (use ⚡ Probe Env Runs above to fan out across flows).'
       },
       {
-        id: 'pa-list-actions', cat: 'Power Automate', method: 'GET',
-        name: 'List Flow Actions',
+        id: 'pa-list-actions', cat: 'Power Automate · Flow Runs', method: 'GET',
+        name: 'List Flow Actions (by Workflow)',
         path: '/powerautomate/environments/{environmentId}/flowActions?workflowId={workflowId}&api-version=2024-10-01',
-        doc: 'Optional params: workflowId, connector, isTrigger (true/false), parameterName, parameterValue, exact.'
+        doc: 'Lists action definitions for {workflowId}. Optional params: parentProcessStageId, connector, isTrigger (true/false), parameterName, parameterValue, exact.'
+      },
+      {
+        id: 'pa-list-triggers', cat: 'Power Automate · Flow Runs', method: 'GET',
+        name: 'List Flow Triggers Only',
+        path: '/powerautomate/environments/{environmentId}/flowActions?workflowId={workflowId}&isTrigger=true&api-version=2024-10-01',
+        doc: 'Lists only trigger action(s) (isTrigger=true) for {workflowId} (omit workflowId to scan all triggers in the environment).'
+      },
+      {
+        id: 'pa-actions-connector', cat: 'Power Automate · Flow Runs', method: 'GET',
+        name: 'Search Actions by Connector',
+        path: '/powerautomate/environments/{environmentId}/flowActions?connector=shared_commondataserviceforapps&api-version=2024-10-01',
+        doc: 'Finds all flow actions across the environment matching a connector name (e.g. shared_commondataserviceforapps, shared_teams, shared_sharepointonline).'
+      },
+      {
+        id: 'pa-actions-param', cat: 'Power Automate · Flow Runs', method: 'GET',
+        name: 'Search Actions by Parameter',
+        path: '/powerautomate/environments/{environmentId}/flowActions?parameterName=entityName&parameterValue=account&exact=false&api-version=2024-10-01',
+        doc: 'Searches flow action parameter names/values across the environment (exact=true|false).'
+      },
+      {
+        id: 'pa-list-flows', cat: 'Power Automate · Cloud Flows', method: 'GET',
+        name: 'List Cloud Flows (All)',
+        path: '/powerautomate/environments/{environmentId}/cloudFlows?api-version=2024-10-01',
+        doc: 'Lists cloud flows in {environmentId}. Optional params: workflowId, resourceId, createdBy, ownerId, createdOnStartDate, createdOnEndDate, modifiedOnStartDate, modifiedOnEndDate (YYYY-MM-DD).'
+      },
+      {
+        id: 'pa-flow-by-id', cat: 'Power Automate · Cloud Flows', method: 'GET',
+        name: 'Get Cloud Flow (by Workflow ID)',
+        path: '/powerautomate/environments/{environmentId}/cloudFlows?workflowId={workflowId}&api-version=2024-10-01',
+        doc: 'Retrieves metadata for a single cloud flow by {workflowId}.'
+      },
+      {
+        id: 'pa-list-flows-mod', cat: 'Power Automate · Cloud Flows', method: 'GET',
+        name: 'Cloud Flows (Modified Last 7d)',
+        path: `/powerautomate/environments/{environmentId}/cloudFlows?modifiedOnStartDate=${new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10)}&modifiedOnEndDate=${new Date().toISOString().slice(0, 10)}&api-version=2024-10-01`,
+        doc: 'Filters Cloud Flows by modifiedOnStartDate and modifiedOnEndDate (YYYY-MM-DD).'
+      },
+      {
+        id: 'pa-list-flows-created', cat: 'Power Automate · Cloud Flows', method: 'GET',
+        name: 'Cloud Flows (Created Last 30d)',
+        path: `/powerautomate/environments/{environmentId}/cloudFlows?createdOnStartDate=${new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)}&api-version=2024-10-01`,
+        doc: 'Filters Cloud Flows by createdOnStartDate (YYYY-MM-DD).'
+      },
+      {
+        id: 'pa-list-flows-owner', cat: 'Power Automate · Cloud Flows', method: 'GET',
+        name: 'Cloud Flows (by Owner Dataverse ID)',
+        path: '/powerautomate/environments/{environmentId}/cloudFlows?ownerId={ownerId}&api-version=2024-10-01',
+        doc: 'Filters Cloud Flows by Dataverse systemuserid ({ownerId}) or createdBy={createdBy}.'
       },
       {
         id: 'env-list', cat: 'Environment Management', method: 'GET',
@@ -305,8 +342,9 @@
     const S = {
       context: null,
       store: null,
-      activeEpId: 'pa-list-flows',
+      activeEpId: 'pa-list-runs',
       activeView: 'table',
+      loadedFlows: [],
       rawJson: null,
       rows: [],
       lastStatus: 0,
@@ -572,6 +610,7 @@
 
     function populateFlowsFromResponse(items) {
       if (!Array.isArray(items) || !items.length) return;
+      S.loadedFlows = items;
       const sel = $('sel-flows');
       sel.style.display = 'inline-block';
       sel.innerHTML = '<option value="">Select Cloud Flow…</option>' + items.map(f => {
@@ -579,6 +618,108 @@
         const disp = f.properties?.displayName || f.displayName || f.name || id;
         return `<option value="${DV.esc(id)}">${DV.esc(disp)}</option>`;
       }).join('');
+    }
+
+    async function probeAllFlowRuns() {
+      const btn = $('btn-probe-runs');
+      const prevTxt = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '⏳ Probing…';
+      try {
+        const envId = $('var-env').value.trim().replace(/[{}]/g, '');
+        if (!envId) throw new Error('Enter or load an Environment ID first.');
+        const nowMs = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+        const tStart = nowMs();
+
+        let flows = S.loadedFlows;
+        let calls = 0;
+        if (!flows.length) {
+          calls++;
+          const flRes = await callPowerPlatformApi(`${BASE_URL}/powerautomate/environments/${encodeURIComponent(envId)}/cloudFlows?api-version=2024-10-01`);
+          if (!flRes.ok) throw new Error(flRes.json?.error?.message || `cloudFlows HTTP ${flRes.status}`);
+          flows = flRes.json?.value || [];
+          populateFlowsFromResponse(flows);
+        }
+
+        const sample = flows.slice(0, 20);
+        const runs = [];
+        const errors = [];
+        const concurrency = 5;
+
+        for (let i = 0; i < sample.length; i += concurrency) {
+          const batch = sample.slice(i, i + concurrency);
+          await Promise.all(batch.map(async f => {
+            const wfId = f.properties?.workflowId || f.workflowId || f.name || f.id?.split('/').pop() || '';
+            const flowName = f.properties?.displayName || f.displayName || f.name || wfId;
+            if (!wfId) return;
+            calls++;
+            try {
+              const url = `${BASE_URL}/powerautomate/environments/${encodeURIComponent(envId)}/flowRuns?workflowId=${encodeURIComponent(wfId)}&api-version=2024-10-01`;
+              const r = await callPowerPlatformApi(url);
+              if (!r.ok) {
+                errors.push({ flowName, workflowId: wfId, status: r.status, error: r.json?.error?.message || r.statusText });
+                return;
+              }
+              for (const item of (r.json?.value || [])) {
+                const p = item.properties || {};
+                const durMs = (p.startTime && p.endTime) ? (new Date(p.endTime).getTime() - new Date(p.startTime).getTime()) : null;
+                runs.push({
+                  flowName,
+                  workflowId: wfId,
+                  runId: item.name || item.id?.split('/').pop() || '',
+                  status: p.status || '',
+                  code: p.code || '',
+                  startTime: p.startTime || '',
+                  endTime: p.endTime || '',
+                  durationSec: (durMs !== null && Number.isFinite(durMs)) ? Number((durMs / 1000).toFixed(2)) : null,
+                  error: p.error || null
+                });
+              }
+            } catch (ex) {
+              errors.push({ flowName, workflowId: wfId, status: 0, error: ex.message });
+            }
+          }));
+        }
+
+        runs.sort((a, b) => new Date(b.startTime || 0).getTime() - new Date(a.startTime || 0).getTime());
+        const totalMs = Math.round(nowMs() - tStart);
+        S.lastStatus = 200;
+        S.lastStatusText = 'OK';
+        S.lastLatencyMs = totalMs;
+        S.lastUrl = `${BASE_URL}/powerautomate/environments/${encodeURIComponent(envId)}/flowRuns [fan-out x${sample.length}]`;
+        S.nextLink = '';
+        S.rows = runs;
+        S.rawJson = {
+          probeSummary: {
+            probedFlows: sample.length,
+            totalEnvironmentFlows: flows.length,
+            httpRequests: calls,
+            totalElapsedMs: totalMs,
+            totalRunsReturned: runs.length,
+            erroredFlowsCount: errors.length
+          },
+          errors,
+          runs
+        };
+
+        const badge = $('res-badge');
+        badge.className = `dv-badge ${errors.length && !runs.length ? 'dv-b-warn' : 'dv-b-ok'}`;
+        badge.textContent = `${runs.length} runs · ${sample.length} flows · ${calls} calls · ${totalMs}ms${errors.length ? ` · ${errors.length} err` : ''}`;
+        $('btn-next-page').style.display = 'none';
+        $('btn-copy-json').disabled = false;
+        $('btn-export-csv').disabled = !runs.length;
+        $('tel-pill').textContent = `${calls} calls (${totalMs}ms)`;
+        $('tel-pill').style.background = 'var(--ok-color)';
+        $('tel-msg').textContent = `Probed flowRuns across ${sample.length}/${flows.length} flows (${errors.length} errored/denied)`;
+        DV.setTitle(`PP API — ${runs.length} runs (${sample.length} flows)`);
+        renderResults();
+      } catch (err) {
+        $('results-body').innerHTML = DV.ui.error(err.message);
+        DV.notify(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prevTxt;
+      }
     }
 
     async function executeRequest(isNextPage = false) {
@@ -758,6 +899,7 @@
       $('sel-flows').addEventListener('change', e => { if (e.target.value) $('var-wf').value = e.target.value; });
       $('btn-load-envs').addEventListener('click', () => loadPickerList('envs'));
       $('btn-load-flows').addEventListener('click', () => loadPickerList('flows'));
+      $('btn-probe-runs').addEventListener('click', probeAllFlowRuns);
 
       $('btn-toggle-sidebar').addEventListener('click', () => {
         const sb = $('ep-sidebar');

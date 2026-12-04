@@ -959,7 +959,12 @@ const recentTools = [
     ppEls.get('req-path').value = '/powerautomate/environments/{environmentId}/flowRuns?workflowId={workflowId}&api-version=2024-10-01';
     await ppCtx.executeRequest(false);
     assert(ppEls.get('results-body').innerHTML.includes('MissingPermission'), 'Non-2xx responses should display raw error payload in JSON view');
-    console.log('PASS: Power Platform API playground token inspector, URL placeholders, properties flattening, pagination, and token privacy verified');
+
+    await ppCtx.probeAllFlowRuns();
+    const probeJson = vm.runInContext('S.rawJson', ppCtx);
+    assert.strictEqual(probeJson.probeSummary.probedFlows, 1, 'Expected probeAllFlowRuns to fan out across loaded cloudFlows');
+    assert.strictEqual(probeJson.errors.length, 1, 'Expected probeAllFlowRuns to capture 403 flow error');
+    console.log('PASS: Power Platform API playground token inspector, URL placeholders, properties flattening, pagination, probe runs, and token privacy verified');
   }
 
   function reqHttpOn(port, method, p, hdrs = {}) {
