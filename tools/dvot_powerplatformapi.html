@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Power Platform API</title>
+
+  <script type="application/json" id="dvopentools-manifest">
+  {
+    "id":             "powerplatform-api",
+    "name":           "Power Platform API",
+    "version":        "1.0.0",
+    "description":    "Test modern Microsoft Power Platform REST API endpoints (api.powerplatform.com) using a pasted Bearer token (e.g. pac auth token): cloudFlows, flowRuns, flowActions, Environments, Connections, Governance, AppManagement, and Licensing.",
+    "icon":           "☁️",
+    "category":       "Query",
+    "author":         "Ashish Vishwakarma",
+    "minHostVersion": "2025.11.1"
+  }
+  </script>
+
+  <style>
+    .pp-token-bar {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      padding: 8px 14px; background: var(--bg-card); border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .pp-token-wrap {
+      flex: 1; min-width: 240px; display: flex; align-items: center; gap: 4px;
+    }
+    .pp-token-input {
+      flex: 1; font-family: var(--dv-mono) !important; font-size: 11px !important;
+    }
+    .pp-vars-bar {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      padding: 6px 14px; background: var(--bg-alt); border-bottom: 1px solid var(--border); font-size: 12px; flex-shrink: 0;
+    }
+    .pp-var-group { display: inline-flex; align-items: center; gap: 4px; }
+    .pp-var-label { font-size: 11px; font-weight: 600; color: var(--text-sec); }
+    .pp-mono { font-family: var(--dv-mono) !important; font-size: 11px !important; }
+    .pp-ep-cat {
+      padding: 6px 12px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;
+      color: var(--text-sec); background: var(--bg); border-bottom: 1px solid var(--border-subtle); position: sticky; top: 0; z-index: 1;
+    }
+    .pp-ep-item {
+      padding: 7px 12px; border-bottom: 1px solid var(--border-subtle); cursor: pointer;
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .pp-ep-item:hover { background: var(--primary-subtle); }
+    .pp-ep-item.active { background: var(--primary-subtle); border-left: 3px solid var(--primary); }
+    .pp-ep-top { display: flex; align-items: center; gap: 6px; }
+    .pp-ep-name { font-weight: 600; font-size: 12px; color: var(--text); }
+    .pp-ep-path { font-size: 10px; color: var(--text-sec); font-family: var(--dv-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pp-meth {
+      font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 3px; font-family: var(--dv-mono); flex-shrink: 0;
+    }
+    .pp-m-GET { background: var(--ok-bg); color: var(--ok-color); }
+    .pp-m-POST { background: var(--primary-subtle); color: var(--primary); }
+    .pp-m-PATCH, .pp-m-PUT { background: var(--warn-bg); color: var(--warn-color); }
+    .pp-m-DELETE { background: var(--err-bg); color: var(--err-color); }
+    .pp-editor-pane {
+      display: flex; flex-direction: column; border-bottom: 2px solid var(--border);
+      min-height: 155px; max-height: 44%; flex-shrink: 0;
+    }
+    .pp-split-ed { flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
+    .pp-col { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); }
+    .pp-col:last-child { border-right: none; }
+    .pp-code-area {
+      flex: 1; width: 100%; border: none !important; border-radius: 0 !important;
+      resize: none; padding: 8px 12px !important; background: var(--code-bg) !important;
+      font-family: var(--dv-mono) !important; font-size: 11px !important; line-height: 1.45;
+    }
+    .pp-hint-note {
+      padding: 6px 14px; font-size: 11px; color: var(--text-sec); background: var(--primary-subtle);
+      border-bottom: 1px solid var(--border-subtle); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    .pp-chk-lbl { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-sec); cursor: pointer; user-select: none; }
+  </style>
+</head>
+<body class="dv-app">
+
+  <div class="pp-token-bar">
+    <strong style="white-space:nowrap;">☁️ Power Platform API</strong>
+    <div class="pp-token-wrap">
+      <input type="password" id="inp-token" class="pp-token-input" placeholder="Paste Bearer token for https://api.powerplatform.com (e.g. output of pac auth token)…" autocomplete="off" spellcheck="false">
+      <button type="button" class="dv-btn dv-btn-sm" id="btn-toggle-token" title="Show/hide token text">👁</button>
+      <button type="button" class="dv-btn dv-btn-sm" id="btn-clear-token" title="Clear token">✕</button>
+    </div>
+    <span class="dv-badge dv-b-muted" id="badge-aud">No token</span>
+    <span class="dv-badge dv-b-muted" id="badge-exp">—</span>
+    <span id="lbl-upn" style="font-size:11px;color:var(--text-sec);max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
+    <button type="button" class="dv-btn dv-btn-sm" id="btn-copy-cmd" title="Copy CLI command to get a Power Platform API token">📋 Copy <code>pac auth token</code></button>
+    <button type="button" class="dv-btn dv-btn-sm" id="btn-copy-az" title="Copy Azure CLI command for https://api.powerplatform.com">📋 Copy <code>az</code> cmd</button>
+  </div>
+
+  <div class="pp-vars-bar">
+    <div class="pp-var-group">
+      <span class="pp-var-label">Env ID:</span>
+      <input type="text" id="var-env" class="pp-mono" style="width:235px;" placeholder="{environmentId} GUID…">
+      <select id="sel-envs" style="max-width:185px;display:none;"></select>
+      <button type="button" class="dv-btn dv-btn-sm" id="btn-load-envs" title="Fetch environments via /environmentmanagement/environments">🔍 Load Envs</button>
+    </div>
+    <div class="pp-var-group">
+      <span class="pp-var-label">Workflow ID:</span>
+      <input type="text" id="var-wf" class="pp-mono" style="width:235px;" placeholder="{workflowId} GUID…">
+      <select id="sel-flows" style="max-width:190px;display:none;"></select>
+      <button type="button" class="dv-btn dv-btn-sm" id="btn-load-flows" title="Fetch cloudFlows for this Environment ID">🔄 Load Flows</button>
+    </div>
+    <div class="dv-spacer"></div>
+    <select id="history-select" style="max-width:190px;"><option value="">History (0)</option></select>
+    <button type="button" class="dv-btn dv-btn-sm" id="btn-toggle-sidebar" title="Show/hide endpoint catalog">Catalog</button>
+    <button type="button" class="dv-btn dv-btn-primary" id="btn-run">▶ Execute (Ctrl+Enter)</button>
+  </div>
+
+  <div class="dv-split">
+    <aside class="dv-pane-left" id="ep-sidebar" style="width:315px;">
+      <div class="dv-toolbar" style="padding:7px 10px;">
+        <input type="text" id="ep-search" placeholder="Filter Power Platform API endpoints…" style="width:100%;">
+      </div>
+      <div class="dv-scroll" id="ep-list"></div>
+    </aside>
+
+    <main class="dv-pane-right">
+      <div class="pp-editor-pane">
+        <div class="dv-strip" style="gap:8px;">
+          <select id="req-method" style="width:94px;font-weight:700;">
+            <option value="GET">GET</option>
+            <option value="POST">POST</option>
+            <option value="PATCH">PATCH</option>
+            <option value="PUT">PUT</option>
+            <option value="DELETE">DELETE</option>
+          </select>
+          <span style="font-size:11px;color:var(--text-sec);font-family:var(--dv-mono);white-space:nowrap;">https://api.powerplatform.com</span>
+          <input type="text" id="req-path" class="pp-mono" style="flex:1;min-width:220px;" value="/powerautomate/environments/{environmentId}/cloudFlows?api-version=2024-10-01">
+        </div>
+        <div class="pp-hint-note" id="ep-doc-bar" style="display:none;">
+          <span id="ep-doc-text"></span>
+        </div>
+        <div class="pp-split-ed">
+          <div class="pp-col">
+            <div class="dv-strip" style="padding:4px 10px;font-size:11px;font-weight:700;color:var(--text-sec);">
+              Extra Headers (JSON)
+              <div class="dv-spacer"></div>
+              <span style="font-weight:400;font-size:10px;">Authorization header added automatically</span>
+            </div>
+            <textarea id="req-headers" class="pp-code-area" spellcheck="false">{}</textarea>
+          </div>
+          <div class="pp-col">
+            <div class="dv-strip" style="padding:4px 10px;font-size:11px;font-weight:700;color:var(--text-sec);">
+              Request Body (JSON — POST / PATCH / PUT)
+              <div class="dv-spacer"></div>
+              <button type="button" class="dv-btn dv-btn-sm" id="btn-format">✨ Format</button>
+            </div>
+            <textarea id="req-body" class="pp-code-area" spellcheck="false" placeholder="{}"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="dv-toolbar" style="padding:6px 14px;">
+        <div class="dv-seg-group" id="view-btns">
+          <button type="button" class="dv-seg-btn active" data-view="table">Table</button>
+          <button type="button" class="dv-seg-btn" data-view="json">Raw JSON</button>
+          <button type="button" class="dv-seg-btn" data-view="headers">Headers</button>
+          <button type="button" class="dv-seg-btn" data-view="code">Code Snippets</button>
+        </div>
+        <span class="dv-badge dv-b-info" id="res-badge">Idle</span>
+        <input type="text" id="res-filter" placeholder="Filter rows…" style="width:160px;">
+        <label class="pp-chk-lbl" title="Flatten nested resource properties.* fields into Table columns">
+          <input type="checkbox" id="chk-flatten" checked> Flatten <code>properties.*</code>
+        </label>
+        <button type="button" class="dv-btn dv-btn-sm" id="btn-next-page" style="display:none;">Next Page →</button>
+        <div class="dv-spacer"></div>
+        <button type="button" class="dv-btn dv-btn-sm" id="btn-copy-json" disabled>📋 Copy JSON</button>
+        <button type="button" class="dv-btn dv-btn-sm" id="btn-export-csv" disabled>📥 CSV</button>
+      </div>
+
+      <div class="dv-scroll" id="results-body">
+        <div class="dv-empty">
+          Paste a token from <code>pac auth token</code> (or <code>az account get-access-token --resource https://api.powerplatform.com</code>) above, choose an endpoint on the left, and click <strong>▶ Execute</strong>.<br>
+          <span style="font-size:11px;color:var(--text-muted);">Requests go directly from your browser to <code>https://api.powerplatform.com</code> — pasted tokens are kept in memory only and never saved to storage.</span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <footer class="dv-footer">
+    <span class="dv-pill" id="tel-pill">Ready</span>
+    <span id="tel-msg" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:520px;font-family:var(--dv-mono);">Direct call to https://api.powerplatform.com (browser CORS native)</span>
+    <div class="dv-spacer"></div>
+    <span id="tel-store">History: memory</span>
+  </footer>
+
+  <script>
+    'use strict';
+
+    const HOST_ORIGIN = window.location.origin;
+    const BASE_URL = 'https://api.powerplatform.com';
+    const $ = id => document.getElementById(id);
+    const hEsc = s => (window.DV?.esc ? window.DV.esc(s) : String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
+
+    const ENDPOINTS = [
+      {
+        id: 'pa-list-flows', cat: 'Power Automate', method: 'GET',
+        name: 'List Cloud Flows',
+        path: '/powerautomate/environments/{environmentId}/cloudFlows?api-version=2024-10-01',
+        doc: 'Optional query params: workflowId, resourceId, createdBy, ownerId, createdOnStartDate, createdOnEndDate, modifiedOnStartDate, modifiedOnEndDate (YYYY-MM-DD).'
+      },
+      {
+        id: 'pa-list-flows-mod', cat: 'Power Automate', method: 'GET',
+        name: 'List Cloud Flows (Modified Since)',
+        path: `/powerautomate/environments/{environmentId}/cloudFlows?modifiedOnStartDate=${new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10)}&api-version=2024-10-01`,
+        doc: 'Lists Cloud Flows modified since the given YYYY-MM-DD date inside the environment.'
+      },
+      {
+        id: 'pa-list-runs', cat: 'Power Automate', method: 'GET',
+        name: 'List Flow Runs',
+        path: '/powerautomate/environments/{environmentId}/flowRuns?workflowId={workflowId}&api-version=2024-10-01',
+        doc: 'Requires both {environmentId} and {workflowId} (use "Load Flows" above to pick a Workflow ID).'
+      },
+      {
+        id: 'pa-list-actions', cat: 'Power Automate', method: 'GET',
+        name: 'List Flow Actions',
+        path: '/powerautomate/environments/{environmentId}/flowActions?workflowId={workflowId}&api-version=2024-10-01',
+        doc: 'Optional params: workflowId, connector, isTrigger (true/false), parameterName, parameterValue, exact.'
+      },
+      {
+        id: 'env-list', cat: 'Environment Management', method: 'GET',
+        name: 'List Environments',
+        path: '/environmentmanagement/environments?api-version=2024-10-01',
+        doc: 'Lists Power Platform environments visible to your account (includes environmentId GUID and linked Dataverse instanceUrl).'
+      },
+      {
+        id: 'env-settings-get', cat: 'Environment Management', method: 'GET',
+        name: 'Get Environment Settings',
+        path: '/environmentmanagement/environments/{environmentId}/settings?api-version=2024-10-01',
+        doc: 'Reads environment governance/auditing/behavior settings.'
+      },
+      {
+        id: 'env-enable-managed', cat: 'Environment Management', method: 'POST',
+        name: 'Enable Managed Environment',
+        path: '/environmentmanagement/environments/{environmentId}/governanceSetting/enableManaged?api-version=2024-10-01',
+        body: '{}',
+        doc: 'Mutating POST — enables Managed Environment governance settings on {environmentId}.'
+      },
+      {
+        id: 'conn-connections', cat: 'Connectivity', method: 'GET',
+        name: 'List Connections',
+        path: '/connectivity/environments/{environmentId}/connections?api-version=2024-10-01',
+        doc: 'Lists environment connections and status.'
+      },
+      {
+        id: 'conn-connectors', cat: 'Connectivity', method: 'GET',
+        name: 'List Connectors',
+        path: '/connectivity/environments/{environmentId}/connectors?api-version=2024-10-01',
+        doc: 'Lists available standard/custom connectors in the environment.'
+      },
+      {
+        id: 'app-pkg-tenant', cat: 'App Management', method: 'GET',
+        name: 'List Tenant App Packages',
+        path: '/appmanagement/applicationPackages?api-version=2024-10-01',
+        doc: 'Lists Microsoft/ISV application packages available in the tenant.'
+      },
+      {
+        id: 'app-pkg-env', cat: 'App Management', method: 'GET',
+        name: 'List Env App Packages',
+        path: '/appmanagement/environments/{environmentId}/applicationPackages?api-version=2024-10-01',
+        doc: 'Lists application packages status for {environmentId}.'
+      },
+      {
+        id: 'app-op', cat: 'App Management', method: 'GET',
+        name: 'Get Operation Status',
+        path: '/appmanagement/environments/{environmentId}/operations/{operationId}?api-version=2024-10-01',
+        doc: 'Polls async operation status by {operationId}.'
+      },
+      {
+        id: 'gov-policies', cat: 'Governance', method: 'GET',
+        name: 'List Rule-Based Policies',
+        path: '/governance/ruleBasedPolicies?api-version=2024-10-01',
+        doc: 'Lists tenant rule-based governance policies.'
+      },
+      {
+        id: 'gov-assignments', cat: 'Governance', method: 'GET',
+        name: 'List Policy Assignments',
+        path: '/governance/ruleBasedPolicies/assignments?api-version=2024-10-01',
+        doc: 'Lists rule-based policy assignments across the tenant.'
+      },
+      {
+        id: 'gov-rulesets', cat: 'Governance', method: 'GET',
+        name: 'List Rule Sets',
+        path: '/governance/ruleSets?api-version=2024-10-01',
+        doc: 'Lists governance rule sets in the tenant.'
+      },
+      {
+        id: 'lic-billing', cat: 'Licensing', method: 'GET',
+        name: 'List Billing Policies',
+        path: '/licensing/billingPolicies?api-version=2022-03-01-preview',
+        doc: 'Uses 2022-03-01-preview api-version to list tenant PAYG billing policies.'
+      },
+      {
+        id: 'lic-alloc', cat: 'Licensing', method: 'GET',
+        name: 'Allocations by Environment',
+        path: '/licensing/allocationsByEnvironment?api-version=2022-03-01-preview',
+        doc: 'Uses 2022-03-01-preview api-version to inspect capacity/add-on allocations per environment.'
+      }
+    ];
+
+    const S = {
+      context: null,
+      store: null,
+      activeEpId: 'pa-list-flows',
+      activeView: 'table',
+      rawJson: null,
+      rows: [],
+      lastStatus: 0,
+      lastStatusText: '',
+      lastLatencyMs: 0,
+      lastUrl: '',
+      lastHeaders: {},
+      nextLink: '',
+      history: []
+    };
+
+    function cleanToken(raw) {
+      return String(raw || '').trim().replace(/^Bearer\s+/i, '');
+    }
+
+    function decodeJwtPayload(token) {
+      const clean = cleanToken(token);
+      const parts = clean.split('.');
+      if (parts.length !== 3) return null;
+      try {
+        const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+        return JSON.parse(atob(padded));
+      } catch {
+        return null;
+      }
+    }
+
+    function updateTokenInspector() {
+      const raw = $('inp-token').value;
+      const clean = cleanToken(raw);
+      if (raw !== clean && /^Bearer\s+/i.test(raw.trim())) {
+        $('inp-token').value = clean;
+      }
+
+      const audEl = $('badge-aud');
+      const expEl = $('badge-exp');
+      const upnEl = $('lbl-upn');
+
+      if (!clean) {
+        audEl.className = 'dv-badge dv-b-muted';
+        audEl.textContent = 'No token';
+        expEl.className = 'dv-badge dv-b-muted';
+        expEl.textContent = '—';
+        upnEl.textContent = '';
+        return;
+      }
+
+      const claims = decodeJwtPayload(clean);
+      if (!claims) {
+        audEl.className = 'dv-badge dv-b-warn';
+        audEl.textContent = 'Invalid JWT';
+        expEl.className = 'dv-badge dv-b-muted';
+        expEl.textContent = '—';
+        upnEl.textContent = '';
+        return;
+      }
+
+      const aud = String(claims.aud || '');
+      const okAud = /api\.powerplatform\.com/i.test(aud);
+      audEl.className = `dv-badge ${okAud ? 'dv-b-ok' : 'dv-b-warn'}`;
+      audEl.textContent = aud ? `aud: ${aud.replace(/^https?:\/\//, '')}` : 'aud: missing';
+      audEl.title = okAud ? 'Matches https://api.powerplatform.com' : `Unexpected audience (${aud}) — api.powerplatform.com usually expects https://api.powerplatform.com`;
+
+      if (claims.exp) {
+        const secs = Math.floor(claims.exp - Date.now() / 1000);
+        if (secs <= 0) {
+          expEl.className = 'dv-badge dv-b-err';
+          expEl.textContent = `Expired ${Math.abs(Math.floor(secs / 60))}m ago`;
+        } else {
+          const mins = Math.floor(secs / 60);
+          expEl.className = `dv-badge ${mins < 5 ? 'dv-b-warn' : 'dv-b-ok'}`;
+          expEl.textContent = `${mins}m left`;
+        }
+      } else {
+        expEl.className = 'dv-badge dv-b-muted';
+        expEl.textContent = 'No exp';
+      }
+
+      upnEl.textContent = claims.upn || claims.unique_name || claims.preferred_username || claims.appid || '';
+      upnEl.title = upnEl.textContent;
+    }
+
+    function resolveUrl(rawInput) {
+      const envId = $('var-env').value.trim().replace(/[{}]/g, '');
+      const wfId = $('var-wf').value.trim().replace(/[{}]/g, '');
+      let path = String(rawInput || '').trim();
+      if (!path) throw new Error('Request path cannot be empty.');
+      if (envId) path = path.replace(/\{environmentId\}/gi, encodeURIComponent(envId));
+      if (wfId) path = path.replace(/\{workflowId\}/gi, encodeURIComponent(wfId));
+
+      const unresolved = path.match(/\{[^}]+\}/g);
+      if (unresolved) {
+        throw new Error(`Fill template placeholder(s) first: ${unresolved.join(', ')}`);
+      }
+      if (/^https?:\/\//i.test(path)) {
+        if (!/^https:\/\/api\.powerplatform\.com(\/|$)/i.test(path)) {
+          throw new Error('Only https://api.powerplatform.com URLs are allowed in this playground.');
+        }
+        return path;
+      }
+      return `${BASE_URL}${path.startsWith('/') ? '' : '/'}${path}`;
+    }
+
+    async function callPowerPlatformApi(url, { method = 'GET', headers = {}, body = null } = {}) {
+      const token = cleanToken($('inp-token').value);
+      if (!token) throw new Error('Paste a Bearer token first (e.g. run `pac auth token`).');
+
+      const fetchOpts = {
+        method,
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/json',
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+          ...headers
+        }
+      };
+      if (body && method !== 'GET' && method !== 'DELETE') {
+        fetchOpts.body = body;
+      }
+
+      const nowMs = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+      const t0 = nowMs();
+      const res = await fetch(url, fetchOpts);
+      const latencyMs = Math.round(nowMs() - t0);
+
+      const hdrs = {};
+      res.headers?.forEach?.((v, k) => { hdrs[k.toLowerCase()] = v; });
+
+      const text = res.status === 204 ? '' : await res.text();
+      let json = null;
+      if (text) {
+        try { json = JSON.parse(text); } catch { json = { raw: text }; }
+      } else {
+        json = { status: `${res.status} ${res.statusText || 'No Content'}` };
+      }
+
+      return { ok: res.ok, status: res.status, statusText: res.statusText || '', latencyMs, headers: hdrs, json, url };
+    }
+
+    function updateTelemetry(res, method) {
+      const pill = $('tel-pill');
+      pill.textContent = `${res.status} (${res.latencyMs}ms)`;
+      pill.style.background = res.ok ? 'var(--ok-color)' : 'var(--err-color)';
+      pill.style.cursor = 'pointer';
+      if (!pill._ppBound) {
+        pill._ppBound = true;
+        pill.title = 'Click to view HTTP response headers';
+        pill.addEventListener('click', () => {
+          if (window.DV?.showHeaders) DV.showHeaders(S.lastUrl, S.lastHeaders);
+          else { S.activeView = 'headers'; renderResults(); }
+        });
+      }
+      $('tel-msg').textContent = `${method} ${res.url.replace(BASE_URL, '').split('?')[0]}`;
+    }
+
+    function addHistory(method, path, body, headers) {
+      const entry = { method, path, body, headers, ts: new Date().toLocaleTimeString() };
+      const sig = `${method}|${path}|${body}|${headers}`;
+      S.history = S.history.filter(h => `${h.method}|${h.path}|${h.body}|${h.headers}` !== sig);
+      S.history.unshift(entry);
+      if (S.history.length > 25) S.history.pop();
+      // Store only non-secret request history; never store tokens
+      S.store?.set('history', S.history);
+      renderHistoryDropdown();
+    }
+
+    function renderHistoryDropdown() {
+      const sel = $('history-select');
+      sel.innerHTML = `<option value="">History (${S.history.length})</option>` +
+        S.history.map((h, i) => `<option value="${i}">${hEsc(h.method)} ${hEsc(h.path.split('?')[0])} (${hEsc(h.ts)})</option>`).join('');
+    }
+
+    function selectEndpoint(epId, { loadDefaults = true } = {}) {
+      const ep = ENDPOINTS.find(x => x.id === epId);
+      if (!ep) return;
+      S.activeEpId = ep.id;
+      if (loadDefaults) {
+        $('req-method').value = ep.method;
+        $('req-path').value = ep.path;
+        $('req-body').value = ep.body || '';
+      }
+      const bar = $('ep-doc-bar');
+      if (ep.doc) { bar.style.display = 'flex'; $('ep-doc-text').textContent = ep.doc; }
+      else { bar.style.display = 'none'; }
+      renderCatalog();
+    }
+
+    function renderCatalog() {
+      const q = $('ep-search').value.trim().toLowerCase();
+      const filtered = ENDPOINTS.filter(e => !q || `${e.cat} ${e.name} ${e.path} ${e.method}`.toLowerCase().includes(q));
+      const container = $('ep-list');
+      if (!filtered.length) {
+        container.innerHTML = window.DV?.ui?.empty ? DV.ui.empty('No endpoints match filter.') : '<div class="dv-empty">No endpoints match filter.</div>';
+        return;
+      }
+
+      const byCat = new Map();
+      for (const ep of filtered) {
+        if (!byCat.has(ep.cat)) byCat.set(ep.cat, []);
+        byCat.get(ep.cat).push(ep);
+      }
+
+      let html = '';
+      for (const [cat, items] of byCat.entries()) {
+        html += `<div class="pp-ep-cat">${hEsc(cat)} (${items.length})</div>`;
+        html += items.map(ep => `
+          <div class="pp-ep-item${S.activeEpId === ep.id ? ' active' : ''}" data-id="${hEsc(ep.id)}">
+            <div class="pp-ep-top">
+              <span class="pp-meth pp-m-${hEsc(ep.method)}">${hEsc(ep.method)}</span>
+              <span class="pp-ep-name">${hEsc(ep.name)}</span>
+            </div>
+            <div class="pp-ep-path" title="${hEsc(ep.path)}">${hEsc(ep.path)}</div>
+          </div>`).join('');
+      }
+      container.innerHTML = html;
+
+      container.querySelectorAll('.pp-ep-item').forEach(el => {
+        el.addEventListener('click', () => selectEndpoint(el.dataset.id));
+      });
+    }
+
+    function flattenRow(row) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return { value: row };
+      if (!$('chk-flatten').checked || !row.properties || typeof row.properties !== 'object' || Array.isArray(row.properties)) {
+        return row;
+      }
+      const out = {};
+      for (const [k, v] of Object.entries(row)) {
+        if (k !== 'properties') out[k] = v;
+      }
+      for (const [pk, pv] of Object.entries(row.properties)) {
+        out[`properties.${pk}`] = pv;
+      }
+      return out;
+    }
+
+    function populateEnvsFromResponse(items) {
+      if (!Array.isArray(items) || !items.length) return;
+      const sel = $('sel-envs');
+      sel.style.display = 'inline-block';
+      const ctxHost = (() => { try { return new URL(S.context?.environmentUrl || '').host.toLowerCase(); } catch { return ''; } })();
+      let autoMatchedId = '';
+
+      sel.innerHTML = '<option value="">Select Environment…</option>' + items.map(e => {
+        const id = e.name || e.id?.split('/').pop() || '';
+        const disp = e.properties?.displayName || id;
+        const instUrl = e.properties?.linkedEnvironmentMetadata?.instanceUrl || '';
+        let matched = false;
+        if (ctxHost && instUrl) {
+          try { matched = new URL(instUrl).host.toLowerCase() === ctxHost; } catch {}
+        }
+        if (matched) autoMatchedId = id;
+        return `<option value="${DV.esc(id)}">${DV.esc(disp)}${matched ? ' ★ current' : ''}</option>`;
+      }).join('');
+
+      if (autoMatchedId && !$('var-env').value.trim()) {
+        $('var-env').value = autoMatchedId;
+        sel.value = autoMatchedId;
+        DV.notify('Auto-matched Environment ID to connected Dataverse org', 'success');
+      }
+    }
+
+    function populateFlowsFromResponse(items) {
+      if (!Array.isArray(items) || !items.length) return;
+      const sel = $('sel-flows');
+      sel.style.display = 'inline-block';
+      sel.innerHTML = '<option value="">Select Cloud Flow…</option>' + items.map(f => {
+        const id = f.properties?.workflowId || f.workflowId || f.name || f.id?.split('/').pop() || '';
+        const disp = f.properties?.displayName || f.displayName || f.name || id;
+        return `<option value="${DV.esc(id)}">${DV.esc(disp)}</option>`;
+      }).join('');
+    }
+
+    async function executeRequest(isNextPage = false) {
+      const btn = $('btn-run');
+      btn.disabled = true;
+      btn.textContent = '⏳ Running…';
+      try {
+        const method = isNextPage ? 'GET' : $('req-method').value;
+        const url = isNextPage && S.nextLink ? S.nextLink : resolveUrl($('req-path').value);
+
+        let extraHeaders = {};
+        const hdrTxt = $('req-headers').value.trim();
+        if (hdrTxt) {
+          try { extraHeaders = JSON.parse(hdrTxt); } catch { throw new Error('Extra Headers must be valid JSON.'); }
+        }
+        const bodyTxt = $('req-body').value.trim();
+        if (bodyTxt && method !== 'GET' && method !== 'DELETE') {
+          try { JSON.parse(bodyTxt); } catch { throw new Error('Request Body must be valid JSON.'); }
+        }
+
+        if (!isNextPage) {
+          addHistory(method, $('req-path').value.trim(), bodyTxt, hdrTxt);
+        }
+
+        const res = await callPowerPlatformApi(url, { method, headers: extraHeaders, body: bodyTxt || null });
+        S.lastStatus = res.status;
+        S.lastStatusText = res.statusText;
+        S.lastLatencyMs = res.latencyMs;
+        S.lastUrl = res.url;
+        S.lastHeaders = res.headers;
+        S.rawJson = res.json;
+        S.nextLink = res.json?.nextLink || res.json?.['@odata.nextLink'] || '';
+
+        updateTelemetry(res, method);
+
+        const list = Array.isArray(res.json?.value)
+          ? res.json.value
+          : (res.json && typeof res.json === 'object' ? [res.json] : []);
+        S.rows = list;
+
+        if (res.ok && /\/environmentmanagement\/environments(\?|$)/i.test(res.url)) populateEnvsFromResponse(list);
+        if (res.ok && /\/powerautomate\/environments\/[^/]+\/cloudFlows(\?|$)/i.test(res.url)) populateFlowsFromResponse(list);
+
+        $('btn-next-page').style.display = S.nextLink ? 'inline-flex' : 'none';
+        $('btn-copy-json').disabled = !S.rawJson;
+        $('btn-export-csv').disabled = !S.rows.length;
+
+        const badge = $('res-badge');
+        badge.className = `dv-badge ${res.ok ? 'dv-b-ok' : 'dv-b-err'}`;
+        badge.textContent = `${res.status} · ${S.rows.length} item${S.rows.length === 1 ? '' : 's'} · ${res.latencyMs}ms`;
+        DV.setTitle(`PP API — ${res.status} (${S.rows.length})`);
+
+        if (!res.ok) S.activeView = 'json';
+        renderResults();
+      } catch (err) {
+        $('results-body').innerHTML = DV.ui.error(err.message);
+        $('res-badge').className = 'dv-badge dv-b-err';
+        $('res-badge').textContent = 'Error';
+        DV.notify(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '▶ Execute (Ctrl+Enter)';
+      }
+    }
+
+    function renderResults() {
+      $('view-btns').querySelectorAll('.dv-seg-btn').forEach(b => b.classList.toggle('active', b.dataset.view === S.activeView));
+      const box = $('results-body');
+
+      if (S.activeView === 'code') {
+        renderSnippets(box);
+        return;
+      }
+      if (!S.rawJson) {
+        box.innerHTML = DV.ui.empty('Execute an endpoint request to inspect the Power Platform API response.');
+        return;
+      }
+      if (S.activeView === 'headers') {
+        const entries = Object.entries(S.lastHeaders || {});
+        box.innerHTML = !entries.length
+          ? DV.ui.empty('No response headers captured.')
+          : `<table class="dv-table"><thead><tr><th>Header</th><th>Value</th></tr></thead><tbody>` +
+            entries.map(([k, v]) => `<tr><td style="font-family:var(--dv-mono);font-weight:600;">${DV.esc(k)}</td><td style="font-family:var(--dv-mono);word-break:break-all;">${DV.esc(v)}</td></tr>`).join('') +
+            '</tbody></table>';
+        return;
+      }
+      if (S.activeView === 'json') {
+        box.innerHTML = `<pre class="dv-code${S.lastStatus >= 400 ? ' err' : ''}" style="border:none;border-radius:0;padding:12px 14px;">${DV.esc(JSON.stringify(S.rawJson, null, 2))}</pre>`;
+        return;
+      }
+
+      const q = $('res-filter').value.trim().toLowerCase();
+      const flat = S.rows.map(flattenRow).filter(r => !q || JSON.stringify(r).toLowerCase().includes(q));
+      if (!flat.length) {
+        box.innerHTML = DV.ui.empty('No rows match filter (switch to Raw JSON to view full payload).');
+        return;
+      }
+
+      const cols = [...new Set(flat.flatMap(r => Object.keys(r)))];
+      const hdr = cols.map(c => `<th>${DV.esc(c)}</th>`).join('');
+      const body = flat.map((row, idx) => {
+        const tds = cols.map(c => {
+          const val = row[c];
+          if (val === null || val === undefined) return '<td style="color:var(--text-muted);">null</td>';
+          const str = typeof val === 'object' ? JSON.stringify(val) : String(val);
+          const short = str.length > 160 ? str.slice(0, 157) + '…' : str;
+          return `<td title="${DV.esc(str)}" style="max-width:300px;word-break:break-word;">${DV.esc(short)}</td>`;
+        }).join('');
+        return `<tr><td style="color:var(--text-muted);">${idx + 1}</td>${tds}</tr>`;
+      }).join('');
+
+      box.innerHTML = `<table class="dv-table"><thead><tr><th>#</th>${hdr}</tr></thead><tbody>${body}</tbody></table>`;
+    }
+
+    function renderSnippets(box) {
+      let resolved = '';
+      try { resolved = resolveUrl($('req-path').value); }
+      catch { resolved = `${BASE_URL}${$('req-path').value.trim()}`; }
+      const method = $('req-method').value;
+      const body = $('req-body').value.trim();
+      const hasBody = body && method !== 'GET' && method !== 'DELETE';
+
+      const curlSnippet = `# 1. curl (get token via: pac auth token)\ncurl -X ${method} "${resolved}" \\\n  -H "Authorization: Bearer $(pac auth token | tail -n 1)" \\\n  -H "Accept: application/json"${hasBody ? ` \\\n  -H "Content-Type: application/json" \\\n  -d '${body.replace(/'/g, "'\\''")}'` : ''}`;
+
+      const psSnippet = `# 2. PowerShell\n$token = (pac auth token | Select-Object -Last 1).Trim()\n$headers = @{ Authorization = "Bearer $token"; Accept = "application/json" }\nInvoke-RestMethod -Method ${method} -Uri "${resolved}" -Headers $headers${hasBody ? ` -ContentType "application/json" -Body @'\n${body}\n'@` : ''}`;
+
+      const jsSnippet = `// 3. JavaScript fetch\nconst res = await fetch("${resolved}", {\n  method: "${method}",\n  headers: { Authorization: "Bearer <YOUR_PP_TOKEN>", Accept: "application/json"${hasBody ? ', "Content-Type": "application/json"' : ''} }${hasBody ? `,\n  body: ${JSON.stringify(body)}` : ''}\n});\nconst data = await res.json();`;
+
+      box.innerHTML = `<pre class="dv-code" style="border:none;border-radius:0;padding:12px 14px;">${DV.esc(curlSnippet + '\n\n' + psSnippet + '\n\n' + jsSnippet)}</pre>`;
+    }
+
+    async function loadPickerList(kind) {
+      const btn = $(kind === 'envs' ? 'btn-load-envs' : 'btn-load-flows');
+      const prevTxt = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '⏳…';
+      try {
+        if (kind === 'envs') {
+          const url = `${BASE_URL}/environmentmanagement/environments?api-version=2024-10-01`;
+          const res = await callPowerPlatformApi(url);
+          if (!res.ok) throw new Error(res.json?.error?.message || `HTTP ${res.status}`);
+          const list = res.json?.value || [];
+          populateEnvsFromResponse(list);
+          DV.notify(`Loaded ${list.length} environments`, 'success');
+        } else {
+          const envId = $('var-env').value.trim().replace(/[{}]/g, '');
+          if (!envId) throw new Error('Enter or load an Environment ID first.');
+          const url = `${BASE_URL}/powerautomate/environments/${encodeURIComponent(envId)}/cloudFlows?api-version=2024-10-01`;
+          const res = await callPowerPlatformApi(url);
+          if (!res.ok) throw new Error(res.json?.error?.message || `HTTP ${res.status}`);
+          const list = res.json?.value || [];
+          populateFlowsFromResponse(list);
+          DV.notify(`Loaded ${list.length} cloud flows`, 'success');
+        }
+      } catch (err) {
+        DV.notify(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prevTxt;
+      }
+    }
+
+    function wireEvents() {
+      $('inp-token').addEventListener('input', updateTokenInspector);
+      $('btn-toggle-token').addEventListener('click', () => {
+        const inp = $('inp-token');
+        inp.type = inp.type === 'password' ? 'text' : 'password';
+      });
+      $('btn-clear-token').addEventListener('click', () => {
+        $('inp-token').value = '';
+        updateTokenInspector();
+      });
+      $('btn-copy-cmd').addEventListener('click', () => DV.copyText('pac auth token', 'Copied `pac auth token`'));
+      $('btn-copy-az').addEventListener('click', () => DV.copyText('az account get-access-token --resource https://api.powerplatform.com --query accessToken -o tsv', 'Copied Azure CLI command'));
+
+      $('sel-envs').addEventListener('change', e => { if (e.target.value) $('var-env').value = e.target.value; });
+      $('sel-flows').addEventListener('change', e => { if (e.target.value) $('var-wf').value = e.target.value; });
+      $('btn-load-envs').addEventListener('click', () => loadPickerList('envs'));
+      $('btn-load-flows').addEventListener('click', () => loadPickerList('flows'));
+
+      $('btn-toggle-sidebar').addEventListener('click', () => {
+        const sb = $('ep-sidebar');
+        sb.style.display = sb.style.display === 'none' ? 'flex' : 'none';
+      });
+      $('ep-search').addEventListener('input', renderCatalog);
+
+      $('btn-format').addEventListener('click', () => {
+        ['req-headers', 'req-body'].forEach(id => {
+          const el = $(id);
+          try { if (el.value.trim()) el.value = JSON.stringify(JSON.parse(el.value), null, 2); }
+          catch { DV.notify(`Invalid JSON in ${id}`, 'warning'); }
+        });
+      });
+
+      $('history-select').addEventListener('change', e => {
+        if (e.target.value === '') return;
+        const item = S.history[Number(e.target.value)];
+        if (!item) return;
+        $('req-method').value = item.method || 'GET';
+        $('req-path').value = item.path || '';
+        $('req-body').value = item.body || '';
+        $('req-headers').value = item.headers || '{}';
+        e.target.value = '';
+      });
+
+      $('btn-run').addEventListener('click', () => executeRequest(false));
+      $('btn-next-page').addEventListener('click', () => executeRequest(true));
+      $('res-filter').addEventListener('input', renderResults);
+      $('chk-flatten').addEventListener('change', renderResults);
+      $('btn-copy-json').addEventListener('click', () => S.rawJson && DV.copyText(JSON.stringify(S.rawJson, null, 2), 'Response JSON copied'));
+      $('btn-export-csv').addEventListener('click', () => {
+        if (!S.rows.length) return;
+        const flat = S.rows.map(flattenRow);
+        const cols = [...new Set(flat.flatMap(r => Object.keys(r)))];
+        DV.exportCsv(`powerplatform_api_${new Date().toISOString().slice(0, 10)}.csv`, cols, flat.map(r => cols.map(c => r[c])));
+      });
+
+      $('view-btns').querySelectorAll('.dv-seg-btn').forEach(b => b.addEventListener('click', () => {
+        S.activeView = b.dataset.view;
+        renderResults();
+      }));
+
+      document.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          executeRequest(false);
+        }
+      });
+    }
+
+    wireEvents();
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') {
+        S.context = e.data.payload;
+        S.store = window.DV?.store?.('powerplatform-api') || null;
+        S.history = S.store?.get('history', []) || [];
+        renderHistoryDropdown();
+        selectEndpoint('pa-list-flows');
+        $('tel-store').textContent = `History: ${S.store?.type || 'memory'} (token never stored)`;
+      }
+    });
+  </script>
+</body>
+</html>

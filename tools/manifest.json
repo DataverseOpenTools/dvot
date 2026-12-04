@@ -363,6 +363,17 @@
     "sizeBytes": 18664
   },
   {
+    "wrName": "dvot_powerplatformapi.html",
+    "id": "powerplatform-api",
+    "name": "Power Platform API",
+    "icon": "☁️",
+    "category": "Query",
+    "version": "1.0.0",
+    "minHostVersion": "2025.11.1",
+    "description": "Test modern Microsoft Power Platform REST API endpoints (api.powerplatform.com) using a pasted Bearer token (e.g. pac auth token): cloudFlows, flowRuns, flowActions, Environments, Connections, Governance, AppManagement, and Licensing.",
+    "sizeBytes": 39769
+  },
+  {
     "wrName": "dvot_sql.html",
     "id": "sql-playground",
     "name": "SQL Query",

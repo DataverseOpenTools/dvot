@@ -127,7 +127,8 @@ const recentTools = [
   'tools/dvot_appsitemap.html',
   'tools/dvot_dataimporter.html',
   'tools/dvot_flowstatediff.html',
-  'tools/dvot_teamchanges.html'
+  'tools/dvot_teamchanges.html',
+  'tools/dvot_powerplatformapi.html'
 ];
 
 (async () => {
@@ -864,6 +865,101 @@ const recentTools = [
     assert(tcFetches.some(u => u.includes('webresourceset(10000000-0000-0000-0000-000000000001)')), 'Expected drawer audit query to use webresourceset');
     assert(tcEls.get('drawer-audits').innerHTML.includes('Alex Dev'), 'Expected drawer audit history to render modifier');
     console.log('PASS: Team Change Radar classification, noise filtering, role fallback, and drawer history verified');
+  }
+
+  // 14. Power Platform API playground token inspector, placeholders, fetch, properties flattening, and no-token-storage checks
+  {
+    const ppHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_powerplatformapi.html'), 'utf8');
+    const ppScript = ppHtml.match(/<script(?![^>]*type="application\/json")[^>]*>([\s\S]*?)<\/script>/i)[1];
+    const ppEls = new Map();
+    const ppHandlers = [];
+    const ppStoreMem = new Map();
+    const ppFetchCalls = [];
+    const futExpPp = Math.floor(Date.now() / 1000) + 1800;
+    const mkPpEl = id => {
+      const el = new FakeEl(id);
+      if (id === 'chk-flatten') el.checked = true;
+      return el;
+    };
+    const ppCtx = vm.createContext({
+      console, Math, Date, Map, Set, Promise, URL,
+      encodeURIComponent, decodeURIComponent,
+      atob: s => Buffer.from(s, 'base64').toString('binary'),
+      location: { origin: 'https://org.crm.dynamics.com' },
+      document: {
+        getElementById: id => (ppEls.has(id) ? ppEls.get(id) : (ppEls.set(id, mkPpEl(id)), ppEls.get(id))),
+        createElement: () => mkPpEl(),
+        querySelectorAll: () => [],
+        addEventListener() {}
+      },
+      fetch: async (url, opts) => {
+        ppFetchCalls.push({ url, opts });
+        if (String(url).includes('/environmentmanagement/environments?')) {
+          return {
+            ok: true, status: 200, statusText: 'OK',
+            headers: new Map([['content-type', 'application/json']]),
+            text: async () => JSON.stringify({
+              value: [
+                { name: 'env-guid-999', properties: { displayName: 'Dev Env', linkedEnvironmentMetadata: { instanceUrl: 'https://org.crm.dynamics.com/' } } }
+              ]
+            })
+          };
+        }
+        if (String(url).includes('/flowRuns?')) {
+          return {
+            ok: false, status: 403, statusText: 'Forbidden',
+            headers: new Map([['x-ms-correlation-id', 'corr-1']]),
+            text: async () => JSON.stringify({ error: { code: 'MissingPermission', message: 'Denied by API' } })
+          };
+        }
+        return {
+          ok: true, status: 200, statusText: 'OK',
+          headers: new Map([['content-type', 'application/json'], ['x-ms-ppapigateway', 'gw1']]),
+          text: async () => JSON.stringify({
+            value: [{ id: '/flows/f1', name: 'f1', properties: { displayName: 'Sample Flow', state: 'Started', workflowId: 'wf-123' } }],
+            nextLink: 'https://api.powerplatform.com/powerautomate/environments/env-guid-999/cloudFlows?api-version=2024-10-01&$skiptoken=abc'
+          })
+        };
+      },
+      DV: {
+        esc: s => String(s ?? ''),
+        ui: { empty: s => s, error: s => s },
+        notify() {}, copyText: async () => {}, exportCsv() {}, showHeaders() {}, setTitle() {},
+        store: () => ({ type: 'memory', get: (k, d = null) => (ppStoreMem.has(k) ? ppStoreMem.get(k) : d), set: (k, v) => ppStoreMem.set(k, v) })
+      }
+    });
+    ppCtx.window = ppCtx;
+    ppCtx.parent = { postMessage() {} };
+    ppCtx.addEventListener = (ev, fn) => { if (ev === 'message') ppHandlers.push(fn); };
+    vm.runInContext(ppScript, ppCtx);
+    for (const fn of ppHandlers) {
+      await fn({ origin: 'https://org.crm.dynamics.com', data: { source: 'dvopentools-host', type: 'CONTEXT_INIT', payload: { environmentUrl: 'https://org.crm.dynamics.com', apiVersion: '9.2' } } });
+    }
+    const ppJwt = makeFakeJwt({ aud: 'https://api.powerplatform.com', upn: 'dev@contoso.com', exp: futExpPp });
+    ppEls.get('inp-token').value = `Bearer ${ppJwt}`;
+    ppCtx.updateTokenInspector();
+    assert.strictEqual(ppEls.get('inp-token').value, ppJwt, 'Bearer prefix should be stripped automatically');
+    assert(ppEls.get('badge-aud').textContent.includes('api.powerplatform.com'), 'Audience badge should show api.powerplatform.com');
+    assert(ppEls.get('badge-aud').className.includes('dv-b-ok'), 'Expected matching api.powerplatform.com audience badge to be ok');
+
+    await ppCtx.loadPickerList('envs');
+    assert.strictEqual(ppEls.get('var-env').value, 'env-guid-999', 'Load Envs should auto-match environmentId to connected Dataverse org');
+
+    ppEls.get('req-method').value = 'GET';
+    ppEls.get('req-path').value = '/powerautomate/environments/{environmentId}/cloudFlows?api-version=2024-10-01';
+    await ppCtx.executeRequest(false);
+    const lastCall = ppFetchCalls[ppFetchCalls.length - 1];
+    assert.strictEqual(lastCall.url, 'https://api.powerplatform.com/powerautomate/environments/env-guid-999/cloudFlows?api-version=2024-10-01');
+    assert.strictEqual(lastCall.opts.headers.Authorization, `Bearer ${ppJwt}`);
+    assert(ppEls.get('results-body').innerHTML.includes('properties.displayName') && ppEls.get('results-body').innerHTML.includes('Sample Flow'), 'Expected flattened properties.* columns in Table view');
+    assert.strictEqual(ppEls.get('btn-next-page').style.display, 'inline-flex', 'Expected nextLink to expose Next Page button');
+    assert(!JSON.stringify(Array.from(ppStoreMem.entries())).includes(ppJwt), 'Bearer token must never be persisted into DV.store');
+
+    ppEls.get('var-wf').value = 'wf-123';
+    ppEls.get('req-path').value = '/powerautomate/environments/{environmentId}/flowRuns?workflowId={workflowId}&api-version=2024-10-01';
+    await ppCtx.executeRequest(false);
+    assert(ppEls.get('results-body').innerHTML.includes('MissingPermission'), 'Non-2xx responses should display raw error payload in JSON view');
+    console.log('PASS: Power Platform API playground token inspector, URL placeholders, properties flattening, pagination, and token privacy verified');
   }
 
   function reqHttpOn(port, method, p, hdrs = {}) {
