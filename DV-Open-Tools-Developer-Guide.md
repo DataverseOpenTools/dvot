@@ -404,9 +404,22 @@ To protect sensitive environments (Production, UAT, regulated orgs), the host pr
 | 🟡 **Safe Mode (Prompt on Mutations)** *(Default)* | Read queries (`GET`) execute automatically. Any mutating call (`POST`, `PATCH`, `DELETE`) pauses and prompts the user for manual approval with a payload preview. | UAT / Staging |
 | 🔴 **Zero Trust (Strict)** | **Every single API call** (even `GET`) pauses and requires explicit manual approval before execution. | Production |
 
-### Standard Headers
+### Recommended: Use `window.DV` (`DV.fetch`, `DV.fetchAll`, `DV.fetchBatch`)
 
-Every Dataverse Web API request needs these headers. The browser auth cookie handles authentication automatically — no token or header required.
+Inside the `v2025.11.1+` host, `window.DV` is injected automatically into every tool iframe before `CONTEXT_INIT`. It handles OData headers, base URL construction, Host Security Gateway approval prompts, Central Network Console logging, and `#tel-pill` status updates in one call:
+
+```javascript
+const data = await DV.fetch('/accounts?$select=name,createdon&$filter=statecode eq 0&$top=50');
+const allRows = await DV.fetchAll('/contacts?$select=fullname&$top=500');
+```
+
+See [Section 15](#15-host-shared-uiux-kit--windowdv-sdk-v2025111) for the full `DV.*` API.
+
+---
+
+### Low-Level Headers & Manual `API_REQUEST` Pattern *(Optional / Legacy)*
+
+If you build a standalone tool without `window.DV`, Dataverse Web API requests use these headers (browser auth cookies or local proxy handle auth automatically):
 
 ```javascript
 const REQUIRED_HEADERS = {
@@ -499,7 +512,7 @@ async function dvFetch(path, opts = {}) {
 
 **GET — query records**
 ```javascript
-const data = await dvFetch(
+const data = await DV.fetch(
   '/accounts?$select=name,createdon&$filter=statecode eq 0&$top=50&$orderby=createdon desc'
 );
 // data.value → array of records
@@ -507,12 +520,13 @@ const data = await dvFetch(
 
 **GET — single record**
 ```javascript
-const record = await dvFetch(`/accounts(${recordId})?$select=name,revenue`);
+const record = await DV.fetch(`/accounts(${recordId})?$select=name,revenue`);
 ```
 
 **GET — with annotations (formatted values, lookup labels)**
 ```javascript
-const data = await dvFetch('/accounts?$select=name,statecode', {
+// DV.fetch sends Prefer: odata.include-annotations="*" automatically; pass custom headers if needed
+const data = await DV.fetch('/accounts?$select=name,statecode', {
   headers: { 'Prefer': 'odata.include-annotations="*"' }
 });
 // record['statecode@OData.Community.Display.V1.FormattedValue'] → "Active"
@@ -520,13 +534,13 @@ const data = await dvFetch('/accounts?$select=name,statecode', {
 
 **GET — count**
 ```javascript
-const result = await dvFetch('/accounts/$count');
+const result = await DV.fetch('/accounts/$count');
 // result → number
 ```
 
 **POST — create record**
 ```javascript
-const created = await dvFetch('/accounts', {
+const created = await DV.fetch('/accounts', {
   method: 'POST',
   body: JSON.stringify({ name: 'Contoso Ltd' }),
 });
@@ -534,7 +548,7 @@ const created = await dvFetch('/accounts', {
 
 **PATCH — update record**
 ```javascript
-await dvFetch(`/accounts(${recordId})`, {
+await DV.fetch(`/accounts(${recordId})`, {
   method: 'PATCH',
   body: JSON.stringify({ name: 'Updated Name' }),
 });
@@ -542,12 +556,12 @@ await dvFetch(`/accounts(${recordId})`, {
 
 **DELETE — delete record**
 ```javascript
-await dvFetch(`/accounts(${recordId})`, { method: 'DELETE' });
+await DV.fetch(`/accounts(${recordId})`, { method: 'DELETE' });
 ```
 
 **POST — FetchXML query**
 ```javascript
-const result = await dvFetch('/accounts/Microsoft.Dynamics.CRM.FetchXMLToQueryExpression', {
+const result = await DV.fetch('/accounts/Microsoft.Dynamics.CRM.FetchXMLToQueryExpression', {
   method: 'POST',
   body: JSON.stringify({ FetchXml: '<fetch>…</fetch>' }),
 });
@@ -555,12 +569,12 @@ const result = await dvFetch('/accounts/Microsoft.Dynamics.CRM.FetchXMLToQueryEx
 
 **GET — WhoAmI**
 ```javascript
-const me = await dvFetch('/WhoAmI');
+const me = await DV.fetch('/WhoAmI');
 // me.UserId, me.BusinessUnitId, me.OrganizationId
 ```
 
 > [!TIP]
-> Always `await` inside a `try / catch` and call `notify(err.message, 'error')` in the catch block so the user sees a toast instead of a silent failure.
+> Always `await` inside a `try / catch` and call `DV.notify(err.message, 'error')` in the catch block so the user sees a toast instead of a silent failure.
 
 ---
 
@@ -578,9 +592,20 @@ const me = await dvFetch('/WhoAmI');
 | Enterprise browser policy (e.g. `DefaultCookiesSetting`) | `localStorage` and `sessionStorage` both blocked |
 | Normal browser session | `localStorage` works as expected |
 
-### Tiered Storage — Use This in Every Tool
+### Recommended: Use `DV.store('{your-id}')`
 
-Copy this block into your tool. It auto-detects the best available backend.
+```javascript
+const store = DV.store('{your-id}');
+store.set('lastTable', 'account');
+const lastTable = store.get('lastTable', 'account');
+store.del('lastTable');
+```
+
+`DV.store()` automatically namespaces keys under `dvopentools::tool::{your-id}::` and falls back through `localStorage → sessionStorage → memory` cleanly.
+
+### Standalone Tiered Storage Fallback *(if running outside the host)*
+
+If a tool must run standalone without `window.DV`, copy this block so storage falls back cleanly:
 
 ```javascript
 const TOOL_STORE = 'dvopentools::tool::{your-id}::';   // ← set to your manifest id
@@ -804,10 +829,10 @@ For `v2025.11.1+`, new tools should use the lightweight starter in [`tools/dvot_
 |---|---|
 | Send `TOOL_READY` as the **first line** of your script | Keeps startup fast; minimises the chance the host timeout fires first |
 | Check `if (!context) return` before any API call | Context may not have arrived yet if the tool button is clicked immediately |
-| Use `context.environmentUrl` and `context.apiVersion` in every URL | Same file works in dev, UAT, and prod without editing |
-| Prefix all `localStorage` keys with `dvopentools::tool::{id}::` | Prevents collisions with host and other tools |
-| Catch all `dvFetch` errors and call `notify(err.message, 'error')` | Silent failures are confusing for users |
-| Call `setTitle(...)` after a significant data load | Gives the tab a meaningful label |
+| Use `DV.fetch(...)` (or `context.environmentUrl` + `context.apiVersion`) | Same file works in dev, UAT, prod, and local proxy without editing |
+| Use `DV.store('{id}')` (never raw `localStorage`) | Automatically handles tiered fallback and namespaces under `dvopentools::tool::{id}::` |
+| Catch all `DV.fetch` errors and call `DV.notify(err.message, 'error')` | Silent failures are confusing for users |
+| Call `DV.setTitle(...)` after a significant data load | Gives the tab a meaningful label |
 | Self-contain everything (inline all CSS and JS) | No external CDN dependency; works fully offline in the Power Platform iframe sandbox |
 
 ### ⛔ Never Do
