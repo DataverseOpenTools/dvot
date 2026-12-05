@@ -967,6 +967,153 @@ const recentTools = [
     console.log('PASS: Power Platform API playground token inspector, URL placeholders, properties flattening, pagination, probe runs, and token privacy verified');
   }
 
+  // 15. Environment Timeline selective Live Flow correlation (workflows, callbackregistrations, audits/plugins, PP API probe & dedup)
+  {
+    const etHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_envtimeline.html'), 'utf8');
+    const etScript = etHtml.match(/<script(?![^>]*type="application\/json")[^>]*>([\s\S]*?)<\/script>/i)[1];
+    const etEls = new Map();
+    const etHandlers = [];
+    const etStoreLs = new Map();
+    const etFetchCalls = [];
+    const futExpEt = Math.floor(Date.now() / 1000) + 1800;
+    const mkEtEl = id => {
+      const el = new FakeEl(id);
+      if (id.startsWith('chk-')) el.checked = true;
+      if (id === 'time-range-select') el.value = '24h';
+      if (id === 'pp-max-candidates') el.value = '15';
+      return el;
+    };
+
+    const wf1 = '11111111-1111-1111-1111-111111111111';
+    const wf2 = '22222222-2222-2222-2222-222222222222';
+    const wf3 = '33333333-3333-3333-3333-333333333333';
+    const wfDisabled = '44444444-4444-4444-4444-444444444444';
+    const nowIso = new Date().toISOString();
+    const recentIso = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+
+    const etCtx = vm.createContext({
+      console, Math, Date, Map, Set, Promise, URL, performance: { now: () => Date.now() },
+      encodeURIComponent, decodeURIComponent,
+      atob: s => Buffer.from(s, 'base64').toString('binary'),
+      navigator: { clipboard: { writeText: async () => {} } },
+      localStorage: {
+        getItem: k => (etStoreLs.has(k) ? etStoreLs.get(k) : null),
+        setItem: (k, v) => etStoreLs.set(k, String(v)),
+        removeItem: k => etStoreLs.delete(k)
+      },
+      location: { origin: 'https://org.crm.dynamics.com' },
+      document: {
+        body: new FakeEl('body'),
+        getElementById: id => (etEls.has(id) ? etEls.get(id) : (etEls.set(id, mkEtEl(id)), etEls.get(id))),
+        createElement: () => new FakeEl(),
+        querySelectorAll: () => [],
+        addEventListener() {}
+      },
+      fetch: async (url, opts) => {
+        etFetchCalls.push({ url: String(url), opts });
+        const u = String(url);
+        if (u.includes('/workflows?') && u.includes('category eq 5')) {
+          return {
+            ok: true, status: 200, statusText: 'OK', headers: new Map(),
+            json: async () => ({
+              value: [
+                { workflowid: wf1, name: 'Flow One Seen In Logs', category: 5, statecode: 1, modifiedon: nowIso, primaryentity: 'none' },
+                { workflowid: wf2, name: 'Flow Two Stuck On Account', category: 5, statecode: 1, modifiedon: nowIso, primaryentity: 'account' },
+                { workflowid: wf3, name: 'Flow Three Recent Active', category: 5, statecode: 1, modifiedon: nowIso, primaryentity: 'none' },
+                { workflowid: wfDisabled, name: 'Flow Four Disabled', category: 5, statecode: 0, modifiedon: nowIso, primaryentity: 'account' }
+              ]
+            })
+          };
+        }
+        if (u.includes('/callbackregistrations?')) {
+          return {
+            ok: true, status: 200, statusText: 'OK', headers: new Map(),
+            json: async () => ({
+              value: [
+                { callbackregistrationid: 'cr-2', name: `${wf2}:MTA`, entityname: 'account', message: 3, sdkmessagename: 'Update', softdeletestatus: 0 },
+                { callbackregistrationid: 'cr-dis', name: wfDisabled, entityname: 'account', message: 1, sdkmessagename: 'Create', softdeletestatus: 0 }
+              ]
+            })
+          };
+        }
+        if (u.includes('/RetrieveCurrentOrganization')) {
+          return { ok: true, status: 200, statusText: 'OK', headers: new Map(), json: async () => ({ Detail: { EnvironmentId: 'env-timeline-guid' } }) };
+        }
+        if (u.includes('/audits?')) {
+          return { ok: true, status: 200, statusText: 'OK', headers: new Map(), json: async () => ({ value: [{ auditid: 'aud-1', createdon: recentIso, action: 2, operation: 2, objecttypecode: 'account', _userid_value: 'user-1', _objectid_value: 'acc-1' }] }) };
+        }
+        if (u.includes('/flowruns?')) {
+          return { ok: true, status: 200, statusText: 'OK', headers: new Map(), json: async () => ({ value: [{ flowrunid: 'fr-dv-1', name: 'run-shared-1', starttime: recentIso, endtime: nowIso, status: 'Succeeded', workflowid: wf1 }] }) };
+        }
+        if (u.includes('api.powerplatform.com/powerautomate/environments/env-timeline-guid/flowRuns?workflowId=' + wf1)) {
+          return {
+            ok: true, status: 200, statusText: 'OK', headers: new Map(),
+            json: async () => ({
+              value: [
+                { id: `/runs/run-shared-1`, name: 'run-shared-1', properties: { status: 'Succeeded', startTime: recentIso, endTime: nowIso, trigger: { name: 'manual' } } }
+              ]
+            })
+          };
+        }
+        if (u.includes('api.powerplatform.com/powerautomate/environments/env-timeline-guid/flowRuns?workflowId=' + wf2)) {
+          return {
+            ok: true, status: 200, statusText: 'OK', headers: new Map(),
+            json: async () => ({
+              value: [
+                { id: `/runs/run-live-2`, name: 'run-live-2', properties: { status: 'Running', startTime: recentIso, trigger: { name: 'When_a_row_is_added_modified_or_deleted' } } }
+              ]
+            })
+          };
+        }
+        if (u.includes('api.powerplatform.com/powerautomate/environments/env-timeline-guid/flowRuns?')) {
+          return { ok: true, status: 200, statusText: 'OK', headers: new Map(), json: async () => ({ value: [] }) };
+        }
+        return { ok: true, status: 200, statusText: 'OK', headers: new Map(), json: async () => ({ value: [] }) };
+      }
+    });
+    etCtx.window = etCtx;
+    etCtx.parent = { postMessage() {} };
+    etCtx.addEventListener = (ev, fn) => { if (ev === 'message') etHandlers.push(fn); };
+
+    vm.runInContext(etScript, etCtx);
+    for (const fn of etHandlers) {
+      await fn({ origin: 'https://org.crm.dynamics.com', data: { source: 'dvopentools-host', type: 'CONTEXT_INIT', payload: { environmentUrl: 'https://org.crm.dynamics.com', apiVersion: '9.2', environmentId: 'env-timeline-guid' } } });
+    }
+    await etCtx.loadEnvironmentEvents(true);
+
+    assert.strictEqual(etCtx.parseCallbackWorkflowId(`${wf2}:MTA`), wf2, 'Expected UUID extraction to strip :MTA suffix');
+
+    // Verify ranked candidate correlation across Tier 1 (flowruns), Tier 2 (audits x callbackregistrations), Tier 3 (active workflows)
+    const callbacks = await etCtx.loadCallbackRegistrations();
+    assert.strictEqual(callbacks.length, 2, 'Expected callback registrations to load');
+    const candRes = etCtx.selectCandidateFlowIds(vm.runInContext('allEvents', etCtx), { maxCandidates: 15 });
+    const candById = new Map(candRes.candidates.map(c => [c.workflowId, c]));
+    assert.strictEqual(candById.get(wf1)?.tier, 1, 'Tier 1 must rank flow seen in Dataverse /flowruns');
+    assert.strictEqual(candById.get(wf2)?.tier, 2, 'Tier 2 must match mutated audit entity (account) in callbackregistrations');
+    assert.strictEqual(candById.get(wf3)?.tier, 3, 'Tier 3 must include active recently modified cloud flow');
+    assert(!candById.has(wfDisabled), 'Disabled flow must be skipped by Tier 2/3');
+
+    // Verify PP API token validation stays in memory and probe merges live Running flow while deduplicating run-shared-1
+    const ppEtJwt = makeFakeJwt({ aud: 'https://api.powerplatform.com', exp: futExpEt });
+    etEls.get('pp-token-input').value = `Bearer ${ppEtJwt}`;
+    etCtx.updatePpTokenUi();
+    assert.strictEqual(etEls.get('pp-token-input').value, ppEtJwt);
+    assert(etEls.get('pp-aud-badge').className.includes('ok'), 'Expected api.powerplatform.com JWT badge to be ok');
+
+    const stats = await etCtx.probeCandidateFlowRuns();
+    assert(stats && stats.probedFlows === 3, `Expected 3 selective candidate flows probed (got ${stats?.probedFlows})`);
+    assert.strictEqual(stats.runningCount, 1, 'Expected 1 Running flow run discovered via PP API');
+
+    const mergedEvents = vm.runInContext('allEvents', etCtx);
+    const run1Matches = mergedEvents.filter(e => e.runId === 'run-shared-1');
+    assert.strictEqual(run1Matches.length, 1, 'Dataverse /flowruns and PP API run-shared-1 must deduplicate into one row');
+    assert.strictEqual(run1Matches[0].ppEnriched, true, 'Merged run-shared-1 should retain ppEnriched flag');
+    const liveRun2 = mergedEvents.find(e => e.runId === 'run-live-2');
+    assert(liveRun2 && liveRun2.severityLabel === 'Running' && liveRun2.endTime === null, 'Live Running PP API flow run should merge with endTime: null');
+    assert(!JSON.stringify(Array.from(etStoreLs.entries())).includes(ppEtJwt), 'PP API token must never be stored in localStorage');
+    console.log('PASS: Environment Timeline selective PP API correlation (Tiers 1-3, callbackregistrations, Running runs & dedup) verified');
+  }
+
   function reqHttpOn(port, method, p, hdrs = {}) {
     return new Promise((resolve, reject) => {
       const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: hdrs }, res => {

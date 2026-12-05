@@ -610,6 +610,111 @@
       white-space: nowrap;
       display: inline-block;
     }
+
+    /* ─── Live Flows (Power Platform API Selective Probe) ─────── */
+    .pp-live-bar {
+      padding: 8px 16px;
+      background: var(--bg-alt);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+    }
+    .pp-live-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pp-token-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex: 1 1 280px;
+      max-width: 440px;
+    }
+    .pp-token-input {
+      width: 100%;
+      min-width: 180px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-monospace, monospace;
+      font-size: 11px;
+      outline: none;
+    }
+    .pp-token-input:focus { border-color: var(--primary); }
+    .pp-aud-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text-sec);
+      white-space: nowrap;
+    }
+    .pp-aud-badge.ok { background: var(--sev-success-bg); color: var(--sev-success-color); border-color: transparent; }
+    .pp-aud-badge.warn { background: var(--sev-warn-bg); color: var(--sev-warn-color); border-color: transparent; }
+    .pp-aud-badge.err { background: var(--sev-error-bg); color: var(--sev-error-color); border-color: transparent; }
+    .pp-live-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      color: var(--text-sec);
+    }
+    .pp-cand-chips {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .pp-tier-pill {
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 600;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text-sec);
+    }
+    .badge-pp-live {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 0 5px;
+      border-radius: 4px;
+      font-size: 9.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      background: rgba(138, 43, 226, 0.14);
+      color: var(--primary);
+      vertical-align: middle;
+    }
+    .md-flow-live-results {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+      font-size: 11px;
+      display: none;
+    }
+    .md-flow-live-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 6px;
+      border-radius: 4px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      margin-top: 4px;
+    }
   </style>
 </head>
 <body class="dv-app">
@@ -650,6 +755,10 @@
 
       <button class="dv-btn" id="btn-refresh" title="Reload event logs from Dataverse">
         <span id="spin-icon">↻</span> Refresh
+      </button>
+
+      <button class="dv-btn" id="btn-toggle-pp-live" title="Probe live / Running Power Automate flow runs from api.powerplatform.com using Dataverse log correlation">
+        ⚡ Live Flows <span class="dv-badge-pill" id="pp-live-pill" style="display:none;">0</span>
       </button>
 
       <div class="dv-spacer"></div>
@@ -770,6 +879,41 @@
       </div>
     </div>
   </header>
+
+  <!-- ══════════════ LIVE FLOWS (PP API CANDIDATE PROBE) ══════════════ -->
+  <div id="pp-live-bar" class="pp-live-bar" style="display:none;">
+    <div class="pp-live-row">
+      <strong style="font-size:11.5px;white-space:nowrap;">⚡ Live Flow Runs (PP API):</strong>
+      <div class="pp-token-wrap">
+        <input type="password" id="pp-token-input" class="pp-token-input" placeholder="Paste https://api.powerplatform.com Bearer token (pac auth token)…" autocomplete="off" spellcheck="false">
+        <button type="button" class="dv-btn dv-btn-sm" id="btn-pp-toggle-vis" title="Show/hide pasted token">👁</button>
+        <button type="button" class="dv-btn dv-btn-sm" id="btn-pp-clear-token" title="Clear token from memory">✕</button>
+      </div>
+      <span class="pp-aud-badge" id="pp-aud-badge" title="JWT audience / expiry status (token stays in memory only)">No token</span>
+      <button type="button" class="dv-btn dv-btn-sm" id="btn-pp-copy-cmd" title="Copy CLI command: pac auth token">📋 pac auth token</button>
+      <label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--text-sec);">
+        Cap:
+        <select id="pp-max-candidates" class="select-range" style="padding:2px 6px;font-size:11px;">
+          <option value="10">Top 10</option>
+          <option value="15" selected>Top 15</option>
+          <option value="20">Top 20</option>
+          <option value="30">Top 30</option>
+        </select>
+      </label>
+      <label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--text-sec);cursor:pointer;" title="Automatically probe candidate flows after each Refresh when a valid PP API token is in memory">
+        <input type="checkbox" id="pp-auto-probe"> Auto on Refresh
+      </label>
+      <button type="button" class="dv-btn dv-btn-sm dv-btn-primary" id="btn-pp-probe" title="Probe api.powerplatform.com flowRuns for candidate flows correlated from current Dataverse logs">
+        ▶ Probe Candidate Flows
+      </button>
+    </div>
+    <div class="pp-live-meta">
+      <div class="pp-cand-chips" id="pp-candidate-summary">
+        <span>Correlates <code>flowruns</code>, <code>asyncoperations</code>, <code>audits</code>/<code>plugintracelogs</code> × <code>callbackregistrations</code>, and active <code>workflows</code> — no blind org-wide flood.</span>
+      </div>
+      <div style="font-size:10.5px;color:var(--text-sec);">Token stays in memory only (never stored).</div>
+    </div>
+  </div>
 
   <!-- ══════════════ KPI METRICS RIBBON ══════════════ -->
   <div class="kpi-ribbon">
@@ -920,7 +1064,8 @@
                 Direct deep-link to this specific run instance diagram in Microsoft Power Automate maker portal.
               </div>
             </div>
-            <div style="display:flex;gap:6px;align-items:center;">
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <button type="button" class="dv-btn" id="md-flow-live-btn" style="font-size:11px;display:none;" title="Fetch recent & Running instances for this workflow directly from api.powerplatform.com (1 API call)">⚡ Live Runs (1 call)</button>
               <button class="dv-btn" id="md-flow-copy-url" style="font-size:11px;">📋 Copy Run URL</button>
               <a href="#" target="_blank" rel="noopener noreferrer" class="dv-btn dv-btn-primary" id="md-flow-open-btn" style="text-decoration:none;font-size:11px;">
                 <span>🚀 Open Flow Run ↗</span>
@@ -932,6 +1077,7 @@
             <div id="md-flow-runid-box"><strong>Run ID:</strong> <span id="md-flow-runid-val">—</span></div>
             <div id="md-flow-history-box"><a href="#" target="_blank" rel="noopener noreferrer" id="md-flow-history-link" style="color:var(--primary);text-decoration:underline;">View All Runs for this Flow ↗</a></div>
           </div>
+          <div id="md-flow-live-results" class="md-flow-live-results"></div>
         </div>
 
         <!-- Concurrent Activity Drill-Down Section -->
@@ -1227,7 +1373,7 @@
         // Query 1: Cloud Flows (category eq 5 and type eq 1) with pagination support
         const loadCloudFlows = async () => {
           try {
-            let path = `/workflows?$filter=category eq 5 and type eq 1&$select=workflowid,name,category&$orderby=name asc&$top=500`;
+            let path = `/workflows?$filter=category eq 5 and type eq 1&$select=workflowid,name,category,statecode,modifiedon,primaryentity&$orderby=name asc&$top=500`;
             let pages = 0;
             while (path && pages < 3) {
               pages++;
@@ -1239,7 +1385,13 @@
                 res.value.forEach(wf => {
                   if (wf.workflowid && wf.name) {
                     const id = wf.workflowid.toLowerCase();
-                    workflowsMap[id] = { name: wf.name, category: 5 };
+                    workflowsMap[id] = {
+                      name: wf.name,
+                      category: 5,
+                      statecode: wf.statecode,
+                      modifiedon: wf.modifiedon || null,
+                      primaryentity: wf.primaryentity ? String(wf.primaryentity).toLowerCase() : null
+                    };
                     cloudFlowsMap[id] = wf.name;
                   }
                 });
@@ -1288,9 +1440,15 @@
 
       const promise = (async () => {
         try {
-          const res = await dvFetchWithHeaders(`/workflows(${id})?$select=workflowid,name,category`);
+          const res = await dvFetchWithHeaders(`/workflows(${id})?$select=workflowid,name,category,statecode,modifiedon,primaryentity`);
           if (res && res.name) {
-            const meta = { name: res.name, category: res.category ?? 5 };
+            const meta = {
+              name: res.name,
+              category: res.category ?? 5,
+              statecode: res.statecode,
+              modifiedon: res.modifiedon || null,
+              primaryentity: res.primaryentity ? String(res.primaryentity).toLowerCase() : null
+            };
             workflowsMap[id] = meta;
             cloudFlowsMap[id] = res.name;
             return meta;
@@ -1477,13 +1635,47 @@
     }
 
     function deduplicateEvents(events) {
-      const seenIds = new Set();
+      const seenIds = new Map();
+      const seenFlowKeys = new Map();
       const unique = [];
-      for (const ev of events) {
-        if (!ev.id || !seenIds.has(ev.id)) {
-          if (ev.id) seenIds.add(ev.id);
-          unique.push(ev);
+
+      const mergeEvents = (existing, incoming) => {
+        // Prefer richer / live PP API fields when combining Dataverse /flowruns and PP API flowRuns
+        if (incoming.ppSource) {
+          existing.severity = incoming.severity;
+          existing.severityLabel = incoming.severityLabel;
+          existing.endTime = incoming.endTime;
+          existing.duration = incoming.duration;
+          if (incoming.error && !existing.error) existing.error = incoming.error;
+          if (incoming.ppTrigger) existing.ppTrigger = incoming.ppTrigger;
+          if (incoming.ppCode) existing.ppCode = incoming.ppCode;
+          existing.ppSource = true;
+          existing.ppEnriched = true;
+          if (!existing.title || existing.title === 'Cloud Flow') existing.title = incoming.title;
+        } else if (existing.ppSource) {
+          existing.ppEnriched = true;
         }
+      };
+
+      for (const ev of events) {
+        if (!ev) continue;
+        const flowKey = (ev.category === 'flow' && ev.flowId && ev.runId)
+          ? `flow:${String(ev.flowId).toLowerCase()}:${String(ev.runId).toLowerCase()}`
+          : null;
+
+        if (flowKey && seenFlowKeys.has(flowKey)) {
+          mergeEvents(seenFlowKeys.get(flowKey), ev);
+          continue;
+        }
+        if (ev.id && seenIds.has(ev.id)) {
+          mergeEvents(seenIds.get(ev.id), ev);
+          continue;
+        }
+
+        const copy = { ...ev };
+        if (copy.id) seenIds.set(copy.id, copy);
+        if (flowKey) seenFlowKeys.set(flowKey, copy);
+        unique.push(copy);
       }
       return unique;
     }
@@ -1629,7 +1821,16 @@
       updateAuditOpOptions();
       updateAuditTableOptions();
       renderTimeline();
-      resolveEventFlowNames(allEvents, () => renderTimeline());
+      resolveEventFlowNames(allEvents, () => {
+        renderTimeline();
+        updatePpCandidatePreview();
+      });
+      loadCallbackRegistrations().then(() => updatePpCandidatePreview()).catch(() => {});
+      updatePpCandidatePreview();
+
+      if (document.getElementById('pp-auto-probe')?.checked && cleanPpToken(ppLiveState.token || document.getElementById('pp-token-input')?.value)) {
+        probeCandidateFlowRuns({ silentIfNoToken: true });
+      }
     }
 
     /* ─── 7. Event Normalization & Multi-Select Filter Helpers ──────── */
@@ -2708,11 +2909,15 @@
         }
       }
 
+      const ppBadgeHtml = (ev.ppSource || ev.ppEnriched)
+        ? `<span class="badge-pp-live" title="${esc(ev.ppTrigger ? `Live Power Platform API (Trigger: ${ev.ppTrigger})` : 'Enriched from Power Platform API')}">${ev.severityLabel === 'Running' ? 'LIVE · PP API' : 'PP API'}</span>`
+        : '';
+
       tr.innerHTML = `
         <td class="time-cell">${dateStr} ${timeStr}</td>
         <td><span class="badge-cat cat-${ev.category}">${esc(ev.categoryLabel)}</span></td>
         <td><span class="badge-sev ${ev.severity}">${esc(ev.severityLabel)}</span></td>
-        <td class="title-cell" title="${esc(ev.title)}">${esc(ev.title)}</td>
+        <td class="title-cell" title="${esc(ev.title)}">${esc(ev.title)}${ppBadgeHtml}</td>
         <td class="entity-cell"><code>${esc(ev.entity)}</code></td>
         <td class="user-cell" title="${esc(ev.user)}">${esc(ev.user)}</td>
         <td style="text-align:center;white-space:nowrap;">
@@ -3094,13 +3299,21 @@
         const idLabelEl = document.getElementById('md-flow-id-label');
         const runIdBox  = document.getElementById('md-flow-runid-box');
         const histBox   = document.getElementById('md-flow-history-box');
-        const openBtn   = document.getElementById('md-flow-open-btn');
-        const copyBtn   = document.getElementById('md-flow-copy-url');
+        const openBtn     = document.getElementById('md-flow-open-btn');
+        const copyBtn     = document.getElementById('md-flow-copy-url');
+        const liveFlowBtn = document.getElementById('md-flow-live-btn');
+        const liveResults = document.getElementById('md-flow-live-results');
+        if (liveResults) { liveResults.style.display = 'none'; liveResults.innerHTML = ''; }
+        if (liveFlowBtn) liveFlowBtn.style.display = 'none';
 
         document.getElementById('md-flow-id-val').textContent = flowId || '—';
         document.getElementById('md-flow-runid-val').textContent = runId || '—';
 
         if (ev.category === 'flow') {
+          if (liveFlowBtn && flowId) {
+            liveFlowBtn.style.display = 'inline-flex';
+            liveFlowBtn.onclick = () => probeSingleFlowInDrawer(ev, flowId);
+          }
           if (headingEl) headingEl.innerHTML = '<span>⚡</span> Cloud Flow Execution Navigation';
           if (subEl) subEl.textContent = 'Direct deep-link to this specific run instance diagram in Microsoft Power Automate maker portal.';
           if (idLabelEl) idLabelEl.textContent = 'Flow ID:';
@@ -3580,6 +3793,494 @@
         inspector.classList.remove('open');
       }
     });
+
+    /* ─── 13. Selective Power Platform API Live Flow Probe ─── */
+    const PP_API_BASE = 'https://api.powerplatform.com';
+    const ppLiveState = {
+      token: '',
+      probing: false,
+      lastStats: null
+    };
+    let callbackRegistrationsCache = null;
+    let callbackRegistrationsPromise = null;
+
+    function parseCallbackWorkflowId(rawName) {
+      if (!rawName) return null;
+      const m = String(rawName).match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+      return m ? m[1].toLowerCase() : null;
+    }
+
+    async function loadCallbackRegistrations(force = false) {
+      if (!force && Array.isArray(callbackRegistrationsCache)) return callbackRegistrationsCache;
+      if (!force && callbackRegistrationsPromise) return callbackRegistrationsPromise;
+      if (isSample || !context?.environmentUrl) {
+        callbackRegistrationsCache = [];
+        return callbackRegistrationsCache;
+      }
+
+      callbackRegistrationsPromise = (async () => {
+        try {
+          const res = await dvFetchWithHeaders(`/callbackregistrations?$select=callbackregistrationid,name,entityname,message,sdkmessagename,softdeletestatus&$top=500`)
+            .catch(() => dvFetchWithHeaders(`/callbackregistrations?$select=callbackregistrationid,name,entityname,message,sdkmessagename&$top=500`));
+          const rows = (res?.value || []).filter(cr => cr.softdeletestatus === undefined || cr.softdeletestatus === null || cr.softdeletestatus === 0);
+          callbackRegistrationsCache = rows.map(cr => ({
+            id: cr.callbackregistrationid,
+            workflowId: parseCallbackWorkflowId(cr.name),
+            entityname: cr.entityname ? String(cr.entityname).toLowerCase() : null,
+            sdkmessagename: cr.sdkmessagename ? String(cr.sdkmessagename).toLowerCase() : null,
+            message: cr.message
+          })).filter(cr => cr.workflowId && cr.entityname);
+        } catch (e) {
+          console.warn('[EnvTimeline] CallbackRegistrations query skipped:', e.message);
+          callbackRegistrationsCache = [];
+        } finally {
+          callbackRegistrationsPromise = null;
+        }
+        return callbackRegistrationsCache;
+      })();
+
+      return callbackRegistrationsPromise;
+    }
+
+    function cleanPpToken(raw) {
+      return String(raw || '').trim().replace(/^Bearer\s+/i, '').trim();
+    }
+
+    function decodePpJwtPayload(token) {
+      const clean = cleanPpToken(token);
+      if (!clean) return null;
+      const parts = clean.split('.');
+      if (parts.length < 2) return null;
+      try {
+        const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const pad = b64 + '==='.slice((b64.length + 3) % 4);
+        return JSON.parse(atob(pad));
+      } catch {
+        return null;
+      }
+    }
+
+    function updatePpTokenUi() {
+      const inp = document.getElementById('pp-token-input');
+      const badge = document.getElementById('pp-aud-badge');
+      const pill = document.getElementById('pp-live-pill');
+      if (!inp || !badge) return;
+
+      const clean = cleanPpToken(inp.value);
+      if (inp.value && clean !== inp.value) inp.value = clean;
+      ppLiveState.token = clean;
+
+      if (!clean) {
+        badge.className = 'pp-aud-badge';
+        badge.textContent = 'No token';
+        if (pill && !ppLiveState.lastStats) pill.style.display = 'none';
+        return;
+      }
+
+      const claims = decodePpJwtPayload(clean);
+      if (!claims) {
+        badge.className = 'pp-aud-badge warn';
+        badge.textContent = 'Opaque / non-JWT';
+        if (pill) { pill.style.display = 'inline-block'; pill.textContent = 'Token'; }
+        return;
+      }
+
+      const aud = String(Array.isArray(claims.aud) ? claims.aud.join(',') : (claims.aud || '')).toLowerCase();
+      const expMs = claims.exp ? Number(claims.exp) * 1000 : null;
+      const expired = expMs !== null && expMs <= Date.now();
+      const isPpAud = aud.includes('api.powerplatform.com');
+
+      if (expired) {
+        badge.className = 'pp-aud-badge err';
+        badge.textContent = 'Token expired';
+      } else if (isPpAud) {
+        const minsLeft = expMs ? Math.max(1, Math.round((expMs - Date.now()) / 60000)) : null;
+        badge.className = 'pp-aud-badge ok';
+        badge.textContent = minsLeft ? `api.powerplatform.com · ${minsLeft}m left` : 'api.powerplatform.com';
+      } else {
+        badge.className = 'pp-aud-badge warn';
+        badge.textContent = `Aud: ${aud || 'unknown'}`;
+      }
+
+      if (pill && !ppLiveState.lastStats) {
+        pill.style.display = 'inline-block';
+        pill.textContent = expired ? 'Exp' : 'Ready';
+      }
+    }
+
+    function selectCandidateFlowIds(events, options = {}) {
+      const maxCandidates = Math.max(1, Number(options.maxCandidates) || 15);
+      const wfMap = options.workflowsMap || workflowsMap || {};
+      const callbacks = Array.isArray(options.callbackRegistrations)
+        ? options.callbackRegistrations
+        : (Array.isArray(callbackRegistrationsCache) ? callbackRegistrationsCache : []);
+
+      const candidateMap = new Map();
+      const addCandidate = (wfIdRaw, tier, reason, scoreBoost = 0) => {
+        if (!wfIdRaw) return;
+        const wfId = String(wfIdRaw).toLowerCase();
+        const wfMeta = wfMap[wfId];
+        // Skip explicitly deactivated / non-cloud processes when metadata is known
+        if (wfMeta && wfMeta.category !== undefined && wfMeta.category !== 5 && tier > 1) return;
+        if (wfMeta && wfMeta.statecode !== undefined && wfMeta.statecode !== 1 && tier > 1) return;
+
+        let entry = candidateMap.get(wfId);
+        if (!entry) {
+          entry = {
+            workflowId: wfId,
+            name: wfMeta?.name || cloudFlowsMap[wfId] || wfId,
+            tier,
+            score: (4 - tier) * 1000 + scoreBoost,
+            reasons: []
+          };
+          candidateMap.set(wfId, entry);
+        } else {
+          if (tier < entry.tier) entry.tier = tier;
+          entry.score = Math.max(entry.score, (4 - tier) * 1000 + scoreBoost) + 10;
+        }
+        if (reason && !entry.reasons.includes(reason)) entry.reasons.push(reason);
+      };
+
+      // Tier 1: Cloud Flows already seen in Dataverse /flowruns or /asyncoperations
+      const tier1Counts = new Map();
+      for (const ev of (events || [])) {
+        if (!ev || !ev.flowId) continue;
+        if (ev.category === 'flow' || (ev.category === 'job' && ev.flowId)) {
+          const fid = String(ev.flowId).toLowerCase();
+          tier1Counts.set(fid, (tier1Counts.get(fid) || 0) + 1);
+        }
+      }
+      for (const [fid, cnt] of tier1Counts.entries()) {
+        addCandidate(fid, 1, `Seen in logs (${cnt})`, cnt * 5);
+      }
+
+      // Tier 2: Audit / Plugin entity mutations correlated with CallbackRegistrations
+      const entityHits = new Map();
+      for (const ev of (events || [])) {
+        if (!ev || (ev.category !== 'audit' && ev.category !== 'plugin')) continue;
+        const ent = String(ev.entity || ev.raw?.objecttypecode || ev.raw?.primaryentity || '').toLowerCase().trim();
+        if (!ent || ent === '—' || ent === 'none') continue;
+        entityHits.set(ent, (entityHits.get(ent) || 0) + 1);
+      }
+
+      const tier2Set = new Set();
+      for (const cr of callbacks) {
+        if (!cr?.workflowId || !cr?.entityname) continue;
+        const ent = String(cr.entityname).toLowerCase();
+        const hits = entityHits.get(ent);
+        if (!hits) continue;
+        const before = candidateMap.has(cr.workflowId);
+        addCandidate(cr.workflowId, 2, `Trigger: ${ent} (${hits} events)`, hits);
+        if (!before && candidateMap.has(cr.workflowId)) tier2Set.add(cr.workflowId);
+      }
+
+      // Tier 3: Recently modified activated Cloud Flows
+      const activeFlows = Object.entries(wfMap)
+        .filter(([, meta]) => meta && meta.category === 5 && (meta.statecode === undefined || meta.statecode === 1))
+        .sort((a, b) => {
+          const ta = a[1].modifiedon ? new Date(a[1].modifiedon).getTime() : 0;
+          const tb = b[1].modifiedon ? new Date(b[1].modifiedon).getTime() : 0;
+          return tb - ta;
+        });
+
+      const tier3Set = new Set();
+      for (const [fid, meta] of activeFlows) {
+        if (candidateMap.size >= maxCandidates * 2) break;
+        const before = candidateMap.has(fid);
+        addCandidate(fid, 3, meta.modifiedon ? `Active flow (mod ${new Date(meta.modifiedon).toLocaleDateString()})` : 'Active flow');
+        if (!before && candidateMap.has(fid)) tier3Set.add(fid);
+      }
+
+      const sorted = Array.from(candidateMap.values())
+        .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+      const selected = sorted.slice(0, maxCandidates);
+
+      return {
+        candidates: selected,
+        counts: {
+          tier1: selected.filter(c => c.tier === 1).length,
+          tier2: selected.filter(c => c.tier === 2).length,
+          tier3: selected.filter(c => c.tier === 3).length,
+          totalPool: sorted.length,
+          mutatedEntities: entityHits.size
+        }
+      };
+    }
+
+    function updatePpCandidatePreview(extraStatusHtml = '') {
+      const el = document.getElementById('pp-candidate-summary');
+      if (!el) return;
+      const cap = Number(document.getElementById('pp-max-candidates')?.value) || 15;
+      const { candidates, counts } = selectCandidateFlowIds(allEvents, { maxCandidates: cap });
+      const parts = [
+        `<span class="pp-tier-pill">Tier 1 (Logs): <strong>${counts.tier1}</strong></span>`,
+        `<span class="pp-tier-pill">Tier 2 (Audit/Plugin × Trigger): <strong>${counts.tier2}</strong></span>`,
+        `<span class="pp-tier-pill">Tier 3 (Recent Active): <strong>${counts.tier3}</strong></span>`,
+        `<span class="pp-tier-pill">Pool: <strong>${candidates.length}</strong> / ${counts.totalPool}</span>`
+      ];
+      el.innerHTML = parts.join('') + (extraStatusHtml ? `<span>${extraStatusHtml}</span>` : '');
+    }
+
+    function normalizePpFlowRunEvent(item, workflowId, flowNameHint) {
+      const p = item?.properties || {};
+      const rawStatus = String(p.status || p.code || '').toLowerCase();
+      let severity = 'success';
+      let sevLabel = p.status || 'Succeeded';
+      if (rawStatus.includes('fail') || p.error) { severity = 'error'; sevLabel = 'Failed'; }
+      else if (rawStatus.includes('wait') || rawStatus.includes('suspend')) { severity = 'info'; sevLabel = 'Waiting'; }
+      else if (rawStatus.includes('run')) { severity = 'info'; sevLabel = 'Running'; }
+      else if (rawStatus.includes('cancel') || rawStatus.includes('skip')) { severity = 'warn'; sevLabel = 'Cancelled'; }
+
+      const wfId = (workflowId || p.workflow?.name || '').toLowerCase() || null;
+      const wfMeta = wfId ? workflowsMap[wfId] : null;
+      const title = flowNameHint || wfMeta?.name || (wfId ? cloudFlowsMap[wfId] : null) || 'Cloud Flow';
+      const runId = item?.name || (item?.id ? String(item.id).split('/').pop() : null);
+      const startTime = p.startTime ? new Date(p.startTime) : new Date();
+      const isInProgress = sevLabel === 'Running' || sevLabel === 'Waiting';
+      const endTime = (!isInProgress && p.endTime) ? new Date(p.endTime) : null;
+
+      let errorMsg = null;
+      if (p.error) {
+        errorMsg = typeof p.error === 'string'
+          ? p.error
+          : `${p.error.code ? `[${p.error.code}] ` : ''}${p.error.message || JSON.stringify(p.error)}`;
+      } else if (severity === 'error' && p.code) {
+        errorMsg = String(p.code);
+      }
+
+      return {
+        id: runId || item?.id || uid(),
+        category: 'flow',
+        categoryLabel: 'Cloud Flow',
+        time: startTime,
+        startTime,
+        endTime,
+        severity,
+        severityLabel: sevLabel,
+        title,
+        entity: 'Cloud Flow',
+        user: p.trigger?.name ? `Trigger: ${p.trigger.name}` : 'PP API Live',
+        duration: formatTimeDiff(p.startTime, isInProgress ? null : p.endTime),
+        error: errorMsg,
+        traces: null,
+        flowId: wfId,
+        runId,
+        ppSource: true,
+        ppTrigger: p.trigger?.name || null,
+        ppCode: p.code || null,
+        raw: item
+      };
+    }
+
+    async function fetchPpFlowRunsForWorkflow(envId, workflowId, token) {
+      const url = `${PP_API_BASE}/powerautomate/environments/${encodeURIComponent(envId)}/flowRuns?workflowId=${encodeURIComponent(workflowId)}&api-version=2024-10-01`;
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/json'
+        }
+      });
+      let json = {};
+      try { json = await res.json(); } catch { json = {}; }
+      if (!res.ok) {
+        const msg = json?.error?.message || res.statusText || `HTTP ${res.status}`;
+        return { ok: false, status: res.status, runs: [], error: msg };
+      }
+      return { ok: true, status: res.status, runs: Array.isArray(json.value) ? json.value : [], error: null };
+    }
+
+    async function probeCandidateFlowRuns(opts = {}) {
+      if (ppLiveState.probing) return null;
+      const token = cleanPpToken(ppLiveState.token || document.getElementById('pp-token-input')?.value);
+      if (!token) {
+        if (!opts.silentIfNoToken) {
+          const bar = document.getElementById('pp-live-bar');
+          if (bar) bar.style.display = 'flex';
+          document.getElementById('pp-token-input')?.focus();
+          notify('Paste a Bearer token from `pac auth token` first to query api.powerplatform.com.', 'warn', 4500);
+        }
+        return null;
+      }
+
+      const probeBtn = document.getElementById('btn-pp-probe');
+      const prevBtnText = probeBtn ? probeBtn.textContent : '';
+      ppLiveState.probing = true;
+      if (probeBtn) { probeBtn.disabled = true; probeBtn.textContent = '⏳ Probing…'; }
+
+      try {
+        await loadCloudFlowsMap().catch(() => {});
+        await loadCallbackRegistrations().catch(() => []);
+        const envId = await ensureEnvironmentId();
+        if (!envId || envId === 'Default') {
+          throw new Error('Could not resolve Power Platform Environment ID for this org.');
+        }
+
+        const cap = Number(document.getElementById('pp-max-candidates')?.value) || 15;
+        const { candidates, counts } = selectCandidateFlowIds(allEvents, { maxCandidates: cap });
+        if (candidates.length === 0) {
+          updatePpCandidatePreview('· No candidate flows found in this window.');
+          if (!opts.silentIfNoToken) notify('No active candidate flows matched for this window.', 'info');
+          return { probed: 0, matched: 0, running: 0, errors: [] };
+        }
+
+        const { from, to } = getTimeWindow(activeRange);
+        const fromMs = from.getTime();
+        const toMs = to.getTime();
+        const discoveredEvents = [];
+        const errors = [];
+        const concurrency = 5;
+
+        for (let i = 0; i < candidates.length; i += concurrency) {
+          const batch = candidates.slice(i, i + concurrency);
+          await Promise.all(batch.map(async cand => {
+            try {
+              const r = await fetchPpFlowRunsForWorkflow(envId, cand.workflowId, token);
+              if (!r.ok) {
+                errors.push({ flowName: cand.name, workflowId: cand.workflowId, status: r.status, error: r.error });
+                return;
+              }
+              for (const item of r.runs) {
+                const ev = normalizePpFlowRunEvent(item, cand.workflowId, cand.name);
+                const startMs = ev.startTime instanceof Date && !isNaN(ev.startTime) ? ev.startTime.getTime() : 0;
+                const isLive = ev.severityLabel === 'Running' || ev.severityLabel === 'Waiting';
+                const endMs = (ev.endTime instanceof Date && !isNaN(ev.endTime)) ? ev.endTime.getTime() : Date.now();
+                if (isLive || (startMs <= toMs && endMs >= fromMs)) {
+                  discoveredEvents.push(ev);
+                }
+              }
+            } catch (ex) {
+              errors.push({ flowName: cand.name, workflowId: cand.workflowId, status: 0, error: ex.message });
+            }
+          }));
+        }
+
+        const liveCount = discoveredEvents.filter(e => e.severityLabel === 'Running' || e.severityLabel === 'Waiting').length;
+        const beforeCount = allEvents.length;
+        allEvents = deduplicateEvents([...allEvents, ...discoveredEvents]);
+        const netAdded = Math.max(0, allEvents.length - beforeCount);
+
+        ppLiveState.lastStats = {
+          probedFlows: candidates.length,
+          runsInWindow: discoveredEvents.length,
+          runningCount: liveCount,
+          netAdded,
+          errors,
+          counts
+        };
+
+        const pill = document.getElementById('pp-live-pill');
+        if (pill) {
+          pill.style.display = 'inline-block';
+          pill.textContent = liveCount > 0 ? `${liveCount} Running` : `${discoveredEvents.length} PP`;
+        }
+
+        updatePpCandidatePreview(
+          `· Last probe: <strong>${candidates.length}</strong> flows -> <strong>${discoveredEvents.length}</strong> runs (<strong>${liveCount}</strong> Running, +${netAdded} new)${errors.length ? ` · <span style="color:var(--sev-error-color);">${errors.length} err</span>` : ''}`
+        );
+
+        renderTimeline();
+        const errSuffix = errors.length ? ` (${errors.length} flow errors — check token/perms)` : '';
+        notify(`⚡ PP API probe: ${discoveredEvents.length} runs across ${candidates.length} flows (${liveCount} Running, +${netAdded} new)${errSuffix}`, errors.length && !discoveredEvents.length ? 'warn' : 'success', 4500);
+        return ppLiveState.lastStats;
+      } catch (err) {
+        notify(`Live Flow Probe failed: ${err.message}`, 'error', 5000);
+        return null;
+      } finally {
+        ppLiveState.probing = false;
+        if (probeBtn) { probeBtn.disabled = false; probeBtn.textContent = prevBtnText || '▶ Probe Candidate Flows'; }
+      }
+    }
+
+    async function probeSingleFlowInDrawer(ev, flowId) {
+      const box = document.getElementById('md-flow-live-results');
+      const token = cleanPpToken(ppLiveState.token || document.getElementById('pp-token-input')?.value);
+      if (!token) {
+        const bar = document.getElementById('pp-live-bar');
+        if (bar) bar.style.display = 'flex';
+        if (box) {
+          box.style.display = 'block';
+          box.innerHTML = `<span style="color:var(--sev-warn-color);">Paste a Power Platform API token (<code>pac auth token</code>) in the <strong>⚡ Live Flows</strong> bar first.</span>`;
+        }
+        document.getElementById('pp-token-input')?.focus();
+        return;
+      }
+
+      if (box) {
+        box.style.display = 'block';
+        box.innerHTML = `<span style="color:var(--primary);">⏳ Fetching live runs from api.powerplatform.com…</span>`;
+      }
+
+      try {
+        const envId = await ensureEnvironmentId();
+        const r = await fetchPpFlowRunsForWorkflow(envId, flowId, token);
+        if (!r.ok) throw new Error(`${r.error} (HTTP ${r.status})`);
+
+        const normalized = r.runs.map(item => normalizePpFlowRunEvent(item, flowId, ev.title));
+        const { from, to } = getTimeWindow(activeRange);
+        const inWin = normalized.filter(e => {
+          const s = e.startTime.getTime();
+          const en = e.endTime ? e.endTime.getTime() : Date.now();
+          return e.severityLabel === 'Running' || e.severityLabel === 'Waiting' || (s <= to.getTime() && en >= from.getTime());
+        });
+        if (inWin.length) {
+          allEvents = deduplicateEvents([...allEvents, ...inWin]);
+          renderTimeline();
+        }
+
+        const latest = normalized.slice(0, 8);
+        if (box) {
+          if (!latest.length) {
+            box.innerHTML = `<span style="color:var(--text-sec);">No recent runs returned by Power Platform API for this flow.</span>`;
+          } else {
+            box.innerHTML = `<div style="font-weight:700;margin-bottom:4px;color:var(--text);">Recent PP API Runs (${normalized.length} total returned, showing latest ${latest.length}):</div>` +
+              latest.map(runEv => {
+                const runUrl = getProcessUrl(runEv);
+                return `<div class="md-flow-live-row">
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span class="badge-sev ${runEv.severity}">${esc(runEv.severityLabel)}</span>
+                    <span>${esc(runEv.startTime.toLocaleString())}</span>
+                    <span style="color:var(--text-sec);">${esc(runEv.duration)}</span>
+                    ${runEv.ppTrigger ? `<span style="color:var(--text-sec);">(${esc(runEv.ppTrigger)})</span>` : ''}
+                  </div>
+                  ${runUrl ? `<a href="${esc(runUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary);text-decoration:none;font-weight:600;">Open ↗</a>` : ''}
+                </div>`;
+              }).join('');
+          }
+        }
+      } catch (err) {
+        if (box) box.innerHTML = `<span style="color:var(--sev-error-color);">PP API Error: ${esc(err.message)}</span>`;
+      }
+    }
+
+    // Bind Live Flows bar controls
+    document.getElementById('btn-toggle-pp-live')?.addEventListener('click', () => {
+      const bar = document.getElementById('pp-live-bar');
+      if (!bar) return;
+      const open = bar.style.display === 'none' || !bar.style.display;
+      bar.style.display = open ? 'flex' : 'none';
+      if (open) {
+        loadCallbackRegistrations().then(() => updatePpCandidatePreview()).catch(() => {});
+        updatePpCandidatePreview();
+      }
+    });
+    document.getElementById('pp-token-input')?.addEventListener('input', updatePpTokenUi);
+    document.getElementById('btn-pp-toggle-vis')?.addEventListener('click', () => {
+      const inp = document.getElementById('pp-token-input');
+      if (inp) inp.type = inp.type === 'password' ? 'text' : 'password';
+    });
+    document.getElementById('btn-pp-clear-token')?.addEventListener('click', () => {
+      const inp = document.getElementById('pp-token-input');
+      if (inp) inp.value = '';
+      ppLiveState.token = '';
+      ppLiveState.lastStats = null;
+      updatePpTokenUi();
+    });
+    document.getElementById('btn-pp-copy-cmd')?.addEventListener('click', () => {
+      navigator.clipboard?.writeText('pac auth token').then(() => notify('Copied `pac auth token` to clipboard', 'success'));
+    });
+    document.getElementById('pp-max-candidates')?.addEventListener('change', () => updatePpCandidatePreview());
+    document.getElementById('btn-pp-probe')?.addEventListener('click', () => probeCandidateFlowRuns());
 
     // Initial render before context arrives
     renderTimeline();

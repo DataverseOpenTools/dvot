@@ -129,7 +129,7 @@
     "version": "1.0.0",
     "minHostVersion": "2025.11.1",
     "description": "Unified chronological activity and event timeline across Dataverse: Audits, Plugin Traces, Flow Runs, System Jobs, Solution Operations, and Sync Logs.",
-    "sizeBytes": 152919
+    "sizeBytes": 184766
   },
   {
     "wrName": "dvot_plugintraces.html",
