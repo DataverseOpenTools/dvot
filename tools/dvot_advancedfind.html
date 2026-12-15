@@ -1572,7 +1572,7 @@
             : '';
           const act = rid
             ? `<button type="button" class="dv-btn dv-btn-sm af-row-insp" data-ri="${ri}" title="Open in Record Inspector">🔎</button>` +
-              (recUrl ? ` <a class="dv-btn dv-btn-sm" href="${DV.esc(recUrl)}" target="_blank" rel="noopener noreferrer" title="Open in Dynamics 365">↗</a>` : '')
+              (recUrl ? ` <a class="dv-btn dv-btn-sm" href="${DV.esc(recUrl)}" target="_blank" rel="noopener noreferrer" title="Open Record">↗</a>` : '')
             : '—';
           return `<tr><td class="af-act-cell">${act}</td>${cols.map(c => {
             const { raw, fmt } = readRowField(r, c);
