@@ -106,10 +106,17 @@
     window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
     window.addEventListener('message', e => {
       if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
-      if (e.data.type === 'CONTEXT_INIT') initTool();
+      if (e.data.type === 'CONTEXT_INIT') initTool(e.data.payload);
+      if (e.data.type === 'TOOL_LAUNCH' && e.data.payload?.fetchXml) {
+        document.getElementById('fetch-input').value = e.data.payload.fetchXml;
+        DV.notify('Loaded FetchXML from Advanced Find.', 'info');
+      }
     });
 
-    async function initTool() {
+    async function initTool(ctx) {
+      if (ctx?.launchData?.fetchXml) {
+        document.getElementById('fetch-input').value = ctx.launchData.fetchXml;
+      }
       try {
         const res = await DV.fetch('/EntityDefinitions?$select=LogicalName,EntitySetName,PrimaryIdAttribute,PrimaryNameAttribute');
         for (const e of (res.value || [])) {

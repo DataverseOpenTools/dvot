@@ -119,7 +119,7 @@ class FakeEl {
 const recentTools = [
   'tools/dvot_personalviews.html',
   'tools/dvot_sql.html',
-  'tools/dvot_fetchxmlbuilder.html',
+  'tools/dvot_advancedfind.html',
   'tools/dvot_audithistory.html',
   'tools/dvot_fieldsecurity.html',
   'tools/dvot_customapi.html',
@@ -1114,54 +1114,33 @@ const recentTools = [
     console.log('PASS: Environment Timeline selective PP API correlation (Tiers 1-3, callbackregistrations, Running runs & dedup) verified');
   }
 
-  // 16. Visual FetchXML Builder v2 (Advanced Find) nested filters, rich joins, metadata pickers, save view & paging
+  // 16. Advanced Find v3 (OOTB UX, unified tree, Group AND/OR, Does-Not-Have-Related, Columns, Save/Update/Delete View, paging, snippets, Recent & Bulk Ops launch)
   {
-    const fxHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_fetchxmlbuilder.html'), 'utf8');
-    const fxScript = fxHtml.match(/<script(?![^>]*type="application\/json")[^>]*>([\s\S]*?)<\/script>/i)[1];
-    const fxEls = new Map();
-    const fxHandlers = [];
-    const fxCalls = [];
-    const mkFxEl = id => {
+    const afHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_advancedfind.html'), 'utf8');
+    const afScript = afHtml.match(/<script(?![^>]*type="application\/json")[^>]*>([\s\S]*?)<\/script>/i)[1];
+    const afEls = new Map();
+    const afCalls = [];
+    const afStoreMem = new Map();
+    const mkAfEl = id => {
       const el = new FakeEl(id);
       if (id === 'inp-top') el.value = '50';
-      if (id === 'filter-logic') el.value = 'and';
+      if (id === 'chk-total-count') el.checked = true;
+      if (id === 'sel-csv-mode') el.value = 'labels';
       return el;
     };
 
-    // Minimal XML node parser/serializer for FetchXML round-trip testing in Node vm
     function makeNode(tag, attrs = {}) {
       return {
-        tagName: tag,
-        attrs,
-        children: [],
-        textContent: '',
+        tagName: tag, attrs, children: [], textContent: '',
         getAttribute: k => (Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null),
         hasAttribute: k => Object.prototype.hasOwnProperty.call(attrs, k),
         setAttribute: (k, v) => { attrs[k] = String(v); },
         removeAttribute: k => { delete attrs[k]; },
         querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
         querySelectorAll(sel) {
-          const q = sel.trim();
-          if (q.startsWith(':scope > ')) {
-            const want = q.slice(':scope > '.length).toLowerCase();
-            return this.children.filter(c => c.tagName.toLowerCase() === want);
-          }
-          if (q.includes(' > ')) {
-            const [p, c] = q.split(' > ').map(x => x.trim().toLowerCase());
-            const res = [];
-            for (const parent of this.querySelectorAll(p)) {
-              for (const ch of parent.children) if (ch.tagName.toLowerCase() === c) res.push(ch);
-            }
-            return res;
-          }
-          const want = q.toLowerCase();
+          const want = sel.trim().toLowerCase();
           const out = [];
-          const walk = n => {
-            for (const ch of n.children) {
-              if (ch.tagName.toLowerCase() === want) out.push(ch);
-              walk(ch);
-            }
-          };
+          const walk = n => { for (const ch of n.children) { if (ch.tagName.toLowerCase() === want) out.push(ch); walk(ch); } };
           walk(this);
           return out;
         }
@@ -1172,8 +1151,7 @@ const recentTools = [
       const root = makeNode('#doc', {});
       const stack = [root];
       const tagRe = /<!--[\s\S]*?-->|<\/([A-Za-z0-9_:-]+)>|<([A-Za-z0-9_:-]+)([^>]*?)(\/?)>/g;
-      let lastIdx = 0;
-      let m;
+      let lastIdx = 0, m;
       while ((m = tagRe.exec(s))) {
         if (m.index > lastIdx) {
           const txt = s.slice(lastIdx, m.index).trim();
@@ -1181,19 +1159,15 @@ const recentTools = [
         }
         lastIdx = tagRe.lastIndex;
         if (m[0].startsWith('<!--')) continue;
-        if (m[1]) {
-          if (stack.length > 1) stack.pop();
-        } else {
-          const tag = m[2];
-          const attrStr = m[3] || '';
-          const selfClose = m[4] === '/';
+        if (m[1]) { if (stack.length > 1) stack.pop(); }
+        else {
           const attrs = {};
-          attrStr.replace(/([A-Za-z0-9_:-]+)\s*=\s*"([^"]*)"/g, (_, k, v) => {
+          (m[3] || '').replace(/([A-Za-z0-9_:-]+)\s*=\s*"([^"]*)"/g, (_, k, v) => {
             attrs[k] = v.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
           });
-          const node = makeNode(tag, attrs);
+          const node = makeNode(m[2], attrs);
           stack[stack.length - 1].children.push(node);
-          if (!selfClose) stack.push(node);
+          if (m[4] !== '/') stack.push(node);
         }
       }
       return root;
@@ -1205,34 +1179,32 @@ const recentTools = [
       if (!node.children.length && !node.textContent) return `<${node.tagName}${attrs} />`;
       return `<${node.tagName}${attrs}>${node.textContent || ''}${node.children.map(serializeXmlNode).join('')}</${node.tagName}>`;
     }
-    class FakeDOMParser { parseFromString(xml) { return parseXmlNode(xml); } }
-    class FakeXMLSerializer { serializeToString(doc) { return serializeXmlNode(doc); } }
 
-    const fxCtx = vm.createContext({
+    const afCtx = vm.createContext({
       console, Math, Date, Map, Set, Promise, URL, Blob: function() {},
-      DOMParser: FakeDOMParser,
-      XMLSerializer: FakeXMLSerializer,
-      encodeURIComponent, decodeURIComponent,
-      setTimeout, clearTimeout,
+      DOMParser: class { parseFromString(x) { return parseXmlNode(x); } },
+      XMLSerializer: class { serializeToString(d) { return serializeXmlNode(d); } },
+      encodeURIComponent, decodeURIComponent, setTimeout, clearTimeout,
       location: { origin: 'https://org.crm.dynamics.com' },
       document: {
-        getElementById: id => (fxEls.has(id) ? fxEls.get(id) : (fxEls.set(id, mkFxEl(id)), fxEls.get(id))),
-        createElement: () => mkFxEl(),
+        getElementById: id => (afEls.has(id) ? afEls.get(id) : (afEls.set(id, mkAfEl(id)), afEls.get(id))),
+        createElement: () => mkAfEl(),
         querySelectorAll: () => []
       },
       DV: {
         esc: s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
         ui: { empty: s => s, error: s => s },
         notify() {}, copyText: async () => {}, exportCsv() {}, openTool() {}, setTitle() {},
+        store: () => ({ type: 'memory', get: (k, d = null) => (afStoreMem.has(k) ? afStoreMem.get(k) : d), set: (k, v) => afStoreMem.set(k, v) }),
         async getEntityMap() {
           return new Map([
             ['account', { logicalName: 'account', entitySetName: 'accounts', displayName: 'Account', primaryId: 'accountid', primaryName: 'name' }],
-            ['contact', { logicalName: 'contact', entitySetName: 'contacts', displayName: 'Contact', primaryId: 'contactid', primaryName: 'fullname' }],
-            ['task', { logicalName: 'task', entitySetName: 'tasks', displayName: 'Task', primaryId: 'activityid', primaryName: 'subject' }]
+            ['opportunity', { logicalName: 'opportunity', entitySetName: 'opportunities', displayName: 'Opportunity', primaryId: 'opportunityid', primaryName: 'name' }],
+            ['contact', { logicalName: 'contact', entitySetName: 'contacts', displayName: 'Contact', primaryId: 'contactid', primaryName: 'fullname' }]
           ]);
         },
         async fetch(p, opts = {}) {
-          fxCalls.push({ path: p, opts });
+          afCalls.push({ path: p, opts });
           if (p.includes("EntityDefinitions(LogicalName='account')/Attributes?")) {
             return { value: [
               { LogicalName: 'accountid', DisplayName: { UserLocalizedLabel: { Label: 'Account' } }, AttributeType: 'Uniqueidentifier', IsValidForRead: true },
@@ -1245,111 +1217,109 @@ const recentTools = [
           if (p.includes("EntityDefinitions(LogicalName='account')?$select=")) {
             return {
               ManyToOneRelationships: [{ SchemaName: 'account_primary_contact', ReferencingAttribute: 'primarycontactid', ReferencedEntity: 'contact', ReferencedAttribute: 'contactid' }],
-              OneToManyRelationships: []
+              OneToManyRelationships: [{ SchemaName: 'opportunity_parent_account', ReferencedAttribute: 'accountid', ReferencingEntity: 'opportunity', ReferencingAttribute: 'parentaccountid' }]
             };
           }
-          if (p.includes("StateAttributeMetadata")) {
+          if (p.includes('StateAttributeMetadata')) {
             return { value: [{ LogicalName: 'statecode', OptionSet: { Options: [{ Value: 0, Label: { UserLocalizedLabel: { Label: 'Active' } } }, { Value: 1, Label: { UserLocalizedLabel: { Label: 'Inactive' } } }] } }] };
           }
-          if (p.includes("LookupAttributeMetadata")) {
+          if (p.includes('LookupAttributeMetadata')) {
             return { value: [{ LogicalName: 'primarycontactid', Targets: ['contact'] }] };
+          }
+          if (p.includes("EntityDefinitions(LogicalName='opportunity')/Attributes?")) {
+            return { value: [
+              { LogicalName: 'opportunityid', DisplayName: { UserLocalizedLabel: { Label: 'Opportunity' } }, AttributeType: 'Uniqueidentifier', IsValidForRead: true },
+              { LogicalName: 'name', DisplayName: { UserLocalizedLabel: { Label: 'Topic' } }, AttributeType: 'String', IsValidForRead: true }
+            ] };
           }
           if (p.includes("EntityDefinitions(LogicalName='contact')/Attributes?")) {
             return { value: [
               { LogicalName: 'contactid', DisplayName: { UserLocalizedLabel: { Label: 'Contact' } }, AttributeType: 'Uniqueidentifier', IsValidForRead: true },
-              { LogicalName: 'fullname', DisplayName: { UserLocalizedLabel: { Label: 'Full Name' } }, AttributeType: 'String', IsValidForRead: true },
-              { LogicalName: 'emailaddress1', DisplayName: { UserLocalizedLabel: { Label: 'Email' } }, AttributeType: 'String', IsValidForRead: true }
+              { LogicalName: 'fullname', DisplayName: { UserLocalizedLabel: { Label: 'Full Name' } }, AttributeType: 'String', IsValidForRead: true }
             ] };
           }
-          if (p.includes("EntityDefinitions(LogicalName='contact')?$select=")) {
-            return { ManyToOneRelationships: [], OneToManyRelationships: [{ SchemaName: 'Contact_Tasks', ReferencedAttribute: 'contactid', ReferencingEntity: 'task', ReferencingAttribute: 'regardingobjectid' }] };
-          }
-          if (p.includes("EntityDefinitions(LogicalName='task')/Attributes?")) {
-            return { value: [
-              { LogicalName: 'activityid', DisplayName: { UserLocalizedLabel: { Label: 'Task' } }, AttributeType: 'Uniqueidentifier', IsValidForRead: true },
-              { LogicalName: 'subject', DisplayName: { UserLocalizedLabel: { Label: 'Subject' } }, AttributeType: 'String', IsValidForRead: true }
-            ] };
-          }
-          if (p === '/userqueries' && opts.method === 'POST') return { userqueryid: 'uq-1' };
+          if (p === '/userqueries' && opts.method === 'POST') return { userqueryid: 'uq-100' };
+          if (p === '/userqueries(uq-100)' && (opts.method === 'PATCH' || opts.method === 'DELETE')) return {};
           return { value: [] };
         }
       }
     });
-    fxCtx.window = fxCtx;
-    fxCtx.parent = { postMessage() {} };
-    fxCtx.addEventListener = (ev, fn) => { if (ev === 'message') fxHandlers.push(fn); };
+    afCtx.window = afCtx;
+    afCtx.parent = { postMessage() {} };
+    afCtx.addEventListener = () => {};
 
-    vm.runInContext(fxScript, fxCtx);
-    await fxCtx.onContextReady({ environmentUrl: 'https://org.crm.dynamics.com', apiVersion: '9.2' });
+    vm.runInContext(afScript, afCtx);
+    await afCtx.onContextReady({ environmentUrl: 'https://org.crm.dynamics.com', apiVersion: '9.2' });
 
-    // Check metadata-aware value pickers (State OptionSet dropdown + Lookup picker button + Date input)
-    const accMap = vm.runInContext("S.attrMapByEntity.get('account')", fxCtx);
-    const stateHtml = fxCtx.makeValueControl({ op: 'eq', val: '0' }, accMap.get('statecode'), '0');
-    assert(stateHtml.includes('<select') && stateHtml.includes('Active (0)'), 'Expected State attribute to render OptionSet dropdown');
-    const luHtml = fxCtx.makeValueControl({ op: 'eq', val: '' }, accMap.get('primarycontactid'), '1');
-    assert(luHtml.includes('fxb-f-lu') && luHtml.includes('data-target="contact"'), 'Expected Lookup attribute to render search picker button');
-    const dtHtml = fxCtx.makeValueControl({ op: 'on-or-after', val: '2026-12-01' }, accMap.get('createdon'), '2');
-    assert(dtHtml.includes('type="date"'), 'Expected DateTime attribute to render date picker input');
+    // Metadata pickers: Display Name OptionSet dropdown, Multi-Select button, Lookup finder, Date input
+    const accMap = vm.runInContext("S.attrMapByEntity.get('account')", afCtx);
+    const stateHtml = afCtx.makeValueControlHtml({ id: 'c1', op: 'eq', val: '0' }, accMap.get('statecode'));
+    assert(stateHtml.includes('<select') && stateHtml.includes('Active'), 'Expected friendly OptionSet dropdown');
+    const multiHtml = afCtx.makeValueControlHtml({ id: 'c2', op: 'in', val: '0,1' }, accMap.get('statecode'));
+    assert(multiHtml.includes('af-multi-btn') && multiHtml.includes('Active, Inactive'), 'Expected multi-select Choice button');
+    const luHtml = afCtx.makeValueControlHtml({ id: 'c3', op: 'in', val: '' }, accMap.get('primarycontactid'));
+    assert(luHtml.includes('data-multi="1"') && luHtml.includes('data-target="contact"'), 'Expected multi-Lookup picker trigger');
+    const dtHtml = afCtx.makeValueControlHtml({ id: 'c4', op: 'on-or-after', val: '2026-12-01' }, accMap.get('createdon'));
+    assert(dtHtml.includes('type="date"'), 'Expected date input for DateTime attribute');
 
-    // Emit nested AND/OR filter tree + rich link-entity join with columns, per-join filter & nested sub-join
+    // Unified tree: Group OR via selectedIds + Ungroup + Does-Not-Have-Related outer+null idiom
     vm.runInContext(`
-      S.filterTree = {
-        type: 'and',
-        items: [
-          { kind: 'cond', attr: 'statecode', op: 'eq', val: '0' },
-          { kind: 'group', type: 'or', items: [
-            { kind: 'cond', attr: 'name', op: 'like', val: '%Contoso%' },
-            { kind: 'cond', attr: 'createdon', op: 'last-x-days', val: '30' }
-          ]}
+      S.criteria = {
+        id: 'root', kind: 'group', type: 'and', items: [
+          { id: 'r1', kind: 'cond', attr: 'statecode', op: 'eq', val: '0' },
+          { id: 'r2', kind: 'cond', attr: 'name', op: 'like', val: '%Contoso%' },
+          { id: 'r3', kind: 'related', name: 'opportunity', from: 'parentaccountid', to: 'accountid', dir: '1:N', relLabel: 'Opportunity', alias: 'rel1', linkType: 'outer', notExists: true, filterTree: { id: 'rf3', kind: 'group', type: 'and', items: [] } }
         ]
       };
-      S.links = [{
-        name: 'contact', from: 'contactid', to: 'primarycontactid', linkType: 'outer', alias: 'l1',
-        attrs: ['fullname', 'emailaddress1'],
-        filterTree: { type: 'and', items: [{ kind: 'cond', attr: 'emailaddress1', op: 'not-null', val: '' }] },
-        links: [{
-          name: 'task', from: 'regardingobjectid', to: 'contactid', linkType: 'inner', alias: 'l2',
-          attrs: ['subject'], filterTree: { type: 'and', items: [] }, links: []
-        }]
-      }];
-      buildFetchXml();
-    `, fxCtx);
-    const emittedXml = fxEls.get('xml-output').value;
-    assert(emittedXml.includes('<filter type="or">'), 'Expected nested OR filter group in emitted XML');
-    assert(emittedXml.includes('operator="last-x-days" value="30"'), 'Expected last-x-days condition in emitted XML');
-    assert(emittedXml.includes('<link-entity name="contact"') && emittedXml.includes('<attribute name="emailaddress1" />'), 'Expected contact link-entity with columns');
-    assert(emittedXml.includes('<link-entity name="task"'), 'Expected nested task sub-join link-entity');
+      S.selectedIds = new Set(['r1', 'r2']);
+      groupSelected('or');
+    `, afCtx);
+    const xml1 = vm.runInContext('buildFetchXml()', afCtx);
+    assert(xml1.includes('returntotalrecordcount="true"'), 'Expected returntotalrecordcount attribute');
+    assert(xml1.includes('<filter type="or">'), 'Expected Group OR to wrap selected siblings');
+    assert(xml1.includes('<link-entity name="opportunity" from="parentaccountid" to="accountid" link-type="outer" alias="rel1">'), 'Expected outer link-entity');
+    assert(xml1.includes('<condition entityname="rel1" attribute="opportunityid" operator="null" />'), 'Expected parent-level entityname null check for Does Not Have Related');
 
-    // Round-trip parse back into S.filterTree and S.links
-    vm.runInContext("S.filterTree = { type: 'and', items: [] }; S.links = [];", fxCtx);
-    await fxCtx.parseXmlToBuilder();
-    const rtTree = vm.runInContext('S.filterTree', fxCtx);
-    const rtLinks = vm.runInContext('S.links', fxCtx);
-    assert.strictEqual(rtTree.items.length, 2, 'Round-trip parse should restore 2 top-level filter items');
-    assert.strictEqual(rtTree.items[1].kind, 'group', 'Round-trip parse should restore nested OR group');
-    assert.strictEqual(rtTree.items[1].type, 'or', 'Round-trip parse should preserve OR group type');
-    assert.strictEqual(rtLinks[0].attrs.length, 2, 'Round-trip parse should restore join columns');
-    assert.strictEqual(rtLinks[0].filterTree.items.length, 1, 'Round-trip parse should restore per-join filter');
-    assert.strictEqual(rtLinks[0].links[0].name, 'task', 'Round-trip parse should restore nested sub-join');
+    // Round-trip parse restores OR group AND notExists: true
+    await afCtx.parseXmlToBuilder(xml1, null);
+    const rtCrit = vm.runInContext('S.criteria', afCtx);
+    assert(rtCrit.items.some(i => i.kind === 'group' && i.type === 'or'), 'Round-trip parse should restore OR group');
+    const rtRel = rtCrit.items.find(i => i.kind === 'related');
+    assert(rtRel && rtRel.notExists === true, 'Round-trip parse should fold outer+null back into notExists: true');
 
-    // Save as Personal View strips top attribute & avoids hardcoded object="1"
-    fxCtx.document.getElementById('inp-save-name').value = 'Active Contoso Accounts';
-    fxCtx.document.getElementById('inp-save-desc').value = 'Saved via test';
-    await fxCtx.saveAsPersonalView();
-    const postUq = fxCalls.find(c => c.path === '/userqueries' && c.opts.method === 'POST');
-    assert(postUq, 'Expected POST /userqueries when saving Personal View');
-    const uqBody = JSON.parse(postUq.opts.body);
-    assert(!uqBody.fetchxml.includes('top="50"'), 'Saved Personal View fetchxml must strip top attribute');
-    assert(!uqBody.layoutxml.includes('object="1"'), 'Saved Personal View layoutxml must not hardcode object="1"');
+    // Column ordering & layoutxml + Save As (POST) -> Update (PATCH) -> Delete (DELETE)
+    vm.runInContext("S.columns = [{ entity: 'account', alias: '', attr: 'revenue', width: 150 }, { entity: 'account', alias: '', attr: 'name', width: 180 }]; buildFetchXml();", afCtx);
+    const layout = afCtx.buildLayoutXml('account', vm.runInContext('S.columns', afCtx));
+    assert(layout.indexOf('name="revenue"') < layout.indexOf('name="name"') && !layout.includes('object="1"'), 'layoutxml must preserve column order and omit hardcoded object="1"');
 
-    // Paging cookie extraction (double-decoded) & top -> count swap
+    afCtx.document.getElementById('inp-save-name').value = 'No-Opp Active Accounts';
+    afCtx.document.getElementById('inp-save-desc').value = 'Saved via test';
+    await afCtx.saveAsPersonalView();
+    const postCall = afCalls.find(c => c.path === '/userqueries' && c.opts.method === 'POST');
+    assert(postCall, 'Save As should POST /userqueries');
+    const postBody = JSON.parse(postCall.opts.body);
+    assert(!postBody.fetchxml.includes('top="50"') && !postBody.fetchxml.includes('returntotalrecordcount='), 'Saved view XML must strip top & returntotalrecordcount');
+
+    await afCtx.savePersonalViewUpdate();
+    assert(afCalls.some(c => c.path === '/userqueries(uq-100)' && c.opts.method === 'PATCH'), 'Save should PATCH loaded Personal View');
+    await afCtx.deletePersonalView();
+    assert(afCalls.some(c => c.path === '/userqueries(uq-100)' && c.opts.method === 'DELETE'), 'Delete should DELETE loaded Personal View');
+
+    // Paging cookie double-decode, snippets, Recent history
     const rawCookie = `<cookie page="1" pagingcookie="${encodeURIComponent(encodeURIComponent('<cookie page="1"><accountid last="{abc}" /></cookie>'))}" />`;
-    const decodedCookie = fxCtx.extractPagingCookie(rawCookie);
-    assert(decodedCookie.includes('last="{abc}"'), `Expected double-decoded paging cookie, got: ${decodedCookie}`);
-    const pagedXml = fxCtx.preparePagedXml('<fetch top="25"><entity name="account"><attribute name="name" /></entity></fetch>', 2, decodedCookie);
-    assert(!pagedXml.includes('top="25"') && pagedXml.includes('count="25"') && pagedXml.includes('page="2"') && pagedXml.includes('paging-cookie='), 'Expected preparePagedXml to swap top->count and set page + paging-cookie');
+    assert(afCtx.extractPagingCookie(rawCookie).includes('last="{abc}"'), 'Expected double-decoded paging cookie');
+    const pagedXml = afCtx.preparePagedXml('<fetch top="25"><entity name="account"><attribute name="name" /></entity></fetch>', 2, 'ck');
+    assert(!pagedXml.includes('top="25"') && pagedXml.includes('count="25"') && pagedXml.includes('page="2"'), 'Expected preparePagedXml top->count swap');
+    assert(afCtx.buildJsSnippet().includes('Xrm.WebApi.retrieveMultipleRecords'), 'Expected JS snippet with Xrm.WebApi');
+    assert(afCtx.buildODataUrl().includes('/accounts?fetchXml='), 'Expected OData URL builder');
+    afCtx.recordRecent('Test Query');
+    assert.strictEqual(afStoreMem.get('recent')?.length, 1, 'Expected Recent query saved in DV.store');
 
-    console.log('PASS: Visual FetchXML Builder v2 (nested AND/OR, rich joins, sub-joins, pickers, save view & paging) verified');
+    // Bulk Ops TOOL_LAUNCH handler exists
+    const boHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_bulkops.html'), 'utf8');
+    assert(boHtml.includes("type === 'TOOL_LAUNCH'") && boHtml.includes('ctx?.launchData?.fetchXml'), 'Bulk Operations should accept fetchXml launch payload');
+
+    console.log('PASS: Advanced Find v3 (OOTB UX, Group AND/OR, Does-Not-Have-Related, Columns, View CRUD, paging, snippets, Recent & Bulk Ops handoff) verified');
   }
 
   function reqHttpOn(port, method, p, hdrs = {}) {

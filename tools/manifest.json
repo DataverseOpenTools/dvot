@@ -52,7 +52,7 @@
     "version": "1.0.0",
     "minHostVersion": "2025.11.1",
     "description": "Preview records with FetchXML and execute throttled bulk PATCH, state activation/deactivation, or DELETE operations safely under Host Security Gateway.",
-    "sizeBytes": 10964
+    "sizeBytes": 11333
   },
   {
     "wrName": "dvot_dataimporter.html",
@@ -341,6 +341,17 @@
     "sizeBytes": 21232
   },
   {
+    "wrName": "dvot_advancedfind.html",
+    "id": "advanced-find",
+    "name": "Advanced Find",
+    "icon": "🔎",
+    "category": "Query",
+    "version": "3.0.0",
+    "minHostVersion": "2025.11.1",
+    "description": "Modern OOTB-style Advanced Find for Dataverse: unified filter & related-table tree, Group AND/OR checkboxes, Does-Not-Have-Related shortcut, Edit Columns reordering, System/Personal View Save/Save As/Delete, full-width Results grid with total count, Recent history, CSV Labels/Raw IDs, and toggleable FetchXML Advanced mode.",
+    "sizeBytes": 105238
+  },
+  {
     "wrName": "dvot_fetchxml.html",
     "id": "fetchxml-playground",
     "name": "FetchXML Runner",
@@ -383,17 +394,6 @@
     "minHostVersion": "2025.11.1",
     "description": "Execute read-only T-SQL SELECT queries via Dataverse Web API (?sql=), auto-resolve FROM tables, expand SELECT * from metadata, follow @odata.nextLink paging, generate snippets, and export CSV/JSON.",
     "sizeBytes": 27708
-  },
-  {
-    "wrName": "dvot_fetchxmlbuilder.html",
-    "id": "fetchxml-builder",
-    "name": "Visual FetchXML Builder",
-    "icon": "🧱",
-    "category": "Query",
-    "version": "2.0.0",
-    "minHostVersion": "2025.11.1",
-    "description": "Modern Advanced Find replacement: nested AND/OR filter groups, rich link-entity joins with columns & filters, metadata-aware OptionSet/Date/Lookup pickers, Load/Save Personal Views, paging preview, and jump to Record Inspector.",
-    "sizeBytes": 72073
   },
   {
     "wrName": "dvot_accesschecker.html",
