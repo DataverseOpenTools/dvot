@@ -194,7 +194,7 @@
         </div>
         <div class="af-adv-opts">
           <div class="af-adv-row">
-            <label style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="chk-logical"> Show logical names</label>
+            <label style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="chk-logical" checked> Show logical names</label>
             <label style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="chk-distinct"> Distinct</label>
             <label style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="chk-aggregate"> Aggregate</label>
           </div>
@@ -385,7 +385,7 @@
       views: [],
       activeTab: 'query',
       advOpen: false,
-      showLogical: false,
+      showLogical: true,
       lastRows: [],
       filteredRows: [],
       totalCount: null,
@@ -511,7 +511,7 @@
       if (DV.store) {
         store = DV.store('advanced-find');
         S.advOpen = Boolean(store.get('advOpen', false));
-        S.showLogical = Boolean(store.get('showLogical', false));
+        S.showLogical = Boolean(store.get('showLogical', true));
         const rec = store.get('recent', []);
         S.recent = Array.isArray(rec) ? rec : [];
       }
