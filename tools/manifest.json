@@ -390,10 +390,10 @@
     "name": "Visual FetchXML Builder",
     "icon": "🧱",
     "category": "Query",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "minHostVersion": "2025.11.1",
-    "description": "Build Dataverse FetchXML visually (tables, columns, link-entity joins, AND/OR filters, ordering, aggregates) or reverse-parse FetchXML, preview rows, and send to FetchXML Runner or SQL Query.",
-    "sizeBytes": 31932
+    "description": "Modern Advanced Find replacement: nested AND/OR filter groups, rich link-entity joins with columns & filters, metadata-aware OptionSet/Date/Lookup pickers, Load/Save Personal Views, paging preview, and jump to Record Inspector.",
+    "sizeBytes": 72073
   },
   {
     "wrName": "dvot_accesschecker.html",

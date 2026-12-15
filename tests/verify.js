@@ -1114,6 +1114,244 @@ const recentTools = [
     console.log('PASS: Environment Timeline selective PP API correlation (Tiers 1-3, callbackregistrations, Running runs & dedup) verified');
   }
 
+  // 16. Visual FetchXML Builder v2 (Advanced Find) nested filters, rich joins, metadata pickers, save view & paging
+  {
+    const fxHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_fetchxmlbuilder.html'), 'utf8');
+    const fxScript = fxHtml.match(/<script(?![^>]*type="application\/json")[^>]*>([\s\S]*?)<\/script>/i)[1];
+    const fxEls = new Map();
+    const fxHandlers = [];
+    const fxCalls = [];
+    const mkFxEl = id => {
+      const el = new FakeEl(id);
+      if (id === 'inp-top') el.value = '50';
+      if (id === 'filter-logic') el.value = 'and';
+      return el;
+    };
+
+    // Minimal XML node parser/serializer for FetchXML round-trip testing in Node vm
+    function makeNode(tag, attrs = {}) {
+      return {
+        tagName: tag,
+        attrs,
+        children: [],
+        textContent: '',
+        getAttribute: k => (Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null),
+        hasAttribute: k => Object.prototype.hasOwnProperty.call(attrs, k),
+        setAttribute: (k, v) => { attrs[k] = String(v); },
+        removeAttribute: k => { delete attrs[k]; },
+        querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+        querySelectorAll(sel) {
+          const q = sel.trim();
+          if (q.startsWith(':scope > ')) {
+            const want = q.slice(':scope > '.length).toLowerCase();
+            return this.children.filter(c => c.tagName.toLowerCase() === want);
+          }
+          if (q.includes(' > ')) {
+            const [p, c] = q.split(' > ').map(x => x.trim().toLowerCase());
+            const res = [];
+            for (const parent of this.querySelectorAll(p)) {
+              for (const ch of parent.children) if (ch.tagName.toLowerCase() === c) res.push(ch);
+            }
+            return res;
+          }
+          const want = q.toLowerCase();
+          const out = [];
+          const walk = n => {
+            for (const ch of n.children) {
+              if (ch.tagName.toLowerCase() === want) out.push(ch);
+              walk(ch);
+            }
+          };
+          walk(this);
+          return out;
+        }
+      };
+    }
+    function parseXmlNode(xml) {
+      const s = String(xml || '').trim();
+      const root = makeNode('#doc', {});
+      const stack = [root];
+      const tagRe = /<!--[\s\S]*?-->|<\/([A-Za-z0-9_:-]+)>|<([A-Za-z0-9_:-]+)([^>]*?)(\/?)>/g;
+      let lastIdx = 0;
+      let m;
+      while ((m = tagRe.exec(s))) {
+        if (m.index > lastIdx) {
+          const txt = s.slice(lastIdx, m.index).trim();
+          if (txt) stack[stack.length - 1].textContent += txt.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+        }
+        lastIdx = tagRe.lastIndex;
+        if (m[0].startsWith('<!--')) continue;
+        if (m[1]) {
+          if (stack.length > 1) stack.pop();
+        } else {
+          const tag = m[2];
+          const attrStr = m[3] || '';
+          const selfClose = m[4] === '/';
+          const attrs = {};
+          attrStr.replace(/([A-Za-z0-9_:-]+)\s*=\s*"([^"]*)"/g, (_, k, v) => {
+            attrs[k] = v.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+          });
+          const node = makeNode(tag, attrs);
+          stack[stack.length - 1].children.push(node);
+          if (!selfClose) stack.push(node);
+        }
+      }
+      return root;
+    }
+    function serializeXmlNode(node) {
+      if (node.tagName === '#doc') return node.children.map(serializeXmlNode).join('');
+      const escA = v => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const attrs = Object.entries(node.attrs || {}).map(([k, v]) => ` ${k}="${escA(v)}"`).join('');
+      if (!node.children.length && !node.textContent) return `<${node.tagName}${attrs} />`;
+      return `<${node.tagName}${attrs}>${node.textContent || ''}${node.children.map(serializeXmlNode).join('')}</${node.tagName}>`;
+    }
+    class FakeDOMParser { parseFromString(xml) { return parseXmlNode(xml); } }
+    class FakeXMLSerializer { serializeToString(doc) { return serializeXmlNode(doc); } }
+
+    const fxCtx = vm.createContext({
+      console, Math, Date, Map, Set, Promise, URL, Blob: function() {},
+      DOMParser: FakeDOMParser,
+      XMLSerializer: FakeXMLSerializer,
+      encodeURIComponent, decodeURIComponent,
+      setTimeout, clearTimeout,
+      location: { origin: 'https://org.crm.dynamics.com' },
+      document: {
+        getElementById: id => (fxEls.has(id) ? fxEls.get(id) : (fxEls.set(id, mkFxEl(id)), fxEls.get(id))),
+        createElement: () => mkFxEl(),
+        querySelectorAll: () => []
+      },
+      DV: {
+        esc: s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+        ui: { empty: s => s, error: s => s },
+        notify() {}, copyText: async () => {}, exportCsv() {}, openTool() {}, setTitle() {},
+        async getEntityMap() {
+          return new Map([
+            ['account', { logicalName: 'account', entitySetName: 'accounts', displayName: 'Account', primaryId: 'accountid', primaryName: 'name' }],
+            ['contact', { logicalName: 'contact', entitySetName: 'contacts', displayName: 'Contact', primaryId: 'contactid', primaryName: 'fullname' }],
+            ['task', { logicalName: 'task', entitySetName: 'tasks', displayName: 'Task', primaryId: 'activityid', primaryName: 'subject' }]
+          ]);
+        },
+        async fetch(p, opts = {}) {
+          fxCalls.push({ path: p, opts });
+          if (p.includes("EntityDefinitions(LogicalName='account')/Attributes?")) {
+            return { value: [
+              { LogicalName: 'accountid', DisplayName: { UserLocalizedLabel: { Label: 'Account' } }, AttributeType: 'Uniqueidentifier', IsValidForRead: true },
+              { LogicalName: 'name', DisplayName: { UserLocalizedLabel: { Label: 'Account Name' } }, AttributeType: 'String', IsValidForRead: true },
+              { LogicalName: 'statecode', DisplayName: { UserLocalizedLabel: { Label: 'Status' } }, AttributeType: 'State', IsValidForRead: true },
+              { LogicalName: 'primarycontactid', DisplayName: { UserLocalizedLabel: { Label: 'Primary Contact' } }, AttributeType: 'Lookup', IsValidForRead: true },
+              { LogicalName: 'createdon', DisplayName: { UserLocalizedLabel: { Label: 'Created On' } }, AttributeType: 'DateTime', IsValidForRead: true }
+            ] };
+          }
+          if (p.includes("EntityDefinitions(LogicalName='account')?$select=")) {
+            return {
+              ManyToOneRelationships: [{ SchemaName: 'account_primary_contact', ReferencingAttribute: 'primarycontactid', ReferencedEntity: 'contact', ReferencedAttribute: 'contactid' }],
+              OneToManyRelationships: []
+            };
+          }
+          if (p.includes("StateAttributeMetadata")) {
+            return { value: [{ LogicalName: 'statecode', OptionSet: { Options: [{ Value: 0, Label: { UserLocalizedLabel: { Label: 'Active' } } }, { Value: 1, Label: { UserLocalizedLabel: { Label: 'Inactive' } } }] } }] };
+          }
+          if (p.includes("LookupAttributeMetadata")) {
+            return { value: [{ LogicalName: 'primarycontactid', Targets: ['contact'] }] };
+          }
+          if (p.includes("EntityDefinitions(LogicalName='contact')/Attributes?")) {
+            return { value: [
+              { LogicalName: 'contactid', DisplayName: { UserLocalizedLabel: { Label: 'Contact' } }, AttributeType: 'Uniqueidentifier', IsValidForRead: true },
+              { LogicalName: 'fullname', DisplayName: { UserLocalizedLabel: { Label: 'Full Name' } }, AttributeType: 'String', IsValidForRead: true },
+              { LogicalName: 'emailaddress1', DisplayName: { UserLocalizedLabel: { Label: 'Email' } }, AttributeType: 'String', IsValidForRead: true }
+            ] };
+          }
+          if (p.includes("EntityDefinitions(LogicalName='contact')?$select=")) {
+            return { ManyToOneRelationships: [], OneToManyRelationships: [{ SchemaName: 'Contact_Tasks', ReferencedAttribute: 'contactid', ReferencingEntity: 'task', ReferencingAttribute: 'regardingobjectid' }] };
+          }
+          if (p.includes("EntityDefinitions(LogicalName='task')/Attributes?")) {
+            return { value: [
+              { LogicalName: 'activityid', DisplayName: { UserLocalizedLabel: { Label: 'Task' } }, AttributeType: 'Uniqueidentifier', IsValidForRead: true },
+              { LogicalName: 'subject', DisplayName: { UserLocalizedLabel: { Label: 'Subject' } }, AttributeType: 'String', IsValidForRead: true }
+            ] };
+          }
+          if (p === '/userqueries' && opts.method === 'POST') return { userqueryid: 'uq-1' };
+          return { value: [] };
+        }
+      }
+    });
+    fxCtx.window = fxCtx;
+    fxCtx.parent = { postMessage() {} };
+    fxCtx.addEventListener = (ev, fn) => { if (ev === 'message') fxHandlers.push(fn); };
+
+    vm.runInContext(fxScript, fxCtx);
+    await fxCtx.onContextReady({ environmentUrl: 'https://org.crm.dynamics.com', apiVersion: '9.2' });
+
+    // Check metadata-aware value pickers (State OptionSet dropdown + Lookup picker button + Date input)
+    const accMap = vm.runInContext("S.attrMapByEntity.get('account')", fxCtx);
+    const stateHtml = fxCtx.makeValueControl({ op: 'eq', val: '0' }, accMap.get('statecode'), '0');
+    assert(stateHtml.includes('<select') && stateHtml.includes('Active (0)'), 'Expected State attribute to render OptionSet dropdown');
+    const luHtml = fxCtx.makeValueControl({ op: 'eq', val: '' }, accMap.get('primarycontactid'), '1');
+    assert(luHtml.includes('fxb-f-lu') && luHtml.includes('data-target="contact"'), 'Expected Lookup attribute to render search picker button');
+    const dtHtml = fxCtx.makeValueControl({ op: 'on-or-after', val: '2026-12-01' }, accMap.get('createdon'), '2');
+    assert(dtHtml.includes('type="date"'), 'Expected DateTime attribute to render date picker input');
+
+    // Emit nested AND/OR filter tree + rich link-entity join with columns, per-join filter & nested sub-join
+    vm.runInContext(`
+      S.filterTree = {
+        type: 'and',
+        items: [
+          { kind: 'cond', attr: 'statecode', op: 'eq', val: '0' },
+          { kind: 'group', type: 'or', items: [
+            { kind: 'cond', attr: 'name', op: 'like', val: '%Contoso%' },
+            { kind: 'cond', attr: 'createdon', op: 'last-x-days', val: '30' }
+          ]}
+        ]
+      };
+      S.links = [{
+        name: 'contact', from: 'contactid', to: 'primarycontactid', linkType: 'outer', alias: 'l1',
+        attrs: ['fullname', 'emailaddress1'],
+        filterTree: { type: 'and', items: [{ kind: 'cond', attr: 'emailaddress1', op: 'not-null', val: '' }] },
+        links: [{
+          name: 'task', from: 'regardingobjectid', to: 'contactid', linkType: 'inner', alias: 'l2',
+          attrs: ['subject'], filterTree: { type: 'and', items: [] }, links: []
+        }]
+      }];
+      buildFetchXml();
+    `, fxCtx);
+    const emittedXml = fxEls.get('xml-output').value;
+    assert(emittedXml.includes('<filter type="or">'), 'Expected nested OR filter group in emitted XML');
+    assert(emittedXml.includes('operator="last-x-days" value="30"'), 'Expected last-x-days condition in emitted XML');
+    assert(emittedXml.includes('<link-entity name="contact"') && emittedXml.includes('<attribute name="emailaddress1" />'), 'Expected contact link-entity with columns');
+    assert(emittedXml.includes('<link-entity name="task"'), 'Expected nested task sub-join link-entity');
+
+    // Round-trip parse back into S.filterTree and S.links
+    vm.runInContext("S.filterTree = { type: 'and', items: [] }; S.links = [];", fxCtx);
+    await fxCtx.parseXmlToBuilder();
+    const rtTree = vm.runInContext('S.filterTree', fxCtx);
+    const rtLinks = vm.runInContext('S.links', fxCtx);
+    assert.strictEqual(rtTree.items.length, 2, 'Round-trip parse should restore 2 top-level filter items');
+    assert.strictEqual(rtTree.items[1].kind, 'group', 'Round-trip parse should restore nested OR group');
+    assert.strictEqual(rtTree.items[1].type, 'or', 'Round-trip parse should preserve OR group type');
+    assert.strictEqual(rtLinks[0].attrs.length, 2, 'Round-trip parse should restore join columns');
+    assert.strictEqual(rtLinks[0].filterTree.items.length, 1, 'Round-trip parse should restore per-join filter');
+    assert.strictEqual(rtLinks[0].links[0].name, 'task', 'Round-trip parse should restore nested sub-join');
+
+    // Save as Personal View strips top attribute & avoids hardcoded object="1"
+    fxCtx.document.getElementById('inp-save-name').value = 'Active Contoso Accounts';
+    fxCtx.document.getElementById('inp-save-desc').value = 'Saved via test';
+    await fxCtx.saveAsPersonalView();
+    const postUq = fxCalls.find(c => c.path === '/userqueries' && c.opts.method === 'POST');
+    assert(postUq, 'Expected POST /userqueries when saving Personal View');
+    const uqBody = JSON.parse(postUq.opts.body);
+    assert(!uqBody.fetchxml.includes('top="50"'), 'Saved Personal View fetchxml must strip top attribute');
+    assert(!uqBody.layoutxml.includes('object="1"'), 'Saved Personal View layoutxml must not hardcode object="1"');
+
+    // Paging cookie extraction (double-decoded) & top -> count swap
+    const rawCookie = `<cookie page="1" pagingcookie="${encodeURIComponent(encodeURIComponent('<cookie page="1"><accountid last="{abc}" /></cookie>'))}" />`;
+    const decodedCookie = fxCtx.extractPagingCookie(rawCookie);
+    assert(decodedCookie.includes('last="{abc}"'), `Expected double-decoded paging cookie, got: ${decodedCookie}`);
+    const pagedXml = fxCtx.preparePagedXml('<fetch top="25"><entity name="account"><attribute name="name" /></entity></fetch>', 2, decodedCookie);
+    assert(!pagedXml.includes('top="25"') && pagedXml.includes('count="25"') && pagedXml.includes('page="2"') && pagedXml.includes('paging-cookie='), 'Expected preparePagedXml to swap top->count and set page + paging-cookie');
+
+    console.log('PASS: Visual FetchXML Builder v2 (nested AND/OR, rich joins, sub-joins, pickers, save view & paging) verified');
+  }
+
   function reqHttpOn(port, method, p, hdrs = {}) {
     return new Promise((resolve, reject) => {
       const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: hdrs }, res => {
