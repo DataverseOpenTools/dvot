@@ -389,6 +389,7 @@
       lastRows: [],
       filteredRows: [],
       totalCount: null,
+      totalCountLimited: false,
       page: 1,
       pageCookies: [],
       moreRecords: false,
@@ -1286,13 +1287,11 @@
       const top = parseInt($('inp-top').value, 10);
       const isDistinct = $('chk-distinct').checked;
       const isAgg = $('chk-aggregate').checked;
-      const wantTotal = $('chk-total-count').checked && !isAgg;
 
       const fAttrs = [];
       if (!isAgg && top > 0) fAttrs.push(`top="${top}"`);
       if (isDistinct) fAttrs.push('distinct="true"');
       if (isAgg) fAttrs.push('aggregate="true"');
-      if (wantTotal) fAttrs.push('returntotalrecordcount="true"');
 
       const lines = [`<fetch${fAttrs.length ? ' ' + fAttrs.join(' ') : ''}>`, `  <entity name="${escAttr(entity)}">`];
 
@@ -1461,17 +1460,23 @@
       } catch { return ''; }
     }
 
-    function preparePagedXml(rawXml, pageNum, cookie) {
+    function preparePagedXml(rawXml, pageNum, cookie, wantTotal = false) {
       const doc = new DOMParser().parseFromString(rawXml, 'text/xml');
       const fe = doc.querySelector('fetch');
       if (!fe) return rawXml;
-      if (pageNum > 1 || cookie) {
+      const isAgg = fe.getAttribute('aggregate') === 'true';
+      const useTotal = wantTotal && !isAgg;
+      if (useTotal || pageNum > 1 || cookie) {
         const top = fe.getAttribute('top');
-        if (top && !fe.getAttribute('count')) {
-          fe.setAttribute('count', top);
+        if (top) {
+          if (!fe.getAttribute('count')) fe.setAttribute('count', top);
           fe.removeAttribute('top');
+        } else if (useTotal && !fe.getAttribute('count')) {
+          const fallbackCnt = parseInt($('inp-top').value, 10);
+          fe.setAttribute('count', String(fallbackCnt > 0 ? fallbackCnt : 50));
         }
         fe.setAttribute('page', String(pageNum));
+        if (useTotal) fe.setAttribute('returntotalrecordcount', 'true');
         if (cookie) fe.setAttribute('paging-cookie', cookie);
       }
       return new XMLSerializer().serializeToString(doc);
@@ -1536,10 +1541,11 @@
         : S.lastRows;
       S.filteredRows = rows;
 
-      const totalTxt = (S.totalCount !== null && !q) ? ` of ${S.totalCount.toLocaleString()}` : '';
+      const totalLabel = S.totalCount !== null ? `${S.totalCount.toLocaleString()}${S.totalCountLimited ? '+' : ''}` : null;
+      const totalTxt = (totalLabel && !q) ? ` of ${totalLabel}` : '';
       $('res-count-badge').textContent = `${rows.length}${q ? `/${S.lastRows.length}` : ''}${totalTxt} rows`;
       $('tab-results-badge').style.display = 'inline-block';
-      $('tab-results-badge').textContent = S.totalCount !== null ? S.totalCount.toLocaleString() : String(S.lastRows.length);
+      $('tab-results-badge').textContent = totalLabel || String(S.lastRows.length);
       $('res-page-badge').style.display = (S.page > 1 || S.moreRecords) ? 'inline-block' : 'none';
       $('res-page-badge').textContent = `Page ${S.page}`;
       $('btn-prev-page').style.display = S.page > 1 ? 'inline-flex' : 'none';
@@ -1596,7 +1602,8 @@
       if (!entity) return;
       const entitySet = S.entityMap.get(entity.toLowerCase())?.entitySetName || `${entity}s`;
       const cookie = pageNum > 1 ? (S.pageCookies[pageNum - 2] || '') : '';
-      const xml = preparePagedXml(baseXml, pageNum, cookie);
+      const wantTotal = Boolean($('chk-total-count')?.checked);
+      const xml = preparePagedXml(baseXml, pageNum, cookie, wantTotal);
       const relPath = `/${entitySet}?fetchXml=${encodeURIComponent(xml)}`;
 
       switchTab('results');
@@ -1611,6 +1618,7 @@
         S.moreRecords = Boolean(res['@Microsoft.Dynamics.CRM.morerecords']);
         const tc = res['@Microsoft.Dynamics.CRM.totalrecordcount'];
         S.totalCount = (typeof tc === 'number' && tc >= 0) ? tc : null;
+        S.totalCountLimited = Boolean(res['@Microsoft.Dynamics.CRM.totalrecordcountlimitexceeded']);
         const newCookie = extractPagingCookie(res['@Microsoft.Dynamics.CRM.fetchxmlpagingcookie']);
         if (newCookie) S.pageCookies[pageNum - 1] = newCookie;
         renderResultsTable();

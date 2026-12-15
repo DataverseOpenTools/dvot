@@ -1287,7 +1287,7 @@ const recentTools = [
       groupSelected('or');
     `, afCtx);
     const xml1 = vm.runInContext('buildFetchXml()', afCtx);
-    assert(xml1.includes('returntotalrecordcount="true"'), 'Expected returntotalrecordcount attribute');
+    assert(xml1.includes('top="50"') && !xml1.includes('returntotalrecordcount='), 'Built FetchXML must keep top clean without mutually exclusive returntotalrecordcount');
     assert(xml1.includes('<filter type="or">'), 'Expected Group OR to wrap selected siblings');
     assert(xml1.includes('<link-entity name="opportunity" from="parentaccountid" to="accountid" link-type="outer" alias="rel1">'), 'Expected outer link-entity');
     assert(xml1.includes('<condition entityname="rel1" attribute="opportunityid" operator="null" />'), 'Expected parent-level entityname null check for Does Not Have Related');
@@ -1322,6 +1322,8 @@ const recentTools = [
     assert(afCtx.extractPagingCookie(rawCookie).includes('last="{abc}"'), 'Expected double-decoded paging cookie');
     const pagedXml = afCtx.preparePagedXml('<fetch top="25"><entity name="account"><attribute name="name" /></entity></fetch>', 2, 'ck');
     assert(!pagedXml.includes('top="25"') && pagedXml.includes('count="25"') && pagedXml.includes('page="2"'), 'Expected preparePagedXml top->count swap');
+    const totalWireXml = afCtx.preparePagedXml('<fetch top="50"><entity name="account"><attribute name="name" /></entity></fetch>', 1, '', true);
+    assert(!totalWireXml.includes('top=') && totalWireXml.includes('count="50"') && totalWireXml.includes('page="1"') && totalWireXml.includes('returntotalrecordcount="true"'), 'Expected wire copy for Total Count to replace top with count+page+returntotalrecordcount');
     assert(afCtx.buildJsSnippet().includes('Xrm.WebApi.retrieveMultipleRecords'), 'Expected JS snippet with Xrm.WebApi');
     assert(afCtx.buildODataUrl().includes('/accounts?fetchXml='), 'Expected OData URL builder');
     afCtx.recordRecent('Test Query');
