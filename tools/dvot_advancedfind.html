@@ -80,15 +80,34 @@
     .af-hint { font-size: 11px; color: var(--text-muted); }
     .af-badge-sm { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted); }
     .af-btn-toggle.active { background: var(--primary-subtle); color: var(--primary); border-color: var(--primary); }
+    .af-ss-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; text-align: left; min-width: 165px; max-width: 260px; white-space: nowrap; overflow: hidden; }
+    .af-ss-btn:hover:not(:disabled) { border-color: var(--primary); }
+    .af-ss-btn:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-subtle); }
+    .af-ss-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .af-ss-lbl { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .af-ss-caret { font-size: 10px; color: var(--text-muted); flex-shrink: 0; }
+    .af-ss-pop { position: fixed; z-index: 950; display: none; flex-direction: column; min-width: 280px; max-width: 440px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; box-shadow: var(--shadow-md); overflow: hidden; }
+    .af-ss-pop.open { display: flex; }
+    .af-ss-search-wrap { padding: 6px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+    .af-ss-search { width: 100%; padding: 5px 8px; font-size: 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); }
+    .af-ss-search:focus { outline: none; border-color: var(--primary); }
+    .af-ss-list { max-height: 280px; overflow: auto; padding: 4px; display: flex; flex-direction: column; gap: 1px; }
+    .af-ss-grp { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); padding: 6px 8px 3px; }
+    .af-ss-opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 4px; font-size: 12px; color: var(--text); cursor: pointer; }
+    .af-ss-opt:hover, .af-ss-opt.active { background: var(--primary-subtle); color: var(--primary); }
+    .af-ss-opt.selected { font-weight: 700; }
+    .af-ss-opt-main { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .af-ss-sub { font-size: 10.5px; color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; flex-shrink: 0; max-width: 44%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .af-ss-empty { padding: 10px 8px; text-align: center; font-size: 11.5px; color: var(--text-muted); }
   </style>
 </head>
 <body class="dv-app">
   <div class="af-shell">
     <!-- Classic OOTB-style Header Bar -->
     <div class="af-header">
-      <label class="af-hlbl">Look for:
+      <div class="af-hlbl"><span>Look for:</span>
         <select id="sel-entity" disabled><option value="">Loading tables…</option></select>
-      </label>
+      </div>
       <label class="af-hlbl">Use Saved View:
         <select id="sel-view" disabled><option value="">[New Query]</option></select>
       </label>
@@ -455,6 +474,7 @@
     function setControlsEnabled(enabled) {
       ['sel-entity', 'sel-view', 'btn-recent', 'btn-edit-cols', 'btn-save-as', 'btn-toggle-adv', 'btn-results',
         'btn-clear-all', 'btn-add-order'].forEach(id => { const el = $(id); if (el) el.disabled = !enabled; });
+      syncSearchSelect($('sel-entity'));
       syncViewButtons();
     }
 
@@ -531,6 +551,7 @@
       }
       renderEntitySelect();
       if (S.entityMap.has('account')) $('sel-entity').value = 'account';
+      syncSearchSelect($('sel-entity'));
       $('tel-count').textContent = `${S.entities.length} tables`;
       await onEntityChanged();
     }
@@ -538,9 +559,10 @@
     function renderEntitySelect() {
       const cur = $('sel-entity').value;
       $('sel-entity').innerHTML = S.entities.map(e =>
-        `<option value="${DV.esc(e.logicalName)}">${DV.esc(S.showLogical ? `${e.displayName} (${e.logicalName})` : e.displayName)}</option>`
+        `<option value="${DV.esc(e.logicalName)}" data-sub="${DV.esc(e.logicalName)}">${DV.esc(S.showLogical ? `${e.displayName} (${e.logicalName})` : e.displayName)}</option>`
       ).join('');
       if (cur && S.entityMap.has(cur.toLowerCase())) $('sel-entity').value = cur;
+      enhanceSearchSelect($('sel-entity'), { placeholder: 'Search tables…', minWidth: '180px', maxWidth: '250px' });
     }
 
     async function ensureEntitySchema(logicalName) {
@@ -812,13 +834,13 @@
       const attrs = S.attrsByEntity.get(String(entityName || '').toLowerCase()) || [];
       const rels = S.relsByEntity.get(String(entityName || '').toLowerCase()) || [];
       const fOpts = attrs.map(a =>
-        `<option value="attr:${DV.esc(a.name)}" ${a.name === selectedAttr ? 'selected' : ''}>${DV.esc(fieldTitle(a, a.name))}${a.options ? ' ▾' : a.targets ? ' 🔗' : ''}</option>`
+        `<option value="attr:${DV.esc(a.name)}" data-sub="${DV.esc(a.name)}" ${a.name === selectedAttr ? 'selected' : ''}>${DV.esc(fieldTitle(a, a.name))}${a.options ? ' ▾' : a.targets ? ' 🔗' : ''}</option>`
       ).join('');
       const rOpts = rels.map(r =>
-        `<option value="rel:${DV.esc(r.key)}">[${r.dir}] ${DV.esc(S.showLogical ? r.shortLabel : r.displayLabel)}</option>`
+        `<option value="rel:${DV.esc(r.key)}" data-sub="${DV.esc(r.shortLabel)}">[${r.dir}] ${DV.esc(S.showLogical ? r.shortLabel : r.displayLabel)}</option>`
       ).join('');
       return `<select class="af-fld" data-id="${DV.esc(nodeId)}" style="min-width:165px;max-width:250px;">` +
-        `<optgroup label="Fields">${fOpts || `<option value="attr:${DV.esc(selectedAttr)}">${DV.esc(selectedAttr)}</option>`}</optgroup>` +
+        `<optgroup label="Fields">${fOpts || `<option value="attr:${DV.esc(selectedAttr)}" data-sub="${DV.esc(selectedAttr)}">${DV.esc(selectedAttr)}</option>`}</optgroup>` +
         (rOpts ? `<optgroup label="Related Tables">${rOpts}</optgroup>` : '') +
         `</select>`;
     }
@@ -1068,6 +1090,7 @@
         if (!loc?.node) return;
         await openEditColumnsModal(loc.node.alias);
       }));
+      box.querySelectorAll('.af-fld').forEach(el => enhanceSearchSelect(el, { placeholder: 'Search fields or related…', minWidth: '175px', maxWidth: '250px' }));
     }
 
     function renderOrders() {
@@ -1081,7 +1104,7 @@
       box.innerHTML = S.orders.map((o, i) => `
         <div class="af-row">
           <select class="af-o-attr" data-i="${i}" style="flex:1;min-width:140px;">
-            ${attrs.map(a => `<option value="${DV.esc(a.name)}" ${a.name === o.attr ? 'selected' : ''}>${DV.esc(fieldTitle(a, a.name))}</option>`).join('')}
+            ${attrs.map(a => `<option value="${DV.esc(a.name)}" data-sub="${DV.esc(a.name)}" ${a.name === o.attr ? 'selected' : ''}>${DV.esc(fieldTitle(a, a.name))}</option>`).join('')}
           </select>
           <select class="af-o-dir" data-i="${i}" style="width:120px;">
             <option value="false" ${!o.desc ? 'selected' : ''}>Ascending</option>
@@ -1090,7 +1113,10 @@
           <button type="button" class="dv-btn dv-btn-sm af-o-del" data-i="${i}">✕</button>
         </div>
       `).join('');
-      box.querySelectorAll('.af-o-attr').forEach(el => el.addEventListener('change', () => { S.orders[el.dataset.i].attr = el.value; buildFetchXml(); }));
+      box.querySelectorAll('.af-o-attr').forEach(el => {
+        el.addEventListener('change', () => { S.orders[el.dataset.i].attr = el.value; buildFetchXml(); });
+        enhanceSearchSelect(el, { placeholder: 'Search sort field…', flex: '1', minWidth: '150px', maxWidth: '100%' });
+      });
       box.querySelectorAll('.af-o-dir').forEach(el => el.addEventListener('change', () => { S.orders[el.dataset.i].desc = el.value === 'true'; buildFetchXml(); }));
       box.querySelectorAll('.af-o-del').forEach(el => el.addEventListener('click', () => { S.orders.splice(Number(el.dataset.i), 1); renderOrders(); buildFetchXml(); }));
     }
@@ -1280,7 +1306,10 @@
       const entName = entEl?.getAttribute('name');
       if (!fetchEl || !entName) { DV.notify('Missing <fetch><entity name="...">.', 'warning'); return false; }
 
-      if (S.entityMap.has(entName.toLowerCase())) $('sel-entity').value = entName.toLowerCase();
+      if (S.entityMap.has(entName.toLowerCase())) {
+        $('sel-entity').value = entName.toLowerCase();
+        syncSearchSelect($('sel-entity'));
+      }
       await ensureEntitySchema(entName);
 
       $('inp-top').value = fetchEl.getAttribute('top') || fetchEl.getAttribute('count') || '50';
@@ -1746,6 +1775,228 @@
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       DV.notify(`Downloaded ${entity}_advancedfind.xml`, 'success');
+    }
+
+    // ─── Searchable Table & Field Combobox ───────────────────────
+    const SS = { pop: null, searchEl: null, listEl: null, activeSelect: null, activeBtn: null, items: [], flat: [], activeIdx: 0, openedAt: 0, wired: false };
+
+    function filterSelectItems(groups, query) {
+      const q = String(query || '').trim().toLowerCase();
+      const outGroups = [];
+      const flat = [];
+      for (const g of (groups || [])) {
+        const matched = q
+          ? g.items.filter(it => it.label.toLowerCase().includes(q) || String(it.sub || '').toLowerCase().includes(q) || String(it.value || '').toLowerCase().includes(q))
+          : g.items;
+        if (!matched.length) continue;
+        const slice = [];
+        for (const it of matched) {
+          if (flat.length >= 150) break;
+          slice.push({ ...it, flatIdx: flat.length });
+          flat.push(it);
+        }
+        if (slice.length) outGroups.push({ label: g.label, items: slice });
+      }
+      const totalMatched = (groups || []).reduce((acc, g) => acc + (q ? g.items.filter(it => it.label.toLowerCase().includes(q) || String(it.sub || '').toLowerCase().includes(q) || String(it.value || '').toLowerCase().includes(q)).length : g.items.length), 0);
+      return { groups: outGroups, flat, totalMatched, truncated: totalMatched > flat.length };
+    }
+
+    function readSelectGroups(selEl) {
+      const groups = [];
+      let loose = [];
+      const pushLoose = () => { if (loose.length) { groups.push({ label: '', items: loose }); loose = []; } };
+      for (const ch of Array.from(selEl.children || [])) {
+        const tag = ch.tagName?.toLowerCase();
+        if (tag === 'optgroup') {
+          pushLoose();
+          const items = Array.from(ch.children || []).filter(o => o.tagName?.toLowerCase() === 'option').map(o => ({
+            value: o.value, label: o.textContent || o.value, sub: o.dataset?.sub || ''
+          }));
+          if (items.length) groups.push({ label: ch.getAttribute('label') || '', items });
+        } else if (tag === 'option') {
+          loose.push({ value: ch.value, label: ch.textContent || ch.value, sub: ch.dataset?.sub || '' });
+        }
+      }
+      pushLoose();
+      return groups;
+    }
+
+    function ensureSearchPop() {
+      if (SS.pop) return;
+      const pop = document.createElement('div');
+      pop.id = 'af-ss-pop';
+      pop.className = 'af-ss-pop';
+      pop.setAttribute('role', 'listbox');
+      pop.innerHTML = `<div class="af-ss-search-wrap"><input type="text" class="af-ss-search" autocomplete="off" spellcheck="false" placeholder="Search…"></div><div class="af-ss-list"></div>`;
+      document.body.appendChild(pop);
+      SS.pop = pop;
+      SS.searchEl = pop.querySelector('.af-ss-search');
+      SS.listEl = pop.querySelector('.af-ss-list');
+
+      SS.searchEl.addEventListener('input', () => { SS.activeIdx = 0; renderSearchPopList(); });
+      SS.searchEl.addEventListener('keydown', e => {
+        if (e.key === 'Escape') { e.preventDefault(); closeSearchPop(true); return; }
+        if (e.key === 'ArrowDown') { e.preventDefault(); if (SS.flat.length) { SS.activeIdx = (SS.activeIdx + 1) % SS.flat.length; highlightSearchItem(); } return; }
+        if (e.key === 'ArrowUp') { e.preventDefault(); if (SS.flat.length) { SS.activeIdx = (SS.activeIdx - 1 + SS.flat.length) % SS.flat.length; highlightSearchItem(); } return; }
+        if (e.key === 'Enter') { e.preventDefault(); const pick = SS.flat[SS.activeIdx]; if (pick) chooseSearchItem(pick.value); }
+      });
+
+      if (!SS.wired) {
+        SS.wired = true;
+        document.addEventListener('mousedown', e => {
+          if (!SS.pop?.classList.contains('open')) return;
+          if (SS.pop.contains(e.target) || SS.activeBtn?.contains(e.target)) return;
+          closeSearchPop(false);
+        });
+        window.addEventListener('resize', () => {
+          if (SS.pop?.classList.contains('open') && SS.activeBtn) positionSearchPop(SS.activeBtn);
+        });
+        window.addEventListener('scroll', e => {
+          if (!SS.pop?.classList.contains('open')) return;
+          if (Date.now() - SS.openedAt < 150) return;
+          if (SS.pop.contains(e.target)) return;
+          closeSearchPop(false);
+        }, true);
+      }
+    }
+
+    function highlightSearchItem() {
+      if (!SS.listEl) return;
+      const nodes = SS.listEl.querySelectorAll('.af-ss-opt');
+      nodes.forEach(n => {
+        const isAct = Number(n.dataset.fi) === SS.activeIdx;
+        n.classList.toggle('active', isAct);
+        if (isAct && SS.listEl.clientHeight > 0) {
+          const top = n.offsetTop;
+          const bot = top + n.offsetHeight;
+          if (top < SS.listEl.scrollTop) SS.listEl.scrollTop = top;
+          else if (bot > SS.listEl.scrollTop + SS.listEl.clientHeight) SS.listEl.scrollTop = bot - SS.listEl.clientHeight;
+        }
+      });
+    }
+
+    function renderSearchPopList() {
+      if (!SS.listEl || !SS.activeSelect) return;
+      const curVal = SS.activeSelect.value;
+      const q = SS.searchEl.value;
+      const { groups, flat, totalMatched, truncated } = filterSelectItems(SS.items, q);
+      SS.flat = flat;
+      if (SS.activeIdx >= flat.length) SS.activeIdx = 0;
+
+      if (!flat.length) {
+        SS.listEl.innerHTML = `<div class="af-ss-empty">No matches for "${DV.esc(q)}"</div>`;
+        return;
+      }
+      const showSub = Boolean(q.trim()) || S.showLogical;
+      SS.listEl.innerHTML = groups.map(g =>
+        (g.label ? `<div class="af-ss-grp">${DV.esc(g.label)}</div>` : '') +
+        g.items.map(it =>
+          `<div class="af-ss-opt${it.value === curVal ? ' selected' : ''}${it.flatIdx === SS.activeIdx ? ' active' : ''}" role="option" data-val="${DV.esc(it.value)}" data-fi="${it.flatIdx}">` +
+            `<span class="af-ss-opt-main">${DV.esc(it.label)}</span>` +
+            (showSub && it.sub ? `<span class="af-ss-sub">${DV.esc(it.sub)}</span>` : '') +
+          `</div>`
+        ).join('')
+      ).join('') + (truncated ? `<div class="af-ss-empty">Showing first ${flat.length} of ${totalMatched} — keep typing to narrow</div>` : '');
+
+      SS.listEl.querySelectorAll('.af-ss-opt').forEach(node => {
+        node.addEventListener('mouseenter', () => { SS.activeIdx = Number(node.dataset.fi); highlightSearchItem(); });
+        node.addEventListener('mousedown', e => { e.preventDefault(); chooseSearchItem(node.dataset.val); });
+      });
+    }
+
+    function positionSearchPop(btn) {
+      const rect = btn.getBoundingClientRect();
+      const vw = window.innerWidth || 1024;
+      const vh = window.innerHeight || 768;
+      const popW = Math.min(440, Math.max(300, rect.width + 60));
+      let left = rect.left;
+      if (left + popW > vw - 8) left = Math.max(8, vw - popW - 8);
+      SS.pop.style.width = `${popW}px`;
+      SS.pop.style.left = `${left}px`;
+      const spaceBelow = vh - rect.bottom - 10;
+      const popEst = 330;
+      if (spaceBelow < 180 && rect.top > spaceBelow) {
+        SS.pop.style.top = '';
+        SS.pop.style.bottom = `${Math.max(8, vh - rect.top + 4)}px`;
+      } else {
+        SS.pop.style.bottom = '';
+        SS.pop.style.top = `${Math.min(vh - 60, rect.bottom + 4)}px`;
+        SS.listEl.style.maxHeight = `${Math.max(120, Math.min(280, Math.max(spaceBelow, popEst) - 52))}px`;
+      }
+    }
+
+    function openSearchPop(selEl, btn, placeholder) {
+      if (selEl.disabled) return;
+      ensureSearchPop();
+      if (SS.pop.classList.contains('open') && SS.activeSelect === selEl) { closeSearchPop(true); return; }
+      SS.activeSelect = selEl;
+      SS.activeBtn = btn;
+      SS.items = readSelectGroups(selEl);
+      SS.searchEl.value = '';
+      SS.searchEl.placeholder = placeholder || 'Search…';
+      SS.activeIdx = 0;
+      SS.openedAt = Date.now();
+      // Highlight currently selected item initially when opening
+      let k = 0;
+      for (const g of SS.items) for (const it of g.items) { if (it.value === selEl.value) { SS.activeIdx = k; } k++; }
+      SS.pop.classList.add('open');
+      positionSearchPop(btn);
+      renderSearchPopList();
+      highlightSearchItem();
+      SS.searchEl.focus();
+    }
+
+    function closeSearchPop(refocus) {
+      if (!SS.pop) return;
+      const btn = SS.activeBtn;
+      SS.pop.classList.remove('open');
+      SS.activeSelect = null;
+      SS.activeBtn = null;
+      if (refocus && btn && typeof btn.focus === 'function') btn.focus();
+    }
+
+    function chooseSearchItem(val) {
+      const selEl = SS.activeSelect;
+      if (!selEl) return;
+      const changed = selEl.value !== val;
+      selEl.value = val;
+      syncSearchSelect(selEl);
+      closeSearchPop(true);
+      if (changed) selEl.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    function syncSearchSelect(selEl) {
+      const btn = selEl?._ssBtn;
+      if (!btn) return;
+      btn.disabled = Boolean(selEl.disabled);
+      const opt = selEl.selectedOptions?.[0] || Array.from(selEl.options || []).find(o => o.value === selEl.value);
+      const lbl = opt?.textContent || selEl.value || 'Select…';
+      const lblEl = btn.querySelector('.af-ss-lbl');
+      if (lblEl) lblEl.textContent = lbl;
+      btn.title = lbl;
+    }
+
+    function enhanceSearchSelect(selEl, opts = {}) {
+      if (!selEl || typeof selEl.insertAdjacentElement !== 'function' || typeof document.body?.appendChild !== 'function') return;
+      if (selEl._ssBtn) { syncSearchSelect(selEl); return; }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'af-ss-btn';
+      btn.innerHTML = `<span class="af-ss-lbl"></span><span class="af-ss-caret">▾</span>`;
+      if (opts.minWidth) btn.style.minWidth = opts.minWidth;
+      if (opts.maxWidth) btn.style.maxWidth = opts.maxWidth;
+      if (opts.flex) btn.style.flex = opts.flex;
+      selEl.style.display = 'none';
+      selEl.insertAdjacentElement('afterend', btn);
+      selEl._ssBtn = btn;
+      syncSearchSelect(selEl);
+      btn.addEventListener('click', () => openSearchPop(selEl, btn, opts.placeholder));
+      btn.addEventListener('keydown', e => {
+        if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openSearchPop(selEl, btn, opts.placeholder);
+        }
+      });
     }
 
     // ─── Init & Event Wiring ─────────────────────────────────────

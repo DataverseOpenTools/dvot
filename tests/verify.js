@@ -1319,7 +1319,26 @@ const recentTools = [
     const boHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_bulkops.html'), 'utf8');
     assert(boHtml.includes("type === 'TOOL_LAUNCH'") && boHtml.includes('ctx?.launchData?.fetchXml'), 'Bulk Operations should accept fetchXml launch payload');
 
-    console.log('PASS: Advanced Find v3 (OOTB UX, Group AND/OR, Does-Not-Have-Related, Columns, View CRUD, paging, snippets, Recent & Bulk Ops handoff) verified');
+    // Searchable table & field combobox filtering (matches Display Name & logical name + 150-item cap)
+    const sampleGroups = [
+      { label: 'Fields', items: [
+        { value: 'attr:statecode', label: 'Status', sub: 'statecode' },
+        { value: 'attr:name', label: 'Account Name', sub: 'name' }
+      ]},
+      { label: 'Related Tables', items: [
+        { value: 'rel:1n:opp', label: '[1:N] Opportunity (parentaccountid)', sub: 'opportunity.parentaccountid' }
+      ]}
+    ];
+    const byLogical = afCtx.filterSelectItems(sampleGroups, 'statecode');
+    assert.strictEqual(byLogical.flat.length, 1, 'Search should match logical name statecode -> Status');
+    assert.strictEqual(byLogical.flat[0].label, 'Status');
+    const byRel = afCtx.filterSelectItems(sampleGroups, 'opport');
+    assert.strictEqual(byRel.groups.length, 1 && byRel.groups[0].label === 'Related Tables' ? 1 : 0, 'Search should preserve Related Tables optgroup');
+    const bigGroup = [{ label: 'Tables', items: Array.from({ length: 220 }, (_, i) => ({ value: `t${i}`, label: `Table ${i}`, sub: `new_t${i}` })) }];
+    const capped = afCtx.filterSelectItems(bigGroup, '');
+    assert(capped.flat.length === 150 && capped.truncated === true && capped.totalMatched === 220, 'Search list should cap rendered items at 150');
+
+    console.log('PASS: Advanced Find v3 (OOTB UX, searchable dropdowns, Group AND/OR, Does-Not-Have-Related, Columns, View CRUD, paging, snippets, Recent & Bulk Ops handoff) verified');
   }
 
   function reqHttpOn(port, method, p, hdrs = {}) {
