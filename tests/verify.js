@@ -1251,14 +1251,26 @@ const recentTools = [
     vm.runInContext(afScript, afCtx);
     await afCtx.onContextReady({ environmentUrl: 'https://org.crm.dynamics.com', apiVersion: '9.2' });
 
-    // Metadata pickers: Display Name OptionSet dropdown, Multi-Select button, Lookup finder, Date input
+    // Metadata pickers: OptionSet dropdown shows label (value), Multi-Select button shows label (value), Lookup shows primary text + GUID, Date input
     const accMap = vm.runInContext("S.attrMapByEntity.get('account')", afCtx);
     const stateHtml = afCtx.makeValueControlHtml({ id: 'c1', op: 'eq', val: '0' }, accMap.get('statecode'));
-    assert(stateHtml.includes('<select') && stateHtml.includes('Active'), 'Expected friendly OptionSet dropdown');
+    assert(stateHtml.includes('<select') && stateHtml.includes('Active (0)'), 'Expected OptionSet dropdown to show Label (numerical value)');
     const multiHtml = afCtx.makeValueControlHtml({ id: 'c2', op: 'in', val: '0,1' }, accMap.get('statecode'));
-    assert(multiHtml.includes('af-multi-btn') && multiHtml.includes('Active, Inactive'), 'Expected multi-select Choice button');
+    assert(multiHtml.includes('af-multi-btn') && multiHtml.includes('Active (0), Inactive (1)'), 'Expected multi-select Choice button to show Label (numerical value)');
     const luHtml = afCtx.makeValueControlHtml({ id: 'c3', op: 'in', val: '' }, accMap.get('primarycontactid'));
     assert(luHtml.includes('data-multi="1"') && luHtml.includes('data-target="contact"'), 'Expected multi-Lookup picker trigger');
+    const luGuid = 'c0000001-0000-0000-0000-000000000001';
+    vm.runInContext(`S.lookupLabels.set('${luGuid}', 'Elena Rostova');`, afCtx);
+    const luChipHtml = afCtx.makeValueControlHtml({ id: 'c3b', op: 'eq', val: luGuid }, accMap.get('primarycontactid'));
+    assert(luChipHtml.includes('Elena Rostova') && luChipHtml.includes(luGuid), 'Expected Lookup condition to display primary field text alongside full GUID');
+    const luField = afCtx.readRowField({ _primarycontactid_value: luGuid, '_primarycontactid_value@OData.Community.Display.V1.FormattedValue': 'Elena Rostova' }, { key: 'primarycontactid', attr: 'primarycontactid', alias: '' });
+    assert(luField.raw === luGuid && luField.fmt === 'Elena Rostova', 'readRowField should handle FetchXML _attr_value lookup shape');
+    const luCell = afCtx.formatResultCellHtml(luField.raw, luField.fmt, accMap.get('primarycontactid'));
+    assert(luCell.includes('Elena Rostova') && luCell.includes(luGuid), 'Results lookup cell should render primary text and GUID');
+    const optCell = afCtx.formatResultCellHtml(0, 'Active', accMap.get('statecode'));
+    assert(optCell.includes('Active') && optCell.includes('(0)'), 'Results optionset cell should render label and numerical value');
+    const optFallbackCell = afCtx.formatResultCellHtml(1, undefined, accMap.get('statecode'));
+    assert(optFallbackCell.includes('Inactive') && optFallbackCell.includes('(1)'), 'Results optionset cell should fall back to metadata label when annotation missing');
     const dtHtml = afCtx.makeValueControlHtml({ id: 'c4', op: 'on-or-after', val: '2026-12-01' }, accMap.get('createdon'));
     assert(dtHtml.includes('type="date"'), 'Expected date input for DateTime attribute');
 
@@ -1338,7 +1350,22 @@ const recentTools = [
     const capped = afCtx.filterSelectItems(bigGroup, '');
     assert(capped.flat.length === 150 && capped.truncated === true && capped.totalMatched === 220, 'Search list should cap rendered items at 150');
 
-    console.log('PASS: Advanced Find v3 (OOTB UX, searchable dropdowns, Group AND/OR, Does-Not-Have-Related, Columns, View CRUD, paging, snippets, Recent & Bulk Ops handoff) verified');
+    // @me shortcut on systemuser lookup fields (inline @me button, dynamic eq-userid/ne-userid emission, lookup modal row)
+    const ownerMeta = { name: 'ownerid', label: 'Owner', type: 'Owner', targets: ['systemuser', 'team'] };
+    assert(afCtx.isUserLookup(ownerMeta) === true, 'ownerid targeting systemuser must be detected as user lookup');
+    assert(afCtx.isUserLookup(accMap.get('primarycontactid')) === false, 'contact lookup must not be treated as user lookup');
+    const ownerHtml = afCtx.makeValueControlHtml({ id: 'u1', op: 'eq', val: '' }, ownerMeta);
+    assert(ownerHtml.includes('af-me-btn') && ownerHtml.includes('>@me<'), 'User lookup should render inline @me button');
+    assert(!luHtml.includes('af-me-btn'), 'Non-user lookup should not render @me button');
+    vm.runInContext("S.criteria = { id: 'root', kind: 'group', type: 'and', items: [{ id: 'u1', kind: 'cond', attr: 'ownerid', op: 'eq', val: '@me' }, { id: 'u2', kind: 'cond', attr: 'createdby', op: 'ne', val: '@me' }] };", afCtx);
+    const meXml = vm.runInContext('buildFetchXml()', afCtx);
+    assert(meXml.includes('attribute="ownerid" operator="eq-userid"') && meXml.includes('attribute="createdby" operator="ne-userid"'), 'Typing @me with eq/ne must emit dynamic eq-userid/ne-userid');
+    vm.runInContext("S.lookupTarget = { targetEntity: 'systemuser', condNode: { id: 'u1', op: 'eq', val: '' }, isMulti: false };", afCtx);
+    afCtx.document.getElementById('inp-lu-search').value = '';
+    await afCtx.runLookupSearch();
+    assert(afCtx.document.getElementById('lu-results').innerHTML.includes('@me (Current User)'), 'User lookup modal should pin @me (Current User) at top');
+
+    console.log('PASS: Advanced Find v3 (OOTB UX, searchable dropdowns, @me user shortcut, Group AND/OR, Does-Not-Have-Related, Columns, View CRUD, paging, snippets, Recent & Bulk Ops handoff) verified');
   }
 
   function reqHttpOn(port, method, p, hdrs = {}) {

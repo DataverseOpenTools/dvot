@@ -99,6 +99,11 @@
     .af-ss-opt-main { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .af-ss-sub { font-size: 10.5px; color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; flex-shrink: 0; max-width: 44%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .af-ss-empty { padding: 10px 8px; text-align: center; font-size: 11.5px; color: var(--text-muted); }
+    .af-cell-dual { display: flex; flex-direction: column; gap: 1px; line-height: 1.25; }
+    .af-cell-sub { font-size: 10.5px; color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .af-lu-chips { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; padding-left: 22px; }
+    .af-lu-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--primary-subtle); border: 1px solid var(--border); color: var(--text); }
+    .af-lu-chip code { font-size: 10px; color: var(--text-muted); }
   </style>
 </head>
 <body class="dv-app">
@@ -390,7 +395,10 @@
       recent: [],
       lookupTarget: null,
       lookupMultiSel: new Set(),
+      lookupLabels: new Map(),
+      lookupLabelPending: new Set(),
       multiTarget: null,
+      currentUserId: null,
       seq: 1,
       aliasSeq: 1
     };
@@ -428,8 +436,8 @@
       { v: 'olderthan-x-days', label: 'Older Than X Days', noVal: false },
       { v: 'this-year', label: 'This Year', noVal: true },
       { v: 'last-year', label: 'Last Year', noVal: true },
-      { v: 'eq-userid', label: 'Equals Current User', noVal: true },
-      { v: 'ne-userid', label: 'Does Not Equal Current User', noVal: true },
+      { v: 'eq-userid', label: 'Equals Current User (@me)', noVal: true },
+      { v: 'ne-userid', label: 'Does Not Equal Current User (@me)', noVal: true },
       { v: 'eq-userteams', label: 'Equals Current User Teams', noVal: true }
     ];
 
@@ -845,19 +853,57 @@
         `</select>`;
     }
 
+    function isUserLookup(attrMeta) {
+      return Array.isArray(attrMeta?.targets) && attrMeta.targets.some(t => String(t).toLowerCase() === 'systemuser');
+    }
+
+    async function ensureCurrentUserId() {
+      if (S.currentUserId) return S.currentUserId;
+      if (context?.userId) { S.currentUserId = String(context.userId).replace(/[{}]/g, ''); return S.currentUserId; }
+      const who = await DV.fetch('/WhoAmI');
+      const uid = String(who?.UserId || '').replace(/[{}]/g, '');
+      if (uid) S.currentUserId = uid;
+      return uid;
+    }
+
+    async function resolveLookupLabel(targets, guid) {
+      const clean = String(guid || '').replace(/[{}]/g, '').trim();
+      const key = clean.toLowerCase();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clean)) return;
+      if (S.lookupLabels.has(key) || S.lookupLabelPending.has(key)) return;
+      S.lookupLabelPending.add(key);
+      for (const t of (targets || [])) {
+        const meta = S.entityMap.get(String(t).toLowerCase());
+        const es = meta?.entitySetName || `${t}s`;
+        const pn = meta?.primaryName || 'name';
+        try {
+          const rec = await DV.fetch(`/${es}(${clean})?$select=${pn}`);
+          if (rec && rec[pn] !== undefined) {
+            S.lookupLabels.set(key, String(rec[pn] || '(unnamed)'));
+            if (S.activeTab === 'query') renderCriteria();
+            return;
+          }
+        } catch {}
+      }
+      S.lookupLabelPending.delete(key);
+    }
+
     function makeValueControlHtml(cond, attrMeta) {
       const opSpec = OPERATORS.find(o => o.v === cond.op) || OPERATORS[0];
       if (opSpec.noVal) return '';
       const isMulti = cond.op === 'in' || cond.op === 'not-in';
       if (attrMeta?.options?.length && (cond.op === 'eq' || cond.op === 'ne')) {
         const opts = attrMeta.options.map(o =>
-          `<option value="${DV.esc(o.value)}" ${String(cond.val) === o.value ? 'selected' : ''}>${DV.esc(S.showLogical ? `${o.label} (${o.value})` : o.label)}</option>`
+          `<option value="${DV.esc(o.value)}" ${String(cond.val) === o.value ? 'selected' : ''}>${DV.esc(`${o.label} (${o.value})`)}</option>`
         ).join('');
-        return `<select class="af-val" data-id="${DV.esc(cond.id)}" style="flex:1;min-width:125px;"><option value="">Select value…</option>${opts}</select>`;
+        return `<select class="af-val" data-id="${DV.esc(cond.id)}" style="flex:1;min-width:135px;"><option value="">Select value…</option>${opts}</select>`;
       }
       if (attrMeta?.options?.length && isMulti) {
         const parts = String(cond.val || '').split(',').map(x => x.trim()).filter(Boolean);
-        const lbls = parts.map(v => attrMeta.options.find(o => o.value === v)?.label || v);
+        const lbls = parts.map(v => {
+          const found = attrMeta.options.find(o => o.value === v);
+          return found ? `${found.label} (${v})` : v;
+        });
         return `<button type="button" class="dv-btn dv-btn-sm af-multi-btn" data-id="${DV.esc(cond.id)}" style="min-width:140px;justify-content:flex-start;">` +
           `${lbls.length ? DV.esc(lbls.slice(0, 3).join(', ') + (lbls.length > 3 ? ` +${lbls.length - 3}` : '')) : 'Pick values…'}</button>`;
       }
@@ -866,8 +912,25 @@
         return `<input type="date" class="af-val" data-id="${DV.esc(cond.id)}" value="${DV.esc(dv)}" style="min-width:140px;">`;
       }
       const isLookup = attrMeta?.targets?.length && (cond.op === 'eq' || cond.op === 'ne' || isMulti);
-      return `<input type="text" class="af-val" data-id="${DV.esc(cond.id)}" value="${DV.esc(cond.val)}" placeholder="${isLookup ? (isMulti ? 'GUIDs or Find…' : 'GUID or Find…') : (isMulti ? 'val1, val2' : 'Enter value')}" style="flex:1;min-width:120px;">` +
-        (isLookup ? `<button type="button" class="dv-btn dv-btn-sm af-lu-btn" data-id="${DV.esc(cond.id)}" data-target="${DV.esc(attrMeta.targets[0])}" data-multi="${isMulti ? '1' : '0'}" title="Search ${DV.esc(attrMeta.targets[0])} records">🔎</button>` : '');
+      const isUser = isLookup && isUserLookup(attrMeta);
+      const placeholder = isUser
+        ? (isMulti ? 'GUIDs, @me, or Find…' : 'GUID, @me, or Find…')
+        : (isLookup ? (isMulti ? 'GUIDs or Find…' : 'GUID or Find…') : (isMulti ? 'val1, val2' : 'Enter value'));
+      let chipsHtml = '';
+      if (isLookup && cond.val) {
+        const guids = String(cond.val).split(',').map(x => x.trim()).filter(Boolean);
+        const chips = [];
+        for (const g of guids) {
+          const lbl = S.lookupLabels.get(g.replace(/[{}]/g, '').toLowerCase());
+          if (lbl) chips.push(`<span class="af-lu-chip"><strong>${DV.esc(lbl)}</strong><code>${DV.esc(g)}</code></span>`);
+          else if (context) resolveLookupLabel(attrMeta.targets, g);
+        }
+        if (chips.length) chipsHtml = `<div class="af-lu-chips">${chips.join('')}</div>`;
+      }
+      return `<input type="text" class="af-val" data-id="${DV.esc(cond.id)}" value="${DV.esc(cond.val)}" placeholder="${placeholder}" style="flex:1;min-width:120px;">` +
+        (isUser ? `<button type="button" class="dv-btn dv-btn-sm af-me-btn" data-id="${DV.esc(cond.id)}" title="Set to current user (@me)">@me</button>` : '') +
+        (isLookup ? `<button type="button" class="dv-btn dv-btn-sm af-lu-btn" data-id="${DV.esc(cond.id)}" data-target="${DV.esc(attrMeta.targets[0])}" data-multi="${isMulti ? '1' : '0'}" title="Search ${DV.esc(attrMeta.targets[0])} records">🔎</button>` : '') +
+        chipsHtml;
     }
 
     function renderGroupItemsHtml(group, entityName, isRoot) {
@@ -1051,6 +1114,27 @@
           if (loc?.node) { loc.node.val = el.value; buildFetchXml(); }
         });
       });
+      box.querySelectorAll('.af-me-btn').forEach(el => el.addEventListener('click', async () => {
+        const loc = findNodeLocation(S.criteria, el.dataset.id);
+        if (!loc?.node) return;
+        const n = loc.node;
+        if (n.op === 'eq' || n.op === 'ne') {
+          n.op = n.op === 'ne' ? 'ne-userid' : 'eq-userid';
+          n.val = '';
+          renderAll();
+          return;
+        }
+        try {
+          const uid = await ensureCurrentUserId();
+          if (!uid) { DV.notify('Could not resolve current user ID from WhoAmI.', 'warning'); return; }
+          const list = String(n.val || '').split(',').map(x => x.trim()).filter(Boolean);
+          if (!list.some(x => x.toLowerCase() === uid.toLowerCase())) list.push(uid);
+          n.val = list.join(', ');
+          renderAll();
+        } catch (err) {
+          DV.notify(err.message, 'error');
+        }
+      }));
       box.querySelectorAll('.af-lu-btn').forEach(el => el.addEventListener('click', () => {
         const loc = findNodeLocation(S.criteria, el.dataset.id);
         if (loc?.node) openLookupPicker(el.dataset.target, loc.node, el.dataset.multi === '1');
@@ -1171,10 +1255,13 @@
           if (sub.length) fltLines.push(...sub);
         } else if (it.kind === 'cond' && it.attr) {
           const opSpec = OPERATORS.find(o => o.v === it.op) || OPERATORS[0];
+          const valTrim = String(it.val || '').trim();
           if (opSpec.noVal) {
             fltLines.push(`${indent}  <condition attribute="${escAttr(it.attr)}" operator="${escAttr(it.op)}" />`);
+          } else if ((it.op === 'eq' || it.op === 'ne') && valTrim.toLowerCase() === '@me') {
+            fltLines.push(`${indent}  <condition attribute="${escAttr(it.attr)}" operator="${it.op === 'ne' ? 'ne-userid' : 'eq-userid'}" />`);
           } else if (it.op === 'in' || it.op === 'not-in') {
-            const vals = String(it.val || '').split(',').map(x => x.trim()).filter(Boolean);
+            const vals = valTrim.split(',').map(x => x.trim()).filter(Boolean).map(x => (x.toLowerCase() === '@me' && S.currentUserId) ? S.currentUserId : x);
             fltLines.push(`${indent}  <condition attribute="${escAttr(it.attr)}" operator="${escAttr(it.op)}">`);
             for (const v of vals) fltLines.push(`${indent}    <value>${DV.esc(v)}</value>`);
             fltLines.push(`${indent}  </condition>`);
@@ -1413,6 +1500,34 @@
       return keys.map(k => ({ key: k, attr: k, alias: '', entity: primary, label: k }));
     }
 
+    function readRowField(r, c) {
+      const rawKey = (!c.alias && r[c.key] === undefined && r[`_${c.attr}_value`] !== undefined)
+        ? `_${c.attr}_value`
+        : c.key;
+      const raw = r[rawKey];
+      const fmt = r[`${rawKey}@OData.Community.Display.V1.FormattedValue`] ?? r[`${c.key}@OData.Community.Display.V1.FormattedValue`];
+      return { raw, fmt };
+    }
+
+    function formatResultCellHtml(raw, fmt, attrMeta) {
+      const hasRaw = raw !== undefined && raw !== null && raw !== '';
+      const isOption = Boolean(attrMeta?.options?.length) || ['Picklist', 'State', 'Status', 'Boolean', 'MultiSelectPicklist'].includes(attrMeta?.type);
+      const isGuid = typeof raw === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw);
+      const isLookup = isGuid || ['Lookup', 'Owner', 'Customer'].includes(attrMeta?.type);
+      let label = fmt;
+      if (!label && isOption && hasRaw && attrMeta?.options?.length) {
+        const opt = attrMeta.options.find(o => o.value === String(raw));
+        if (opt) label = opt.label;
+      }
+      if (isLookup && label && hasRaw && String(label) !== String(raw)) {
+        return `<div class="af-cell-dual"><span>${DV.esc(label)}</span><code class="af-cell-sub">${DV.esc(raw)}</code></div>`;
+      }
+      if (isOption && label && hasRaw && String(label) !== String(raw)) {
+        return `${DV.esc(label)} <span class="af-cell-sub">(${DV.esc(raw)})</span>`;
+      }
+      return DV.esc(label ?? raw ?? '');
+    }
+
     function renderResultsTable() {
       const q = $('res-search').value.trim().toLowerCase();
       const rows = q
@@ -1453,8 +1568,9 @@
               (recUrl ? ` <a class="dv-btn dv-btn-sm" href="${DV.esc(recUrl)}" target="_blank" rel="noopener noreferrer" title="Open in Dynamics 365">↗</a>` : '')
             : '—';
           return `<tr><td class="af-act-cell">${act}</td>${cols.map(c => {
-            const val = r[`${c.key}@OData.Community.Display.V1.FormattedValue`] ?? r[c.key] ?? '';
-            return `<td>${DV.esc(val)}</td>`;
+            const { raw, fmt } = readRowField(r, c);
+            const attrMeta = S.attrMapByEntity.get(String(c.entity).toLowerCase())?.get(String(c.attr).toLowerCase());
+            return `<td>${formatResultCellHtml(raw, fmt, attrMeta)}</td>`;
           }).join('')}</tr>`;
         }).join('') +
         '</tbody></table>';
@@ -1660,17 +1776,43 @@
       const es = meta?.entitySetName || `${targetEntity}s`;
       const pk = meta?.primaryId || `${targetEntity}id`;
       const pn = meta?.primaryName || 'name';
-      const q = $('inp-lu-search').value.trim().replace(/'/g, "''");
+      const rawQ = $('inp-lu-search').value.trim();
+      const q = rawQ.replace(/'/g, "''");
       const filter = q ? `&$filter=contains(${pn},'${q}')` : '';
+      const isUser = String(targetEntity).toLowerCase() === 'systemuser';
+      const showMe = isUser && (!rawQ || '@me current user'.includes(rawQ.toLowerCase()));
+      let meHtml = '';
+      let meId = '';
+      if (showMe) {
+        if (isMulti) {
+          try { meId = await ensureCurrentUserId(); } catch {}
+          if (meId) {
+            S.lookupLabels.set(meId.toLowerCase(), '@me (Current User)');
+            meHtml = `<label class="af-list-item" style="background:var(--primary-subtle);border-color:var(--primary);"><span style="display:flex;align-items:center;gap:6px;"><input type="checkbox" class="af-lu-chk" value="${DV.esc(meId)}" ${S.lookupMultiSel.has(meId) ? 'checked' : ''}><strong>@me (Current User)</strong></span><code class="af-hint" style="font-size:10px;">${DV.esc(String(meId))}</code></label>`;
+          }
+        } else {
+          meHtml = `<div class="af-list-item af-lu-me" style="background:var(--primary-subtle);border-color:var(--primary);"><strong>@me (Current User)</strong><span class="af-badge-sm">Dynamic eq-userid</span></div>`;
+        }
+      }
       try {
         const res = await DV.fetch(`/${es}?$select=${pk},${pn}${filter}&$top=15`);
         const rows = res.value || [];
-        $('lu-results').innerHTML = rows.map(r => {
+        const rowsHtml = rows.map(r => {
           const id = r[pk];
+          const lbl = r[pn] || '(unnamed)';
+          if (id) S.lookupLabels.set(String(id).replace(/[{}]/g, '').toLowerCase(), String(lbl));
           return isMulti
-            ? `<label class="af-list-item"><span style="display:flex;align-items:center;gap:6px;"><input type="checkbox" class="af-lu-chk" value="${DV.esc(id)}" ${S.lookupMultiSel.has(id) ? 'checked' : ''}><strong>${DV.esc(r[pn] || '(unnamed)')}</strong></span><code class="af-hint">${DV.esc(String(id).slice(0, 8))}…</code></label>`
-            : `<div class="af-list-item af-lu-pick" data-id="${DV.esc(id)}"><strong>${DV.esc(r[pn] || '(unnamed)')}</strong><code class="af-hint">${DV.esc(String(id).slice(0, 8))}…</code></div>`;
-        }).join('') || '<span class="af-hint">No matching records.</span>';
+            ? `<label class="af-list-item"><span style="display:flex;align-items:center;gap:6px;"><input type="checkbox" class="af-lu-chk" value="${DV.esc(id)}" ${S.lookupMultiSel.has(id) ? 'checked' : ''}><strong>${DV.esc(lbl)}</strong></span><code class="af-hint" style="font-size:10px;">${DV.esc(String(id))}</code></label>`
+            : `<div class="af-list-item af-lu-pick" data-id="${DV.esc(id)}"><strong>${DV.esc(lbl)}</strong><code class="af-hint" style="font-size:10px;">${DV.esc(String(id))}</code></div>`;
+        }).join('');
+        $('lu-results').innerHTML = (meHtml + rowsHtml) || '<span class="af-hint">No matching records.</span>';
+        $('lu-results').querySelectorAll('.af-lu-me').forEach(el => el.addEventListener('click', () => {
+          const n = S.lookupTarget.condNode;
+          n.op = n.op === 'ne' ? 'ne-userid' : 'eq-userid';
+          n.val = '';
+          $('modal-lookup').classList.remove('open');
+          renderAll();
+        }));
         $('lu-results').querySelectorAll('.af-lu-pick').forEach(el => el.addEventListener('click', () => {
           S.lookupTarget.condNode.val = el.dataset.id;
           $('modal-lookup').classList.remove('open');
@@ -1680,7 +1822,7 @@
           if (el.checked) S.lookupMultiSel.add(el.value); else S.lookupMultiSel.delete(el.value);
         }));
       } catch (err) {
-        $('lu-results').innerHTML = `<span style="color:var(--err-color);font-size:12px;">${DV.esc(err.message)}</span>`;
+        $('lu-results').innerHTML = meHtml + `<span style="color:var(--err-color);font-size:12px;">${DV.esc(err.message)}</span>`;
       }
     }
 
@@ -1725,7 +1867,10 @@
       const rawMode = $('sel-csv-mode').value === 'raw';
       const cols = getResultCols();
       const headers = cols.map(c => rawMode ? c.key : c.label);
-      const data = src.map(r => cols.map(c => rawMode ? (r[c.key] ?? '') : (r[`${c.key}@OData.Community.Display.V1.FormattedValue`] ?? r[c.key] ?? '')));
+      const data = src.map(r => cols.map(c => {
+        const { raw, fmt } = readRowField(r, c);
+        return rawMode ? (raw ?? '') : (fmt ?? raw ?? '');
+      }));
       DV.exportCsv(`advancedfind_${$('sel-entity').value}_${rawMode ? 'raw_' : ''}${new Date().toISOString().slice(0, 10)}.csv`, headers, data);
     }
 
