@@ -1365,7 +1365,36 @@ const recentTools = [
     await afCtx.runLookupSearch();
     assert(afCtx.document.getElementById('lu-results').innerHTML.includes('@me (Current User)'), 'User lookup modal should pin @me (Current User) at top');
 
-    console.log('PASS: Advanced Find v3 (OOTB UX, searchable dropdowns, @me user shortcut, Group AND/OR, Does-Not-Have-Related, Columns, View CRUD, paging, snippets, Recent & Bulk Ops handoff) verified');
+    // FetchXMLToSQL runtime detection: hidden on 404, shown on GET 200 or 405 POST-only, auto-hides on failure
+    assert(!afHtml.includes('function toBasicSql'), 'Hand-rolled toBasicSql should be removed in favor of FetchXMLToSQL');
+    let sqlFetchMode = '404';
+    const openedTools = [];
+    afCtx.DV.openTool = (id, payload) => openedTools.push({ id, payload });
+    const origAfFetch = afCtx.DV.fetch;
+    afCtx.DV.fetch = async (p, opts) => {
+      if (p.startsWith('/FetchXMLToSQL')) {
+        if (sqlFetchMode === '404') throw new Error('HTTP 404: Resource not found');
+        if (sqlFetchMode === '405' && !opts?.method) throw new Error('HTTP 405: Method Not Allowed');
+        return { Response: 'select "account0".name from Account as "account0"' };
+      }
+      return origAfFetch(p, opts);
+    };
+    sqlFetchMode = '404';
+    await afCtx.probeFetchXmlToSql();
+    assert.strictEqual(afCtx.document.getElementById('btn-to-sql').style.display, 'none', 'SQL button must stay hidden when FetchXMLToSQL returns 404');
+    sqlFetchMode = 'get';
+    await afCtx.probeFetchXmlToSql();
+    assert.strictEqual(afCtx.document.getElementById('btn-to-sql').style.display, 'inline-flex', 'SQL button should appear when FetchXMLToSQL GET returns 200');
+    await afCtx.openInSqlPlayground();
+    assert(openedTools.some(t => t.id === 'sql-playground' && t.payload.sql.includes('from Account')), 'SQL click should pass FetchXMLToSQL Response to sql-playground');
+    sqlFetchMode = '405';
+    await afCtx.probeFetchXmlToSql();
+    assert.strictEqual(vm.runInContext('S.sqlApiMode', afCtx), 'post', 'HTTP 405 on GET probe should switch to POST mode');
+    sqlFetchMode = '404';
+    await afCtx.openInSqlPlayground();
+    assert.strictEqual(afCtx.document.getElementById('btn-to-sql').style.display, 'none', 'SQL button must hide if FetchXMLToSQL fails at click time');
+
+    console.log('PASS: Advanced Find v3 (OOTB UX, searchable dropdowns, @me, FetchXMLToSQL auto-hide, Group AND/OR, Does-Not-Have-Related, Columns, View CRUD, paging, snippets, Recent & Bulk Ops handoff) verified');
   }
 
   function reqHttpOn(port, method, p, hdrs = {}) {

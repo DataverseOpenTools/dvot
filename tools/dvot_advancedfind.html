@@ -217,7 +217,7 @@
           <div class="af-adv-foot-row">
             <span class="af-hint" style="min-width:44px;">Open:</span>
             <button type="button" class="dv-btn dv-btn-sm" id="btn-to-runner" title="Open in FetchXML Runner">Runner</button>
-            <button type="button" class="dv-btn dv-btn-sm" id="btn-to-sql" title="Open in SQL Query">SQL</button>
+            <button type="button" class="dv-btn dv-btn-sm" id="btn-to-sql" style="display:none;" title="Convert via Dataverse FetchXMLToSQL and open in SQL Query">SQL</button>
             <button type="button" class="dv-btn dv-btn-sm" id="btn-to-bulk" title="Open in Bulk Operations">Bulk Ops</button>
             <button type="button" class="dv-btn dv-btn-sm" id="btn-to-pv" title="Manage or share in Personal Views">Views</button>
           </div>
@@ -399,6 +399,7 @@
       lookupLabelPending: new Set(),
       multiTarget: null,
       currentUserId: null,
+      sqlApiMode: 'none',
       seq: 1,
       aliasSeq: 1
     };
@@ -1888,26 +1889,50 @@
       return `${context?.environmentUrl || 'https://YOUR-ORG.crm.dynamics.com'}/api/data/v${context?.apiVersion || '9.2'}/${es}?fetchXml=${encodeURIComponent(xml)}`;
     }
 
-    function toBasicSql() {
-      const entity = $('sel-entity').value || 'account';
-      const top = parseInt($('inp-top').value, 10);
-      const distinct = $('chk-distinct').checked ? 'DISTINCT ' : '';
-      const cols = S.columns.filter(c => !c.alias).map(c => c.attr);
-      const flt = g => (g?.items || []).map(it => {
-        if (it.kind === 'group') { const s = flt(it); return s ? `(${s})` : ''; }
-        if (it.kind !== 'cond' || !it.attr) return '';
-        const v = String(it.val ?? '').replace(/'/g, "''");
-        if (it.op === 'null') return `${it.attr} IS NULL`;
-        if (it.op === 'not-null') return `${it.attr} IS NOT NULL`;
-        if (it.op === 'ne') return `${it.attr} <> '${v}'`;
-        if (it.op === 'like') return `${it.attr} LIKE '${v}'`;
-        return `${it.attr} = '${v}'`;
-      }).filter(Boolean).join(g?.type === 'or' ? ' OR ' : ' AND ');
-      let sql = `SELECT ${distinct}${top > 0 ? `TOP ${top} ` : ''}${cols.length ? cols.join(', ') : '*'}\nFROM ${entity}`;
-      const where = flt(S.criteria);
-      if (where) sql += `\nWHERE ${where}`;
-      if (S.orders.length) sql += `\nORDER BY ${S.orders.map(o => `${o.attr} ${o.desc ? 'DESC' : 'ASC'}`).join(', ')}`;
-      return sql;
+    async function probeFetchXmlToSql() {
+      const btn = $('btn-to-sql');
+      if (!btn) return;
+      const sampleXml = '<fetch top="1"><entity name="account"><attribute name="accountid" /></entity></fetch>';
+      const q = encodeURIComponent(`'${sampleXml.replace(/'/g, "''")}'`);
+      try {
+        const res = await DV.fetch(`/FetchXMLToSQL(FetchXml=@f)?@f=${q}`);
+        if (typeof res?.Response === 'string' && res.Response.trim()) {
+          S.sqlApiMode = 'get';
+          btn.style.display = 'inline-flex';
+          return;
+        }
+      } catch (err) {
+        const msg = String(err?.message || '').toLowerCase();
+        if (msg.includes('405') || msg.includes('method not allowed') || (msg.includes('post') && msg.includes('get')) || msg.includes('action')) {
+          S.sqlApiMode = 'post';
+          btn.style.display = 'inline-flex';
+          return;
+        }
+      }
+      S.sqlApiMode = 'none';
+      btn.style.display = 'none';
+    }
+
+    async function openInSqlPlayground() {
+      const btn = $('btn-to-sql');
+      const xml = $('xml-output').value.trim();
+      if (!xml) return;
+      try {
+        const q = encodeURIComponent(`'${xml.replace(/'/g, "''")}'`);
+        const getPath = `/FetchXMLToSQL(FetchXml=@f)?@f=${q}`;
+        const res = (S.sqlApiMode === 'get' && getPath.length <= 1800)
+          ? await DV.fetch(getPath)
+          : await DV.fetch('/FetchXMLToSQL', { method: 'POST', body: JSON.stringify({ FetchXml: xml }) });
+        if (typeof res?.Response === 'string' && res.Response.trim()) {
+          DV.openTool('sql-playground', { sql: res.Response });
+          return;
+        }
+        throw new Error('FetchXMLToSQL did not return SQL.');
+      } catch (err) {
+        S.sqlApiMode = 'none';
+        if (btn) btn.style.display = 'none';
+        DV.notify('FetchXMLToSQL is unavailable in this environment — SQL conversion hidden.', 'warning');
+      }
     }
 
     function downloadXml() {
@@ -2206,7 +2231,7 @@
         $('btn-copy-js').addEventListener('click', () => DV.copyText(buildJsSnippet(), 'JS snippet copied'));
         $('btn-copy-odata').addEventListener('click', () => DV.copyText(buildODataUrl(), 'OData URL copied'));
         $('btn-to-runner').addEventListener('click', () => DV.openTool('fetchxml-playground', { fetchXml: $('xml-output').value }));
-        $('btn-to-sql').addEventListener('click', () => DV.openTool('sql-playground', { sql: toBasicSql() }));
+        $('btn-to-sql').addEventListener('click', openInSqlPlayground);
         $('btn-to-bulk').addEventListener('click', () => DV.openTool('bulk-ops', { fetchXml: $('xml-output').value }));
         $('btn-to-pv').addEventListener('click', () => DV.openTool('personal-views', {}));
 
@@ -2265,6 +2290,7 @@
         $('btn-clear-recent').addEventListener('click', () => { S.recent = []; if (store) store.set('recent', []); openRecentModal(); });
       }
       await loadEntities();
+      probeFetchXmlToSql();
       if (ctx?.launchData?.fetchXml) await parseXmlToBuilder(ctx.launchData.fetchXml, null);
     }
 
