@@ -410,42 +410,155 @@
     const $ = id => document.getElementById(id);
 
     const OPERATORS = [
+      // Core & text
       { v: 'eq', label: 'Equals', noVal: false },
       { v: 'ne', label: 'Does Not Equal', noVal: false },
+      { v: 'null', label: 'Does Not Contain Data', noVal: true },
+      { v: 'not-null', label: 'Contains Data', noVal: true },
       { v: 'like', label: 'Contains', noVal: false },
       { v: 'not-like', label: 'Does Not Contain', noVal: false },
       { v: 'begins-with', label: 'Begins With', noVal: false },
+      { v: 'not-begin-with', label: 'Does Not Begin With', noVal: false },
       { v: 'ends-with', label: 'Ends With', noVal: false },
-      { v: 'null', label: 'Does Not Contain Data', noVal: true },
-      { v: 'not-null', label: 'Contains Data', noVal: true },
+      { v: 'not-end-with', label: 'Does Not End With', noVal: false },
+      // Numeric, range & multi-value
       { v: 'gt', label: 'Greater Than', noVal: false },
       { v: 'ge', label: 'Greater or Equal', noVal: false },
       { v: 'lt', label: 'Less Than', noVal: false },
       { v: 'le', label: 'Less or Equal', noVal: false },
+      { v: 'between', label: 'Between (min, max)', noVal: false },
+      { v: 'not-between', label: 'Not Between (min, max)', noVal: false },
       { v: 'in', label: 'In (Multiple)', noVal: false },
       { v: 'not-in', label: 'Not In (Multiple)', noVal: false },
+      { v: 'contain-values', label: 'Contains Values', noVal: false },
+      { v: 'not-contain-values', label: 'Does Not Contain Values', noVal: false },
+      // Dates (calendar 'on' instead of timestamp 'eq')
       { v: 'on', label: 'On', noVal: false },
       { v: 'on-or-before', label: 'On or Before', noVal: false },
       { v: 'on-or-after', label: 'On or After', noVal: false },
       { v: 'today', label: 'Today', noVal: true },
       { v: 'yesterday', label: 'Yesterday', noVal: true },
       { v: 'tomorrow', label: 'Tomorrow', noVal: true },
+      { v: 'last-seven-days', label: 'Last 7 Days', noVal: true },
+      { v: 'next-seven-days', label: 'Next 7 Days', noVal: true },
       { v: 'this-week', label: 'This Week', noVal: true },
       { v: 'last-week', label: 'Last Week', noVal: true },
+      { v: 'next-week', label: 'Next Week', noVal: true },
       { v: 'this-month', label: 'This Month', noVal: true },
       { v: 'last-month', label: 'Last Month', noVal: true },
-      { v: 'last-x-hours', label: 'Last X Hours', noVal: false },
-      { v: 'last-x-days', label: 'Last X Days', noVal: false },
-      { v: 'last-x-months', label: 'Last X Months', noVal: false },
-      { v: 'olderthan-x-days', label: 'Older Than X Days', noVal: false },
+      { v: 'next-month', label: 'Next Month', noVal: true },
       { v: 'this-year', label: 'This Year', noVal: true },
       { v: 'last-year', label: 'Last Year', noVal: true },
+      { v: 'next-year', label: 'Next Year', noVal: true },
+      { v: 'last-x-hours', label: 'Last X Hours', noVal: false },
+      { v: 'last-x-days', label: 'Last X Days', noVal: false },
+      { v: 'last-x-weeks', label: 'Last X Weeks', noVal: false },
+      { v: 'last-x-months', label: 'Last X Months', noVal: false },
+      { v: 'last-x-years', label: 'Last X Years', noVal: false },
+      { v: 'next-x-hours', label: 'Next X Hours', noVal: false },
+      { v: 'next-x-days', label: 'Next X Days', noVal: false },
+      { v: 'next-x-weeks', label: 'Next X Weeks', noVal: false },
+      { v: 'next-x-months', label: 'Next X Months', noVal: false },
+      { v: 'next-x-years', label: 'Next X Years', noVal: false },
+      { v: 'olderthan-x-minutes', label: 'Older Than X Minutes', noVal: false },
+      { v: 'olderthan-x-hours', label: 'Older Than X Hours', noVal: false },
+      { v: 'olderthan-x-days', label: 'Older Than X Days', noVal: false },
+      { v: 'olderthan-x-weeks', label: 'Older Than X Weeks', noVal: false },
+      { v: 'olderthan-x-months', label: 'Older Than X Months', noVal: false },
+      { v: 'olderthan-x-years', label: 'Older Than X Years', noVal: false },
+      // Fiscal periods
+      { v: 'this-fiscal-year', label: 'This Fiscal Year', noVal: true },
+      { v: 'last-fiscal-year', label: 'Last Fiscal Year', noVal: true },
+      { v: 'next-fiscal-year', label: 'Next Fiscal Year', noVal: true },
+      { v: 'this-fiscal-period', label: 'This Fiscal Period', noVal: true },
+      { v: 'last-fiscal-period', label: 'Last Fiscal Period', noVal: true },
+      { v: 'next-fiscal-period', label: 'Next Fiscal Period', noVal: true },
+      { v: 'in-fiscal-year', label: 'In Fiscal Year', noVal: false },
+      { v: 'in-fiscal-period', label: 'In Fiscal Period', noVal: false },
+      { v: 'last-x-fiscal-years', label: 'Last X Fiscal Years', noVal: false },
+      { v: 'next-x-fiscal-years', label: 'Next X Fiscal Years', noVal: false },
+      { v: 'last-x-fiscal-periods', label: 'Last X Fiscal Periods', noVal: false },
+      { v: 'next-x-fiscal-periods', label: 'Next X Fiscal Periods', noVal: false },
+      { v: 'in-or-before-fiscal-period-and-year', label: 'On/Before Fiscal Period & Year', noVal: false },
+      { v: 'in-or-after-fiscal-period-and-year', label: 'On/After Fiscal Period & Year', noVal: false },
+      // User, Team, BU & Hierarchy
       { v: 'eq-userid', label: 'Equals Current User (@me)', noVal: true },
       { v: 'ne-userid', label: 'Does Not Equal Current User (@me)', noVal: true },
-      { v: 'eq-userteams', label: 'Equals Current User Teams', noVal: true }
+      { v: 'eq-userteams', label: 'Equals Current User Teams', noVal: true },
+      { v: 'eq-useroruserteams', label: 'Equals User or User Teams', noVal: true },
+      { v: 'eq-useroruserhierarchy', label: 'Equals User or Hierarchy', noVal: true },
+      { v: 'eq-useroruserhierarchyandteams', label: 'Equals User, Hierarchy & Teams', noVal: true },
+      { v: 'eq-businessid', label: 'Equals Current Business Unit', noVal: true },
+      { v: 'above', label: 'Above', noVal: false },
+      { v: 'eq-or-above', label: 'Equal or Above', noVal: false },
+      { v: 'under', label: 'Under', noVal: false },
+      { v: 'eq-or-under', label: 'Equal or Under', noVal: false },
+      { v: 'not-under', label: 'Not Under', noVal: false }
     ];
 
-    const DATE_VAL_OPS = new Set(['on', 'on-or-before', 'on-or-after', 'lt', 'le', 'gt', 'ge', 'eq', 'ne']);
+    const OP_BY_VAL = new Map(OPERATORS.map(o => [o.v, o]));
+    const DATE_VAL_OPS = new Set(['on', 'on-or-before', 'on-or-after', 'lt', 'gt', 'le', 'ge', 'eq', 'ne']);
+    const BETWEEN_OPS = new Set(['between', 'not-between']);
+    const MULTI_VAL_OPS = new Set(['in', 'not-in', 'between', 'not-between', 'contain-values', 'not-contain-values', 'in-or-before-fiscal-period-and-year', 'in-or-after-fiscal-period-and-year']);
+    const HIER_OPS = ['above', 'eq-or-above', 'under', 'eq-or-under', 'not-under'];
+    const USER_OPS = ['eq-userid', 'ne-userid', 'eq-userteams', 'eq-useroruserteams', 'eq-useroruserhierarchy', 'eq-useroruserhierarchyandteams'];
+    const DATE_OPS = [
+      'on', 'on-or-after', 'on-or-before', 'lt', 'gt', 'between', 'not-between', 'null', 'not-null',
+      'today', 'yesterday', 'tomorrow', 'last-seven-days', 'next-seven-days',
+      'this-week', 'last-week', 'next-week', 'this-month', 'last-month', 'next-month', 'this-year', 'last-year', 'next-year',
+      'last-x-hours', 'last-x-days', 'last-x-weeks', 'last-x-months', 'last-x-years',
+      'next-x-hours', 'next-x-days', 'next-x-weeks', 'next-x-months', 'next-x-years',
+      'olderthan-x-minutes', 'olderthan-x-hours', 'olderthan-x-days', 'olderthan-x-weeks', 'olderthan-x-months', 'olderthan-x-years',
+      'this-fiscal-year', 'last-fiscal-year', 'next-fiscal-year', 'this-fiscal-period', 'last-fiscal-period', 'next-fiscal-period',
+      'in-fiscal-year', 'in-fiscal-period', 'last-x-fiscal-years', 'next-x-fiscal-years', 'last-x-fiscal-periods', 'next-x-fiscal-periods',
+      'in-or-before-fiscal-period-and-year', 'in-or-after-fiscal-period-and-year'
+    ];
+    const NUM_TYPES = new Set(['Integer', 'BigInt', 'Double', 'Decimal', 'Money']);
+
+    function getOperatorsForAttr(attrMeta, currentOp) {
+      const t = attrMeta?.type || 'String';
+      let keys;
+      if (t === 'DateTime') {
+        keys = DATE_OPS;
+      } else if (attrMeta?.isMultiSelect || t === 'MultiSelectPicklist') {
+        keys = ['contain-values', 'not-contain-values', 'eq', 'ne', 'null', 'not-null'];
+      } else if (t === 'Boolean') {
+        keys = ['eq', 'ne', 'null', 'not-null'];
+      } else if (t === 'Picklist' || t === 'State' || t === 'Status') {
+        keys = ['eq', 'ne', 'in', 'not-in', 'null', 'not-null'];
+      } else if (NUM_TYPES.has(t)) {
+        keys = ['eq', 'ne', 'gt', 'ge', 'lt', 'le', 'between', 'not-between', 'in', 'not-in', 'null', 'not-null'];
+      } else if (t === 'Lookup' || t === 'Owner' || t === 'Customer' || attrMeta?.targets?.length) {
+        const targets = (attrMeta?.targets || []).map(x => String(x).toLowerCase());
+        keys = ['eq', 'ne', 'in', 'not-in', 'null', 'not-null'];
+        if (targets.includes('systemuser') || targets.includes('team')) keys.push(...USER_OPS);
+        if (targets.includes('businessunit')) keys.push('eq-businessid');
+        keys.push(...HIER_OPS);
+      } else if (t === 'Uniqueidentifier') {
+        keys = ['eq', 'ne', 'in', 'not-in', 'null', 'not-null', ...HIER_OPS];
+      } else {
+        keys = ['eq', 'ne', 'like', 'not-like', 'begins-with', 'not-begin-with', 'ends-with', 'not-end-with', 'in', 'not-in', 'null', 'not-null'];
+      }
+      const list = keys.map(k => OP_BY_VAL.get(k)).filter(Boolean);
+      if (currentOp && !keys.includes(currentOp)) {
+        const existing = OP_BY_VAL.get(currentOp);
+        list.unshift(existing || { v: currentOp, label: currentOp, noVal: false });
+      }
+      return list;
+    }
+
+    function defaultOpForAttr(attrMeta) {
+      if (attrMeta?.type === 'DateTime') return 'on';
+      if (attrMeta?.isMultiSelect || attrMeta?.type === 'MultiSelectPicklist') return 'contain-values';
+      return 'eq';
+    }
+
+    function formatLikeValue(raw) {
+      const v = String(raw ?? '');
+      if (!v) return v;
+      if (v.includes('%') || v.includes('_') || v.includes('[')) return v;
+      return `%${v}%`;
+    }
     const nextId = () => `n${S.seq++}`;
 
     function escAttr(v) {
@@ -588,10 +701,11 @@
 
       const p = (async () => {
         const enc = encodeURIComponent(key);
-        const [aRes, rRes, pickRes, stateRes, statusRes, boolRes, luRes] = await Promise.allSettled([
+        const [aRes, rRes, pickRes, multiPickRes, stateRes, statusRes, boolRes, luRes] = await Promise.allSettled([
           DV.fetch(`/EntityDefinitions(LogicalName='${enc}')/Attributes?$select=LogicalName,DisplayName,AttributeType,IsValidForRead,AttributeOf`),
           DV.fetch(`/EntityDefinitions(LogicalName='${enc}')?$select=LogicalName&$expand=ManyToOneRelationships($select=SchemaName,ReferencingAttribute,ReferencedEntity,ReferencedAttribute),OneToManyRelationships($select=SchemaName,ReferencedAttribute,ReferencingEntity,ReferencingAttribute)`),
           DV.fetch(`/EntityDefinitions(LogicalName='${enc}')/Attributes/Microsoft.Dynamics.CRM.PicklistAttributeMetadata?$select=LogicalName&$expand=OptionSet($select=Options)`),
+          DV.fetch(`/EntityDefinitions(LogicalName='${enc}')/Attributes/Microsoft.Dynamics.CRM.MultiSelectPicklistAttributeMetadata?$select=LogicalName&$expand=OptionSet($select=Options)`),
           DV.fetch(`/EntityDefinitions(LogicalName='${enc}')/Attributes/Microsoft.Dynamics.CRM.StateAttributeMetadata?$select=LogicalName&$expand=OptionSet($select=Options)`),
           DV.fetch(`/EntityDefinitions(LogicalName='${enc}')/Attributes/Microsoft.Dynamics.CRM.StatusAttributeMetadata?$select=LogicalName&$expand=OptionSet($select=Options)`),
           DV.fetch(`/EntityDefinitions(LogicalName='${enc}')/Attributes/Microsoft.Dynamics.CRM.BooleanAttributeMetadata?$select=LogicalName&$expand=OptionSet($select=TrueOption,FalseOption)`),
@@ -599,11 +713,14 @@
         ]);
 
         const optionsByAttr = new Map();
-        const ingestOpts = res => {
+        const multiSelectAttrs = new Set();
+        const ingestOpts = (res, isMultiPick = false) => {
           if (res.status !== 'fulfilled') return;
           for (const row of (res.value?.value || [])) {
             const name = row.LogicalName?.toLowerCase();
-            if (!name || !row.OptionSet) continue;
+            if (!name) continue;
+            if (isMultiPick) multiSelectAttrs.add(name);
+            if (!row.OptionSet) continue;
             if (Array.isArray(row.OptionSet.Options)) {
               optionsByAttr.set(name, row.OptionSet.Options.map(o => ({
                 value: String(o.Value),
@@ -618,6 +735,7 @@
           }
         };
         ingestOpts(pickRes);
+        ingestOpts(multiPickRes, true);
         ingestOpts(stateRes);
         ingestOpts(statusRes);
         ingestOpts(boolRes);
@@ -636,10 +754,12 @@
           .filter(a => a.IsValidForRead !== false && !a.AttributeOf)
           .map(a => {
             const lname = a.LogicalName.toLowerCase();
+            const isMultiSelect = multiSelectAttrs.has(lname) || a.AttributeType === 'MultiSelectPicklist';
             return {
               name: a.LogicalName,
               label: a.DisplayName?.UserLocalizedLabel?.Label || a.LogicalName,
-              type: a.AttributeType || 'String',
+              type: isMultiSelect ? 'MultiSelectPicklist' : (a.AttributeType || 'String'),
+              isMultiSelect,
               options: optionsByAttr.get(lname) || null,
               targets: targetsByAttr.get(lname) || null
             };
@@ -895,9 +1015,20 @@
     }
 
     function makeValueControlHtml(cond, attrMeta) {
-      const opSpec = OPERATORS.find(o => o.v === cond.op) || OPERATORS[0];
+      const opSpec = OP_BY_VAL.get(cond.op) || OPERATORS[0];
       if (opSpec.noVal) return '';
-      const isMulti = cond.op === 'in' || cond.op === 'not-in';
+      const isBetween = BETWEEN_OPS.has(cond.op);
+      const isMulti = cond.op === 'in' || cond.op === 'not-in' || cond.op === 'contain-values' || cond.op === 'not-contain-values';
+      if (isBetween) {
+        const [lo = '', hi = ''] = String(cond.val || '').split(',').map(x => x.trim());
+        const isDate = attrMeta?.type === 'DateTime';
+        const t = isDate ? 'date' : 'text';
+        const lv = isDate && /^\d{4}-\d{2}-\d{2}/.test(lo) ? lo.slice(0, 10) : lo;
+        const hv = isDate && /^\d{4}-\d{2}-\d{2}/.test(hi) ? hi.slice(0, 10) : hi;
+        return `<input type="${t}" class="af-val-lo" data-id="${DV.esc(cond.id)}" value="${DV.esc(lv)}" placeholder="min" style="min-width:110px;flex:1;">` +
+          `<span class="af-hint">and</span>` +
+          `<input type="${t}" class="af-val-hi" data-id="${DV.esc(cond.id)}" value="${DV.esc(hv)}" placeholder="max" style="min-width:110px;flex:1;">`;
+      }
       if (attrMeta?.options?.length && (cond.op === 'eq' || cond.op === 'ne')) {
         const opts = attrMeta.options.map(o =>
           `<option value="${DV.esc(o.value)}" ${String(cond.val) === o.value ? 'selected' : ''}>${DV.esc(`${o.label} (${o.value})`)}</option>`
@@ -917,11 +1048,17 @@
         const dv = /^\d{4}-\d{2}-\d{2}/.test(String(cond.val || '')) ? String(cond.val).slice(0, 10) : '';
         return `<input type="date" class="af-val" data-id="${DV.esc(cond.id)}" value="${DV.esc(dv)}" style="min-width:140px;">`;
       }
-      const isLookup = attrMeta?.targets?.length && (cond.op === 'eq' || cond.op === 'ne' || isMulti);
-      const isUser = isLookup && isUserLookup(attrMeta);
+      const isHier = HIER_OPS.includes(cond.op);
+      const isLookup = attrMeta?.targets?.length && (cond.op === 'eq' || cond.op === 'ne' || isMulti || isHier);
+      const isUser = isLookup && isUserLookup(attrMeta) && !isHier;
+      const isLike = cond.op === 'like' || cond.op === 'not-like';
+      const isFiscalPair = cond.op === 'in-or-before-fiscal-period-and-year' || cond.op === 'in-or-after-fiscal-period-and-year';
       const placeholder = isUser
         ? (isMulti ? 'GUIDs, @me, or Find…' : 'GUID, @me, or Find…')
-        : (isLookup ? (isMulti ? 'GUIDs or Find…' : 'GUID or Find…') : (isMulti ? 'val1, val2' : 'Enter value'));
+        : (isLookup ? (isMulti ? 'GUIDs or Find…' : 'GUID or Find…')
+          : (isLike ? 'Text (auto-wraps %…%)'
+            : (isFiscalPair ? 'period, year (e.g. 2, 2026)'
+              : (isMulti ? 'val1, val2' : 'Enter value'))));
       let chipsHtml = '';
       if (isLookup && cond.val) {
         const guids = String(cond.val).split(',').map(x => x.trim()).filter(Boolean);
@@ -998,8 +1135,8 @@
         return `<div class="af-row${S.selectedIds.has(it.id) ? ' selected' : ''}">
           ${chk}
           ${makeFieldDropdownHtml(entityName, it.attr, it.id)}
-          <select class="af-op" data-id="${DV.esc(it.id)}" style="min-width:140px;max-width:185px;">
-            ${OPERATORS.map(o => `<option value="${o.v}" ${o.v === it.op ? 'selected' : ''}>${DV.esc(o.label)}</option>`).join('')}
+          <select class="af-op" data-id="${DV.esc(it.id)}" style="min-width:155px;max-width:215px;">
+            ${getOperatorsForAttr(meta, it.op).map(o => `<option value="${o.v}" ${o.v === it.op ? 'selected' : ''}>${DV.esc(o.label)}</option>`).join('')}
           </select>
           ${makeValueControlHtml(it, meta)}
           <button type="button" class="dv-btn dv-btn-sm af-del" data-id="${DV.esc(it.id)}" title="Remove condition">✕</button>
@@ -1061,7 +1198,8 @@
         const ent = entityForGroup(el.dataset.id);
         const attrs = S.attrsByEntity.get(String(ent).toLowerCase()) || [];
         const defAttr = attrs.find(a => a.name === 'statecode')?.name || attrs.find(a => a.name === 'name')?.name || attrs[0]?.name || 'statecode';
-        loc.node.items.push({ id: nextId(), kind: 'cond', attr: defAttr, op: 'eq', val: '' });
+        const defMeta = S.attrMapByEntity.get(String(ent).toLowerCase())?.get(defAttr.toLowerCase());
+        loc.node.items.push({ id: nextId(), kind: 'cond', attr: defAttr, op: defaultOpForAttr(defMeta), val: '' });
         renderAll();
       }));
       box.querySelectorAll('.af-g-ungroup').forEach(el => el.addEventListener('click', () => {
@@ -1084,8 +1222,15 @@
         if (!loc?.parent || loc.idx < 0) return;
         const val = el.value;
         if (val.startsWith('attr:')) {
-          loc.node.attr = val.slice(5);
+          const nextAttr = val.slice(5);
+          const ownerEnt = entityForGroup(loc.parent.id);
+          const nextMeta = S.attrMapByEntity.get(String(ownerEnt).toLowerCase())?.get(nextAttr.toLowerCase());
+          const validOps = getOperatorsForAttr(nextMeta, null).map(o => o.v);
+          loc.node.attr = nextAttr;
           loc.node.val = '';
+          if (!validOps.includes(loc.node.op) || (nextMeta?.type === 'DateTime' && loc.node.op === 'eq')) {
+            loc.node.op = defaultOpForAttr(nextMeta);
+          }
           renderAll();
         } else if (val.startsWith('rel:')) {
           const relKey = val.slice(4);
@@ -1118,6 +1263,18 @@
         el.addEventListener(ev, () => {
           const loc = findNodeLocation(S.criteria, el.dataset.id);
           if (loc?.node) { loc.node.val = el.value; buildFetchXml(); }
+        });
+      });
+      box.querySelectorAll('.af-val-lo, .af-val-hi').forEach(el => {
+        const ev = el.type === 'date' ? 'change' : 'input';
+        el.addEventListener(ev, () => {
+          const loc = findNodeLocation(S.criteria, el.dataset.id);
+          if (!loc?.node) return;
+          const row = el.closest('.af-row');
+          const lo = row?.querySelector('.af-val-lo')?.value || '';
+          const hi = row?.querySelector('.af-val-hi')?.value || '';
+          loc.node.val = `${lo}, ${hi}`;
+          buildFetchXml();
         });
       });
       box.querySelectorAll('.af-me-btn').forEach(el => el.addEventListener('click', async () => {
@@ -1260,17 +1417,19 @@
           const sub = emitCriteria(it, indent + '  ', linkOut, notExistsConds, relColsByAlias);
           if (sub.length) fltLines.push(...sub);
         } else if (it.kind === 'cond' && it.attr) {
-          const opSpec = OPERATORS.find(o => o.v === it.op) || OPERATORS[0];
+          const opSpec = OP_BY_VAL.get(it.op) || OPERATORS[0];
           const valTrim = String(it.val || '').trim();
           if (opSpec.noVal) {
             fltLines.push(`${indent}  <condition attribute="${escAttr(it.attr)}" operator="${escAttr(it.op)}" />`);
           } else if ((it.op === 'eq' || it.op === 'ne') && valTrim.toLowerCase() === '@me') {
             fltLines.push(`${indent}  <condition attribute="${escAttr(it.attr)}" operator="${it.op === 'ne' ? 'ne-userid' : 'eq-userid'}" />`);
-          } else if (it.op === 'in' || it.op === 'not-in') {
+          } else if (MULTI_VAL_OPS.has(it.op)) {
             const vals = valTrim.split(',').map(x => x.trim()).filter(Boolean).map(x => (x.toLowerCase() === '@me' && S.currentUserId) ? S.currentUserId : x);
             fltLines.push(`${indent}  <condition attribute="${escAttr(it.attr)}" operator="${escAttr(it.op)}">`);
             for (const v of vals) fltLines.push(`${indent}    <value>${DV.esc(v)}</value>`);
             fltLines.push(`${indent}  </condition>`);
+          } else if (it.op === 'like' || it.op === 'not-like') {
+            fltLines.push(`${indent}  <condition attribute="${escAttr(it.attr)}" operator="${escAttr(it.op)}" value="${escAttr(formatLikeValue(valTrim))}" />`);
           } else {
             fltLines.push(`${indent}  <condition attribute="${escAttr(it.attr)}" operator="${escAttr(it.op)}" value="${escAttr(it.val)}" />`);
           }

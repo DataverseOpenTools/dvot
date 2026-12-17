@@ -1396,7 +1396,30 @@ const recentTools = [
     await afCtx.openInSqlPlayground();
     assert.strictEqual(afCtx.document.getElementById('btn-to-sql').style.display, 'none', 'SQL button must hide if FetchXMLToSQL fails at click time');
 
-    console.log('PASS: Advanced Find v3 (OOTB UX, searchable dropdowns, @me, FetchXMLToSQL auto-hide, Group AND/OR, Does-Not-Have-Related, Columns, View CRUD, paging, snippets, Recent & Bulk Ops handoff) verified');
+    // Type-filtered FetchXML operators, date 'on' default, fiscal/next-X/hierarchy/multi-select ops, between dual inputs & like auto-wildcards
+    assert.strictEqual(afCtx.defaultOpForAttr({ type: 'DateTime' }), 'on', 'DateTime default operator must be on, not eq');
+    const dateOps = afCtx.getOperatorsForAttr({ type: 'DateTime' }).map(o => o.v);
+    assert(dateOps[0] === 'on' && !dateOps.includes('eq') && dateOps.includes('next-seven-days') && dateOps.includes('last-seven-days') && dateOps.includes('this-fiscal-year') && dateOps.includes('olderthan-x-minutes') && dateOps.includes('between'), 'DateTime ops should lead with on, omit eq by default, and include next-X/fiscal/olderthan/between');
+    assert(afCtx.getOperatorsForAttr({ type: 'DateTime' }, 'eq').some(o => o.v === 'eq'), 'Loaded DateTime eq operator should remain preserved for XML round-trip');
+    const textOps = afCtx.getOperatorsForAttr({ type: 'String' }).map(o => o.v);
+    assert(textOps.includes('like') && textOps.includes('not-begin-with') && textOps.includes('not-end-with') && !textOps.includes('today'), 'String ops should include negation text ops and exclude date ops');
+    const msOps = afCtx.getOperatorsForAttr({ type: 'MultiSelectPicklist', isMultiSelect: true }).map(o => o.v);
+    assert(msOps.includes('contain-values') && msOps.includes('not-contain-values'), 'MultiSelectPicklist ops should include contain-values/not-contain-values');
+    const buOps = afCtx.getOperatorsForAttr({ type: 'Lookup', targets: ['businessunit'] }).map(o => o.v);
+    assert(buOps.includes('eq-businessid') && buOps.includes('above') && buOps.includes('not-under'), 'Business Unit lookup ops should include eq-businessid and hierarchy ops');
+    const usrOps = afCtx.getOperatorsForAttr(ownerMeta).map(o => o.v);
+    assert(usrOps.includes('eq-useroruserteams') && usrOps.includes('eq-useroruserhierarchyandteams'), 'Owner lookup ops should include extended user/hierarchy ops');
+    assert.strictEqual(afCtx.formatLikeValue('contoso'), '%contoso%');
+    assert.strictEqual(afCtx.formatLikeValue('contoso%'), 'contoso%');
+    assert.strictEqual(afCtx.formatLikeValue('%contoso%'), '%contoso%');
+    const btwHtml = afCtx.makeValueControlHtml({ id: 'b1', op: 'between', val: '2026-01-01, 2026-12-31' }, accMap.get('createdon'));
+    assert(btwHtml.includes('af-val-lo') && btwHtml.includes('af-val-hi') && btwHtml.includes('type="date"'), 'DateTime between should render dual date inputs');
+    vm.runInContext("S.criteria = { id: 'root', kind: 'group', type: 'and', items: [{ id: 'l1', kind: 'cond', attr: 'name', op: 'like', val: 'contoso' }, { id: 'b1', kind: 'cond', attr: 'createdon', op: 'between', val: '2026-01-01, 2026-12-31' }] };", afCtx);
+    const opXml = vm.runInContext('buildFetchXml()', afCtx);
+    assert(opXml.includes('operator="like" value="%contoso%"'), 'like without wildcards should auto-wrap %...%');
+    assert(opXml.includes('operator="between"') && opXml.includes('<value>2026-01-01</value>') && opXml.includes('<value>2026-12-31</value>'), 'between should emit two <value> elements');
+
+    console.log('PASS: Advanced Find v3 (OOTB UX, type-filtered ops, date on, wildcards, searchable dropdowns, @me, FetchXMLToSQL auto-hide, Group AND/OR, Does-Not-Have-Related, Columns, View CRUD, paging, snippets, Recent & Bulk Ops handoff) verified');
   }
 
   function reqHttpOn(port, method, p, hdrs = {}) {

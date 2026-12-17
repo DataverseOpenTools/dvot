@@ -349,7 +349,7 @@
     "version": "3.0.0",
     "minHostVersion": "2025.11.1",
     "description": "Modern OOTB-style Advanced Find for Dataverse: unified filter & related-table tree, Group AND/OR checkboxes, Does-Not-Have-Related shortcut, Edit Columns reordering, System/Personal View Save/Save As/Delete, full-width Results grid with total count, Recent history, CSV Labels/Raw IDs, and toggleable FetchXML Advanced mode.",
-    "sizeBytes": 128370
+    "sizeBytes": 138890
   },
   {
     "wrName": "dvot_fetchxml.html",
