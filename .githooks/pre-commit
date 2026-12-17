@@ -1,0 +1,6 @@
+#!/bin/sh
+# Auto-bump patch version on staged tools/dvot_*.html files whose version was not already changed vs HEAD,
+# rebuild tools/manifest.json + tools/site-meta.json, and re-stage them.
+# Enable once per clone with: git config core.hooksPath .githooks
+set -e
+exec node scripts/bump-tool-versions.js --staged --stage

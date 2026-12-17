@@ -1422,6 +1422,20 @@ const recentTools = [
     console.log('PASS: Advanced Find v3 (OOTB UX, type-filtered ops, date on, wildcards, searchable dropdowns, @me, FetchXMLToSQL auto-hide, Group AND/OR, Does-Not-Have-Related, Columns, View CRUD, paging, snippets, Recent & Bulk Ops handoff) verified');
   }
 
+  // 17. Tool SemVer bumper helper checks
+  {
+    const { bumpSemver, extractManifestVersion, updateManifestVersion } = require(path.join(ROOT, 'scripts', 'bump-tool-versions.js'));
+    assert.strictEqual(bumpSemver('3.0.0', 'patch'), '3.0.1');
+    assert.strictEqual(bumpSemver('3.0.4', 'minor'), '3.1.0');
+    assert.strictEqual(bumpSemver('3.2.5', 'major'), '4.0.0');
+    const sample = '<!DOCTYPE html><head><script type="application/json" id="dvopentools-manifest">\n{\n  "id": "demo",\n  "version":        "3.0.0"\n}\n</script></head>';
+    assert.strictEqual(extractManifestVersion(sample), '3.0.0');
+    const bumped = updateManifestVersion(sample, '3.1.0');
+    assert(bumped.includes('"version":        "3.1.0"'), 'updateManifestVersion should preserve spacing around version field');
+    assert.strictEqual(extractManifestVersion(bumped), '3.1.0');
+    console.log('PASS: Tool SemVer bumper helpers verified');
+  }
+
   function reqHttpOn(port, method, p, hdrs = {}) {
     return new Promise((resolve, reject) => {
       const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: hdrs }, res => {

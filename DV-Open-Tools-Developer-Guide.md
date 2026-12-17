@@ -111,12 +111,26 @@ Every tool must embed a JSON manifest block in its `<head>`. The host fetches th
 |---|---|---|---|
 | `id` | string | ✅ | Unique across all tools. Use kebab-case. Never change once published — this is how the host tracks open tabs and persisted state. |
 | `name` | string | ✅ | Shown in sidebar and tab. Max ~24 chars before truncation. |
-| `version` | string | ✅ | Semver: `MAJOR.MINOR.PATCH`. Increment on every change. |
+| `version` | string | ✅ | Semver: `MAJOR.MINOR.PATCH`. Increment on every commit that modifies a tool (see **Automatic Version Bumping** below). |
 | `description` | string | ✅ | Shown as a tooltip on the sidebar item. 1–2 sentences. |
 | `icon` | string | ✅ | A single emoji. Used in sidebar and tab. |
 | `category` | string | ✅ | Sidebar grouping. Use one of the 9 standard category names below. |
 | `author` | string | ⬜ | Your name. |
 | `minHostVersion` | string | ⬜ | Minimum host version needed. Host shows a warning badge if it is older. Use `2025.11.1` for the current host. |
+
+### Automatic Version Bumping
+
+Enable the shared pre-commit hook once per clone so modified tools automatically bump their patch version (plus rebuild and stage `tools/manifest.json` and `tools/site-meta.json`):
+
+```bash
+git config core.hooksPath .githooks
+```
+
+For feature or breaking releases, bump manually beforehand (the hook leaves already-bumped versions alone):
+
+```bash
+node scripts/bump-tool-versions.js --minor   # or --major / --patch / --check
+```
 
 ### Standard Category Values
 

@@ -25,7 +25,7 @@ Zero-trust, single-file HTML developer workbench and tool suite for **Microsoft 
 1. Download [`dvot_all_in_one.html`](https://dataverseopentools.github.io/dvot/dvot_all_in_one.html) (or customize a subset via the [website Bundle Builder](https://dataverseopentools.github.io/#tools)), or build it locally:
    ```bash
    node dev-server/dev-server.js --build-all-in-one
-   # Outputs dist/dvot_all_in_one.html (~582 KB total, gzip-compressed tools inside dvot_host.html)
+   # Outputs dist/dvot_all_in_one.html (~585 KB total, gzip-compressed tools inside dvot_host.html)
    ```
 2. In Power Apps (`make.powerapps.com`), open your unmanaged **Solution** → **+ New → More → Web resource** → **Type: Webpage (HTML)**, upload `dvot_all_in_one.html` (any publisher prefix & `.html` name works), **Publish All Customizations**, and open its URL.
 
@@ -35,7 +35,7 @@ Zero-trust, single-file HTML developer workbench and tool suite for **Microsoft 
    - Uncheck **All-in-One** in the website **Bundle Builder**, or generate a standalone bundle locally:
      ```bash
      node dev-server/dev-server.js --build-bundle
-     # Outputs dist/dvot_bundle_all.html (~412 KB gzip-compressed; pass --uncompressed for raw JSON)
+     # Outputs dist/dvot_bundle_all.html (~415 KB gzip-compressed; pass --uncompressed for raw JSON)
      ```
 2. **Upload as HTML Web Resources:** Upload `dvot_host.html` and `dvot_bundle_all.html` (or individual `tools/dvot_*.html` files) with **Type: Webpage (HTML)** and `.html` at the end of each Web Resource Name.
 3. **Publish All Customizations**, then open `dvot_host.html` (or add it to a Model-Driven App SiteMap).
