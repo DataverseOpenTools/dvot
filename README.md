@@ -14,8 +14,9 @@ Zero-trust, single-file HTML developer workbench and tool suite for **Microsoft 
 | Mode | Best For | Requirements |
 |---|---|---|
 | **1. Inside Dynamics 365 (Web Resources)** | Teams & makers who want zero CLI / zero local server setup | Power Apps Maker access to upload & publish 1 All-in-One HTML Web Resource (or Host + Bundle) |
-| **2. Hosted Workbench + Local Proxy** | Switching across Dev / UAT / Prod without uploading to Dataverse | `az` CLI login + any `dev-server` proxy |
-| **3. Local Repo Clone** | Tool authors, offline preview, or browsers blocking `https://` → `127.0.0.1` | `git clone` + `az` CLI login + any `dev-server` proxy |
+| **2. Hosted Direct Token (`github.io/dvot`)** | Fastest external connection over HTTPS without running any local proxy server | Org-scoped Bearer token from `az account get-access-token` (held strictly in JS memory) |
+| **3. Hosted Workbench + Local Proxy** | Multi-env profiles, `MSCRMCallerID` impersonation, Conditional Access, or auto token refresh | `az` CLI login + any `dev-server` proxy |
+| **4. Local Repo Clone** | Tool authors, offline preview, or browsers blocking `https://` → `127.0.0.1` | `git clone` + `az` CLI login + any `dev-server` proxy |
 
 ---
 
@@ -45,9 +46,23 @@ Zero-trust, single-file HTML developer workbench and tool suite for **Microsoft 
 
 ---
 
-## Option 2 & 3: Local Proxy Setup (Hosted UI or Cloned Repo)
+## Option 2: Hosted Workbench Direct Bearer Token (No Local Proxy)
 
-Browsers block cross-origin requests from `github.io` or `file://` directly to `*.dynamics.com`, and Dataverse Open Tools never stores credentials or OAuth tokens in the browser. The local proxy acquires tokens via your CLI session and keeps them strictly in local process memory.
+Dataverse Web API (`/api/data/v9.2/*`) supports cross-origin CORS requests directly from HTTPS origins such as **https://dataverseopentools.github.io/dvot/dvot_host.html**:
+
+1. Acquire an org-scoped Bearer token (valid ~60m):
+   ```bash
+   az account get-access-token --resource https://yourorg.crm.dynamics.com --query accessToken -o tsv
+   ```
+2. Open **https://dataverseopentools.github.io/dvot/dvot_host.html**, select the **🌐 Direct Token (Online HTTPS)** tab, paste your org URL + token, and click **Test & Connect**.
+3. The token stays strictly in page JS memory (never written to `localStorage`, `sessionStorage`, or URLs) and validates `exp`/`aud` client-side before sending requests.
+4. **Notes:** Works over `https://` (not `file://`); cross-user `MSCRMCallerID` impersonation, custom `/WebResources` scans, and Conditional Access/IP restrictions may require Option 3 (**Local Proxy**).
+
+---
+
+## Option 3 & 4: Local Proxy Setup (Hosted UI or Cloned Repo)
+
+When using `file://` (`Origin: null`), long sessions with automatic token refresh, `MSCRMCallerID` impersonation, or Conditional Access, the local proxy bridges `/api/data/*` while keeping tokens strictly in local process memory.
 
 ### Step 1: Sign in on your machine first
 
@@ -76,7 +91,7 @@ node dev-server/dev-server.js --env https://yourorg.crm.dynamics.com
 ### Step 3: Open the Workbench
 
 - **Cloned repo:** Open **http://127.0.0.1:8787/dvot_host.html** (same-origin, zero CORS, live reload when editing `tools/`).
-- **Standalone proxy downloaded without the repo:** Open **https://dataverseopentools.github.io/dvot/dvot_host.html**, keep `http://127.0.0.1:8787` in the **🔌 Local Proxy Server** dialog, and click **Test & Connect**.
+- **Standalone proxy downloaded without the repo:** Open **https://dataverseopentools.github.io/dvot/dvot_host.html**, switch to the **🔌 Local Proxy (127.0.0.1)** tab, keep `http://127.0.0.1:8787`, and click **Test & Connect**.
 
 For multi-environment `dev-server.config.json` profiles (`dev` / `uat` / `prod`), `--read-only`, `--policy`, and origin allowlists, see [dev-server/README.md](dev-server/README.md).
 

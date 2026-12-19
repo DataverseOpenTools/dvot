@@ -1658,6 +1658,238 @@ const recentTools = [
     console.log('PASS: Migrated Row Counter & Flow Calendar DV SDK, $count BOM handling, headers, and sample modes verified');
   }
 
+  // 20. Hosted Direct Bearer Token (CORS) mode: JWT validation, zero token storage, frame fetch auth injection, and 401/expired recovery
+  {
+    const hostHtml = fs.readFileSync(path.join(ROOT, 'dvot_host.html'), 'utf8');
+    const hostScript = hostHtml.match(/<script>([\s\S]*?)<\/script>\s*<\/body>/)[1];
+    const manifest = JSON.parse(fs.readFileSync(path.join(TOOLS_DIR, 'manifest.json'), 'utf8'));
+
+    const mockApiCalls = [];
+    let activeToken = '';
+    const corsMockSrv = http.createServer((req, res) => {
+      const u = (req.url || '').split('?')[0];
+      if (u.startsWith('/_proxy/') || u.includes('/WebResources/') || u.includes('/webresourceset')) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: `Unexpected non-direct endpoint hit in Direct CORS mode: ${u}` } }));
+        return;
+      }
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Headers': 'Authorization, Accept, Content-Type, OData-MaxVersion, OData-Version, Prefer'
+        });
+        res.end();
+        return;
+      }
+      const auth = String(req.headers.authorization || '');
+      mockApiCalls.push({ method: req.method, url: req.url, auth });
+      if (auth !== `Bearer ${activeToken}`) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'Invalid or expired Bearer token' } }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      if (u.endsWith('/WhoAmI')) {
+        res.end(JSON.stringify({ UserId: '00000000-0000-0000-0000-0000000000d1', OrganizationId: 'org-cors-1' }));
+      } else if (u.includes('/systemusers(')) {
+        res.end(JSON.stringify({ fullname: 'Direct CORS User', internalemailaddress: 'direct@contoso.com' }));
+      } else if (u.includes('RetrieveCurrentOrganization')) {
+        res.end(JSON.stringify({ Detail: { EnvironmentId: 'env-direct-cors-1' } }));
+      } else if (u.endsWith('/accounts')) {
+        res.end(JSON.stringify({ value: [{ accountid: 'acc-1', name: 'Contoso Direct' }] }));
+      } else {
+        res.end(JSON.stringify({ value: [] }));
+      }
+    });
+    await new Promise((resolve, reject) => corsMockSrv.listen(0, '127.0.0.1', err => (err ? reject(err) : resolve())));
+    const mockOrigin = `http://127.0.0.1:${corsMockSrv.address().port}`;
+
+    try {
+      const storageMap = new Map();
+      const fakeLocalStorage = {
+        getItem: k => (storageMap.has(k) ? storageMap.get(k) : null),
+        setItem: (k, v) => storageMap.set(k, String(v)),
+        removeItem: k => storageMap.delete(k)
+      };
+      class DirectEl extends FakeEl {
+        constructor(id) {
+          super(id);
+          this.classList = {
+            _set: new Set(),
+            add: c => this.classList._set.add(c),
+            remove: c => this.classList._set.delete(c),
+            toggle: (c, force) => (force === undefined ? (this.classList._set.has(c) ? this.classList._set.delete(c) : this.classList._set.add(c)) : (force ? this.classList._set.add(c) : this.classList._set.delete(c))),
+            contains: c => this.classList._set.has(c)
+          };
+          this.style = {};
+          this.dataset = {};
+          this.options = [];
+        }
+        focus() {}
+        scrollBy() {}
+        appendChild() {}
+        querySelector() { return new DirectEl(); }
+        querySelectorAll() { return []; }
+        remove() {}
+      }
+      const els = new Map();
+      const doc = {
+        title: 'Dataverse Open Tools',
+        documentElement: { dataset: {} },
+        getElementById: id => (els.has(id) ? els.get(id) : (els.set(id, new DirectEl(id)), els.get(id))),
+        createElement: () => new DirectEl(),
+        querySelectorAll: () => [],
+        querySelector: () => null,
+        addEventListener() {}
+      };
+      const directCtx = vm.createContext({
+        console, Math, Date, Map, Set, Promise, URLSearchParams, Blob, Response, Headers, Request, performance, URL: globalThis.URL,
+        DecompressionStream, CompressionStream, TextEncoder, Uint8Array, TypeError,
+        atob: s => Buffer.from(s, 'base64').toString('binary'),
+        btoa: s => Buffer.from(s, 'binary').toString('base64'),
+        localStorage: fakeLocalStorage,
+        DOMParser: class { parseFromString() { return { getElementById: () => null }; } },
+        setTimeout: () => 1, clearTimeout() {},
+        location: { origin: 'https://dataverseopentools.github.io', protocol: 'https:', hostname: 'dataverseopentools.github.io', host: 'dataverseopentools.github.io', pathname: '/dvot/dvot_host.html', search: '' },
+        document: doc,
+        navigator: { clipboard: { writeText: async () => {} } },
+        addEventListener() {},
+        fetch: async (input, init) => {
+          const urlStr = typeof input === 'string' ? input : String(input?.url || '');
+          if (urlStr === 'tools/manifest.json') return { ok: true, json: async () => manifest };
+          return fetch(input, init);
+        },
+        assert
+      });
+      directCtx.window = directCtx;
+      directCtx.parent = directCtx;
+      vm.runInContext(hostScript.replace(/\binit\(\);\s*$/, ''), directCtx);
+
+      const expFuture = Math.floor(Date.now() / 1000) + 3600;
+      const expPast = Math.floor(Date.now() / 1000) - 300;
+      const validJwt = makeFakeJwt({ aud: mockOrigin, exp: expFuture, upn: 'dev@contoso.com' });
+      const freshJwt = makeFakeJwt({ aud: mockOrigin, exp: expFuture + 3600, upn: 'dev@contoso.com' });
+      const expiredJwt = makeFakeJwt({ aud: mockOrigin, exp: expPast });
+      const wrongAudJwt = makeFakeJwt({ aud: 'https://api.powerplatform.com', exp: expFuture });
+      activeToken = validJwt;
+
+      directCtx.__testInputs = { mockOrigin, validJwt, freshJwt, expiredJwt, wrongAudJwt };
+      await vm.runInContext(`(async () => {
+        const { mockOrigin, validJwt, expiredJwt, wrongAudJwt } = __testInputs;
+
+        assert.strictEqual(normalizeEnvUrl('myorg.crm.dynamics.com/main.aspx'), 'https://myorg.crm.dynamics.com');
+        assert.strictEqual(normalizeEnvUrl('http://remote.example.com'), '');
+        assert.strictEqual(normalizeEnvUrl(mockOrigin), mockOrigin);
+
+        assert.strictEqual(normalizeBearerTokenInput('  Bearer ' + validJwt + '  '), validJwt);
+        assert.strictEqual(normalizeBearerTokenInput(JSON.stringify({ accessToken: validJwt })), validJwt);
+
+        assert.strictEqual(inspectJwtToken(expiredJwt, mockOrigin).expired, true);
+        assert.strictEqual(inspectJwtToken(wrongAudJwt, mockOrigin).audMismatch, true);
+        const goodInfo = inspectJwtToken(validJwt, mockOrigin);
+        assert.strictEqual(goodInfo.validFormat, true);
+        assert.strictEqual(goodInfo.expired, false);
+        assert.strictEqual(goodInfo.audMismatch, false);
+
+        // Reject wrong-audience token in UI before issuing HTTP calls
+        setConnTab('direct');
+        document.getElementById('direct-env-input').value = mockOrigin;
+        document.getElementById('direct-token-input').value = JSON.stringify({ accessToken: wrongAudJwt });
+        await saveProxyUrl();
+        assert.strictEqual(S.directToken, '', 'Wrong-audience token must be rejected before connecting');
+
+        // Valid connection via Direct Tab
+        document.getElementById('direct-token-input').value = 'Bearer ' + validJwt;
+        await saveProxyUrl();
+        assert.strictEqual(S.cfg.authMode, 'direct');
+        assert.strictEqual(S.cfg.directEnvUrl, mockOrigin);
+        assert.strictEqual(S.directToken, validJwt);
+        assert.strictEqual(S.ctx.userName, 'Direct CORS User');
+        assert.strictEqual(S.ctx.environmentId, 'env-direct-cors-1');
+        assert.strictEqual(S.ctx.environmentUrl, mockOrigin);
+        assert.strictEqual(S.ctx.dataverseUrl, mockOrigin);
+        assert(document.getElementById('proxy-btn').textContent.startsWith('🟢 Direct:'), 'Header pill must show Direct connection');
+        assert.strictEqual(document.getElementById('st-conn').textContent, '🟢 Direct CORS');
+
+        // Explicit refresh must keep using static manifest in Direct mode (no /WebResources calls)
+        await discoverTools(true);
+        assert.strictEqual(S.tools.length, ${manifest.length});
+      })()`, directCtx);
+
+      // Security check: JWT never touched localStorage or S.cfg
+      for (const [k, v] of storageMap.entries()) {
+        assert(!v.includes(validJwt), `Bearer token leaked into localStorage key ${k}!`);
+      }
+      assert(!('directToken' in JSON.parse(storageMap.get('dvot_cfg') || '{}')), 'directToken key must never exist in saved config');
+
+      // Frame fetch interception injects Authorization + credentials:'omit' for BOTH relative /api/data/ and full org URLs
+      const capturedFrameFetch = [];
+      await vm.runInContext(`(async () => {
+        const fakeFrame = {
+          contentWindow: {
+            Response, Headers, Request,
+            fetch: async (url, init) => {
+              __captureFetch(typeof url === 'string' ? url : url.url, init);
+              return new Response(JSON.stringify({ value: [{ name: 'Acc1' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+            }
+          }
+        };
+        interceptFrameFetch(fakeFrame, 'tab-direct-1');
+        await fakeFrame.contentWindow.fetch('/api/data/v9.2/accounts?$top=1');
+        await fakeFrame.contentWindow.fetch(__testInputs.mockOrigin + '/api/data/v9.2/accounts?$top=2', {
+          headers: { Prefer: 'odata.include-annotations="*"' }
+        });
+      })()`, Object.assign(directCtx, { __captureFetch: (u, init) => capturedFrameFetch.push({ u, init }) }));
+
+      assert.strictEqual(capturedFrameFetch.length, 2);
+      assert.strictEqual(capturedFrameFetch[0].u, `${mockOrigin}/api/data/v9.2/accounts?$top=1`);
+      assert.strictEqual(capturedFrameFetch[0].init.credentials, 'omit');
+      assert.strictEqual(capturedFrameFetch[0].init.headers.Authorization, `Bearer ${validJwt}`);
+      assert.strictEqual(capturedFrameFetch[1].u, `${mockOrigin}/api/data/v9.2/accounts?$top=2`);
+      assert.strictEqual(capturedFrameFetch[1].init.credentials, 'omit');
+      assert.strictEqual(capturedFrameFetch[1].init.headers.Authorization, `Bearer ${validJwt}`);
+      assert.strictEqual(capturedFrameFetch[1].init.headers.Prefer, 'odata.include-annotations="*"');
+
+      // CORS-masked expired JWT recovery flow (#auth-direct-box)
+      activeToken = freshJwt;
+      await vm.runInContext(`(async () => {
+        const corsFrame = {
+          contentWindow: {
+            Response, Headers, Request,
+            fetch: async (url, init) => {
+              // Simulate Dataverse omitting CORS header on expired token -> browser throws TypeError, succeeds once token refreshed
+              if (init?.headers?.Authorization !== 'Bearer ' + __testInputs.freshJwt) {
+                throw new TypeError('Failed to fetch');
+              }
+              return new Response(JSON.stringify({ value: [{ ok: true }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+            }
+          }
+        };
+        S.directToken = __testInputs.expiredJwt;
+        interceptFrameFetch(corsFrame, 'tab-direct-2');
+        const reqPromise = corsFrame.contentWindow.fetch('/api/data/v9.2/accounts?$top=1');
+        // Wait a tick for auth modal to open cleanly with #auth-direct-box
+        for (let i = 0; i < 5 && !S.authPromptPromise; i++) await Promise.resolve();
+        assert(S.authPromptPromise, 'Expired Direct JWT on CORS TypeError should open #auth-modal');
+        assert.strictEqual(document.getElementById('auth-direct-box').style.display, 'block');
+        document.getElementById('auth-direct-token').value = __testInputs.freshJwt;
+        await retryAuthConnection();
+        const recoveredRes = await reqPromise;
+        assert.strictEqual(recoveredRes.status, 200);
+        const body = await recoveredRes.json();
+        assert.strictEqual(body.value[0].ok, true);
+      })()`, directCtx);
+
+      for (const [k, v] of storageMap.entries()) {
+        assert(!v.includes(freshJwt), `Refreshed Bearer token leaked into localStorage key ${k}!`);
+      }
+      assert(mockApiCalls.length >= 6, 'Expected mock Dataverse API calls across context & reconnect tests');
+      console.log('PASS: Hosted Direct Bearer Token (CORS) validation, zero-storage, frame fetch injection, and expired token reconnect verified');
+    } finally {
+      await new Promise(resolve => corsMockSrv.close(resolve));
+    }
+  }
+
   function reqHttpOn(port, method, p, hdrs = {}) {
     return new Promise((resolve, reject) => {
       const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: hdrs }, res => {

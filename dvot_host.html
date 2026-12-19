@@ -483,6 +483,46 @@
     }
     .modal-doc-links a:hover { text-decoration: underline; }
 
+    /* Connection modal tabs & JWT badge */
+    .conn-tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      background: rgba(128,128,128,0.1); border: 1px solid var(--border);
+      border-radius: 6px; padding: 4px; margin-bottom: 14px;
+    }
+    .conn-tab {
+      border: 1px solid transparent; background: transparent; color: var(--text-secondary);
+      border-radius: 4px; padding: 7px 10px; font-size: 12px; font-weight: 600;
+      cursor: pointer; font-family: inherit; transition: all .15s; text-align: center;
+    }
+    .conn-tab:hover { color: var(--text-primary); background: rgba(128,128,128,0.08); }
+    .conn-tab.active {
+      background: var(--modal-bg); color: var(--accent);
+      border-color: var(--border); box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+    .jwt-badge {
+      display: none; font-size: 11px; font-weight: 600; padding: 4px 8px;
+      border-radius: 4px; margin-top: 6px; line-height: 1.4;
+    }
+    .jwt-badge.ok   { display: block; background: rgba(16,124,16,0.12); color: #107c10; border: 1px solid rgba(16,124,16,0.35); }
+    .jwt-badge.warn { display: block; background: rgba(202,80,16,0.12); color: #ca5010; border: 1px solid rgba(202,80,16,0.35); }
+    .jwt-badge.err  { display: block; background: rgba(209,52,56,0.12); color: #c50f1f; border: 1px solid rgba(209,52,56,0.35); }
+    [data-theme="dark"] .jwt-badge.ok   { color: #6ccb5f; }
+    [data-theme="dark"] .jwt-badge.warn { color: #ffb900; }
+    [data-theme="dark"] .jwt-badge.err  { color: #fca5a5; }
+    .cli-copy-row {
+      display: flex; align-items: center; gap: 6px; margin-top: 4px;
+    }
+    .cli-copy-row code {
+      flex: 1; overflow-x: auto; white-space: nowrap; display: block;
+      padding: 4px 7px; border-radius: 4px; background: rgba(128,128,128,0.12);
+    }
+    .btn-mini {
+      padding: 3px 8px; font-size: 11px; border-radius: 4px; flex-shrink: 0;
+      border: 1px solid var(--border); background: var(--modal-bg);
+      color: var(--text-primary); cursor: pointer; font-family: inherit;
+    }
+    .btn-mini:hover { border-color: var(--accent); color: var(--accent); }
+
     /* ═══════════════════════════════════════════
        TOAST
     ═══════════════════════════════════════════ */
@@ -594,7 +634,7 @@
     <button class="hdr-btn" id="sidebar-toggle" title="Collapse Sidebar to Icons  Ctrl+B">☰</button>
     <div class="header-logo">⚡ DV <em>Open</em> Tools</div>
     <button class="hdr-pill-btn" id="cmd-palette-btn" title="Quick Open Tools &amp; Commands  Ctrl+K">🔍 Quick Open <kbd>Ctrl+K</kbd></button>
-    <button class="hdr-pill-btn" id="proxy-btn" style="display:none;background:rgba(255,165,0,0.22);border-color:rgba(255,165,0,0.5);" title="Configure Local Proxy URL">🔌 Proxy URL</button>
+    <button class="hdr-pill-btn" id="proxy-btn" style="display:none;background:rgba(255,165,0,0.22);border-color:rgba(255,165,0,0.5);" title="Connect to Dataverse (Direct Bearer Token or Local Proxy)">🔑 Connect</button>
     <div class="hdr-sep"></div>
     <div class="header-meta">
       <span class="env" id="hdr-env">Connecting…</span>
@@ -643,7 +683,7 @@
           <h2>Dataverse Open Tools</h2>
           <p>Select a tool from the sidebar, or load a local <strong>.html</strong> tool file.</p>
           <div style="display:flex;gap:10px;pointer-events:auto;">
-            <button class="btn btn-primary e-btn" id="empty-proxy-btn" style="display:none;">🔌 Set Local Proxy URL</button>
+            <button class="btn btn-primary e-btn" id="empty-proxy-btn" style="display:none;">🔑 Connect to Dataverse</button>
             <button class="btn btn-secondary e-btn" id="empty-load-btn">📂 Load from File</button>
           </div>
         </div>
@@ -809,9 +849,9 @@
         </select>
       </div>
       <div class="form-row" id="ext-settings-row" style="display:none;border-top:1px solid var(--border);padding-top:12px;">
-        <label>Local Proxy Server</label>
-        <div class="form-hint" id="ext-settings-summary" style="margin-bottom:8px;">No Proxy URL configured.</div>
-        <button class="btn btn-secondary" type="button" id="cfg-open-proxy-btn">🔌 Configure Proxy URL…</button>
+        <label>Dataverse Connection</label>
+        <div class="form-hint" id="ext-settings-summary" style="margin-bottom:8px;">Not configured.</div>
+        <button class="btn btn-secondary" type="button" id="cfg-open-proxy-btn">🔌 Connection Settings…</button>
       </div>
       <div class="form-row" style="border-top:1px solid var(--border);padding-top:12px;">
         <label>Updates &amp; Installed Versions</label>
@@ -834,6 +874,27 @@
       <h2>🔑 Connection Update Required (401 Unauthorized)</h2>
       <div class="warn-box" id="auth-modal-msg" style="margin-bottom:12px;">
         Your Dataverse session or local proxy Bearer token was rejected (HTTP 401). Pending API calls are paused to avoid repeated failed requests.
+      </div>
+      <div id="auth-direct-box" style="display:none;margin-bottom:12px;">
+        <div class="form-row" style="margin-bottom:10px;">
+          <label>Dataverse Environment URL</label>
+          <input type="url" id="auth-direct-env" placeholder="https://yourorg.crm.dynamics.com">
+        </div>
+        <div class="form-row" style="margin-bottom:6px;">
+          <label>Refreshed Bearer Token (In-Memory Only)</label>
+          <div style="display:flex;gap:6px;">
+            <input type="password" id="auth-direct-token" placeholder="Paste refreshed org-scoped JWT (eyJ...) — never saved to disk" autocomplete="off" spellcheck="false" style="flex:1;">
+            <button type="button" class="btn-mini" id="auth-direct-token-toggle" title="Show or hide token">👁</button>
+          </div>
+          <div id="auth-jwt-status" class="jwt-badge"></div>
+          <div class="resolve-steps">
+            <strong>Acquire a fresh token (~60m lifetime) via Azure CLI:</strong>
+            <div class="cli-copy-row">
+              <code id="auth-az-cmd">az account get-access-token --resource https://yourorg.crm.dynamics.com --query accessToken -o tsv</code>
+              <button type="button" class="btn-mini" id="auth-az-copy">Copy</button>
+            </div>
+          </div>
+        </div>
       </div>
       <div id="auth-proxy-box" style="display:none;margin-bottom:12px;">
         <div class="form-row">
@@ -874,32 +935,73 @@
     </div>
   </div>
 
-  <!-- ══════════════ LOCAL PROXY URL MODAL ══════════════ -->
+  <!-- ══════════════ DATAVERSE CONNECTION MODAL (DIRECT / PROXY) ══════════════ -->
   <div class="overlay" id="proxy-modal">
-    <div class="modal" style="width:560px;">
-      <h2>🔌 Local Proxy Server</h2>
-      <div class="warn-box" id="proxy-mode-banner" style="margin-bottom:14px;">
-        Running outside Power Platform. Point the host to your running local proxy server.
+    <div class="modal" style="width:580px;">
+      <h2 id="proxy-modal-title">🔌 Connect to Dataverse</h2>
+      <div class="warn-box" id="proxy-mode-banner" style="margin-bottom:12px;">
+        Connect directly from HTTPS using an in-memory Bearer token, or route through a Local Proxy server.
       </div>
-      <div class="form-row">
-        <label>Local Proxy URL</label>
-        <input type="url" id="proxy-url-input" placeholder="http://127.0.0.1:8787">
+      <div class="conn-tabs" role="tablist">
+        <button type="button" class="conn-tab active" id="conn-tab-direct" role="tab">🌐 Direct Token (Online HTTPS)</button>
+        <button type="button" class="conn-tab" id="conn-tab-proxy" role="tab">🔌 Local Proxy (127.0.0.1)</button>
+      </div>
+      <div id="conn-pane-direct">
+        <div class="proxy-err-box" id="direct-file-warn" style="margin-top:0;margin-bottom:12px;">
+          <strong>Unavailable on <code>file://</code>:</strong> Browsers send <code>Origin: null</code> from local files, which Dataverse CORS rejects. Open the hosted HTTPS page (<a href="https://dataverseopentools.github.io/dvot/dvot_host.html" target="_blank" rel="noopener noreferrer">dataverseopentools.github.io/dvot/</a>) or switch to the <strong>Local Proxy</strong> tab.
+        </div>
+        <div class="form-row" style="margin-bottom:12px;">
+          <label>Dataverse Environment URL</label>
+          <input type="url" id="direct-env-input" placeholder="https://yourorg.crm.dynamics.com">
+          <div class="form-hint">Saved locally (non-secret) for quick reconnects.</div>
+        </div>
+        <div class="form-row" style="margin-bottom:10px;">
+          <label>Bearer Token (In-Memory Only)</label>
+          <div style="display:flex;gap:6px;">
+            <input type="password" id="direct-token-input" placeholder="Paste org-scoped JWT (eyJ...) — never saved to localStorage/URL" autocomplete="off" spellcheck="false" style="flex:1;">
+            <button type="button" class="btn-mini" id="direct-token-toggle" title="Show or hide token">👁</button>
+          </div>
+          <div id="direct-jwt-status" class="jwt-badge"></div>
+          <div class="form-hint">Accepts raw JWT, <code>Bearer &lt;jwt&gt;</code>, or JSON from <code>az account get-access-token</code>. Cleared when tab closes.</div>
+        </div>
         <div class="resolve-steps">
-          <strong>1. Auth options</strong> <em>(CLI flags override <code>dev-server.config.json</code>; secrets/tokens stay in proxy memory)</em>:<br>
-          <code>--token &lt;jwt&gt;</code> &nbsp;|&nbsp; <code>--client-id &lt;id&gt; --client-secret &lt;secret&gt;</code> &nbsp;|&nbsp; <code>az login</code><br>
-          <strong>2. Start a local proxy</strong> <em>(omit <code>dev-server/</code> for single-script downloads)</em>:<br>
-          <strong>PowerShell:</strong> <code>.\dev-server\dev-server.ps1 -Env https://yourorg.crm.dynamics.com</code><br>
-          <strong>C# (.NET):</strong> <code>dotnet run --project dev-server -- --env https://yourorg.crm.dynamics.com</code><br>
-          <strong>Node.js:</strong> <code>node dev-server/dev-server.js --env https://yourorg.crm.dynamics.com</code>
+          <strong>1. Get an org-scoped token</strong> <em>(Azure CLI or Az PowerShell)</em>:
+          <div class="cli-copy-row">
+            <code id="direct-az-cmd">az account get-access-token --resource https://yourorg.crm.dynamics.com --query accessToken -o tsv</code>
+            <button type="button" class="btn-mini" id="direct-az-copy">Copy</button>
+          </div>
+          <div class="cli-copy-row" style="margin-bottom:6px;">
+            <code id="direct-ps-cmd">(Get-AzAccessToken -ResourceUrl https://yourorg.crm.dynamics.com).Token</code>
+            <button type="button" class="btn-mini" id="direct-ps-copy">Copy</button>
+          </div>
+          <strong>2. Direct CORS notes:</strong> Standard Web API calls (<code>/api/data/vX.Y/*</code>) work directly over HTTPS (~60m token lifetime). Cross-user <code>MSCRMCallerID</code> impersonation, custom <code>/WebResources</code> scans, or Conditional Access/IP blocks may require the <strong>Local Proxy</strong> tab.
           <div class="modal-doc-links">
-            <a href="https://dataverseopentools.github.io/setup/#hosted-proxy" target="_blank" rel="noopener noreferrer">Step-by-Step Proxy Guide &rarr;</a>
-            <a href="https://dataverseopentools.github.io/setup/#troubleshooting" target="_blank" rel="noopener noreferrer">Troubleshooting (401 / CORS / Network) &rarr;</a>
+            <a href="https://dataverseopentools.github.io/setup/#hosted-direct" target="_blank" rel="noopener noreferrer">Direct Token Guide &rarr;</a>
+            <a href="https://dataverseopentools.github.io/setup/#troubleshooting" target="_blank" rel="noopener noreferrer">CORS &amp; 401 Troubleshooting &rarr;</a>
           </div>
         </div>
-        <div id="proxy-modal-err" class="proxy-err-box"></div>
       </div>
+      <div id="conn-pane-proxy" style="display:none;">
+        <div class="form-row">
+          <label>Local Proxy URL</label>
+          <input type="url" id="proxy-url-input" placeholder="http://127.0.0.1:8787">
+          <div class="resolve-steps">
+            <strong>1. Auth options</strong> <em>(CLI flags override <code>dev-server.config.json</code>; secrets/tokens stay in proxy memory)</em>:<br>
+            <code>--token &lt;jwt&gt;</code> &nbsp;|&nbsp; <code>--client-id &lt;id&gt; --client-secret &lt;secret&gt;</code> &nbsp;|&nbsp; <code>az login</code><br>
+            <strong>2. Start a local proxy</strong> <em>(omit <code>dev-server/</code> for single-script downloads)</em>:<br>
+            <strong>PowerShell:</strong> <code>.\dev-server\dev-server.ps1 -Env https://yourorg.crm.dynamics.com</code><br>
+            <strong>C# (.NET):</strong> <code>dotnet run --project dev-server -- --env https://yourorg.crm.dynamics.com</code><br>
+            <strong>Node.js:</strong> <code>node dev-server/dev-server.js --env https://yourorg.crm.dynamics.com</code>
+            <div class="modal-doc-links">
+              <a href="https://dataverseopentools.github.io/setup/#hosted-proxy" target="_blank" rel="noopener noreferrer">Step-by-Step Proxy Guide &rarr;</a>
+              <a href="https://dataverseopentools.github.io/setup/#troubleshooting" target="_blank" rel="noopener noreferrer">Troubleshooting (401 / CORS / Network) &rarr;</a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="proxy-modal-err" class="proxy-err-box"></div>
       <div class="modal-footer" style="justify-content:space-between;">
-        <button class="btn btn-secondary" id="proxy-clear" style="color:#d13438;">Clear URL</button>
+        <button class="btn btn-secondary" id="proxy-clear" style="color:#d13438;">Disconnect / Clear</button>
         <div style="display:flex;gap:8px;">
           <button class="btn btn-secondary" id="proxy-cancel">Cancel</button>
           <button class="btn btn-primary" id="proxy-save">Test &amp; Connect</button>
@@ -1187,9 +1289,11 @@
 
     /* ─── State ──────────────────────────────────────────────── */
     const S = {
-      cfg: { prefix: 'dvot_', apiVersion: '9.2', tabLimit: 5, theme: 'light', securityPolicy: 'SAFE', proxyUrl: '' },
+      cfg: { prefix: 'dvot_', apiVersion: '9.2', tabLimit: 5, theme: 'light', securityPolicy: 'SAFE', proxyUrl: '', authMode: 'proxy', directEnvUrl: '' },
       runtimeMode: HOST_RUNTIME,
       isExternalMode: IS_EXTERNAL_MODE,
+      directToken: '', // In-memory only: NEVER persisted to localStorage, sessionStorage, or URLs
+      modalConnTab: 'proxy',
       proxyTargetHost: '',
       proxyTargetUrl: '',
       proxyReadOnly: false,
@@ -1218,8 +1322,120 @@
       pendingLaunchToolId: new URLSearchParams(location.search).get('tool') || '',
     };
 
+    function isDirectMode() {
+      return S.isExternalMode && S.cfg.authMode === 'direct';
+    }
+
+    function normalizeEnvUrl(raw) {
+      let s = (raw || '').trim();
+      if (!s) return '';
+      if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = 'https://' + s;
+      try {
+        const u = new URL(s);
+        if (u.protocol === 'https:') return u.origin;
+        if (u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost')) return u.origin;
+        return '';
+      } catch {
+        return '';
+      }
+    }
+
+    function normalizeBearerTokenInput(raw) {
+      let s = String(raw || '').trim();
+      if (!s) return '';
+      if (s.startsWith('{')) {
+        try {
+          const obj = JSON.parse(s);
+          if (typeof obj?.accessToken === 'string') s = obj.accessToken.trim();
+        } catch {}
+      }
+      return s.replace(/^Bearer\s+/i, '').trim();
+    }
+
+    function inspectJwtToken(rawToken, targetOrigin = '') {
+      const clean = normalizeBearerTokenInput(rawToken);
+      if (!clean) return { empty: true, validFormat: false, expired: false, audMismatch: false, summary: '', level: '' };
+      const parts = clean.split('.');
+      if (parts.length !== 3) {
+        return {
+          empty: false, validFormat: false, expired: false, audMismatch: false,
+          level: 'err', summary: 'Expected 3-part JWT (header.payload.signature).'
+        };
+      }
+      let payload = null;
+      try {
+        const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const pad = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+        payload = JSON.parse(atob(pad));
+      } catch {
+        return {
+          empty: false, validFormat: false, expired: false, audMismatch: false,
+          level: 'err', summary: 'Could not decode JWT payload (check copied token).'
+        };
+      }
+      const nowSec = Math.floor(Date.now() / 1000);
+      const exp = typeof payload.exp === 'number' ? payload.exp : null;
+      const expiresInSec = exp !== null ? (exp - nowSec) : null;
+      const expired = expiresInSec !== null && expiresInSec <= 0;
+      const aud = typeof payload.aud === 'string' ? payload.aud.replace(/\/+$/, '') : '';
+      let audMismatch = false;
+      const cleanTarget = normalizeEnvUrl(targetOrigin);
+      if (aud && cleanTarget && /^https?:\/\//i.test(aud)) {
+        try {
+          if (new URL(aud).origin.toLowerCase() !== new URL(cleanTarget).origin.toLowerCase()) {
+            audMismatch = true;
+          }
+        } catch {}
+      }
+      const principal = payload.upn || payload.unique_name || payload.preferred_username || payload.name || payload.appid || '';
+      const timeTxt = expiresInSec === null
+        ? 'no exp claim'
+        : expired
+          ? `expired ${Math.max(1, Math.round(-expiresInSec / 60))}m ago`
+          : `~${Math.max(1, Math.round(expiresInSec / 60))}m remaining`;
+      if (expired) {
+        return {
+          empty: false, validFormat: true, expired: true, audMismatch, aud, principal, expiresInSec,
+          level: 'err', summary: `JWT ${timeTxt}. Acquire a fresh token before connecting.`
+        };
+      }
+      if (audMismatch) {
+        return {
+          empty: false, validFormat: true, expired: false, audMismatch: true, aud, principal, expiresInSec,
+          level: 'err', summary: `Audience mismatch: token aud is ${aud} (expected ${cleanTarget}).`
+        };
+      }
+      const bits = ['✓ JWT valid', timeTxt];
+      if (principal) bits.push(principal);
+      if (aud) bits.push(`aud: ${aud}`);
+      return {
+        empty: false, validFormat: true, expired: false, audMismatch: false, aud, principal, expiresInSec,
+        level: expiresInSec !== null && expiresInSec < 300 ? 'warn' : 'ok',
+        summary: bits.join(' · ')
+      };
+    }
+
+    function persistCfg() {
+      // Explicit allow-list ensures secret tokens can never be serialized to storage
+      const clean = {
+        prefix: S.cfg.prefix || 'dvot_',
+        apiVersion: S.cfg.apiVersion || '9.2',
+        tabLimit: S.cfg.tabLimit || 5,
+        theme: S.cfg.theme || 'light',
+        securityPolicy: S.cfg.securityPolicy || 'SAFE',
+        proxyUrl: normalizeProxyUrl(S.cfg.proxyUrl) || '',
+        authMode: S.cfg.authMode === 'direct' ? 'direct' : 'proxy',
+        directEnvUrl: normalizeEnvUrl(S.cfg.directEnvUrl) || ''
+      };
+      S.cfg = clean;
+      ls.set('cfg', clean);
+    }
+
     function getApiBaseUrl() {
       if (!S.isExternalMode) return location.origin;
+      if (isDirectMode()) {
+        return S.directToken ? normalizeEnvUrl(S.cfg.directEnvUrl) : '';
+      }
       return normalizeProxyUrl(S.cfg.proxyUrl);
     }
 
@@ -1274,9 +1490,34 @@
     }
 
     /* ─── Dataverse API fetch ────────────────────────────────── */
+    function isLikelyCorsOrExpiredNetworkError(err) {
+      if (!err) return false;
+      const msg = String(err.message || err || '').toLowerCase();
+      return err.name === 'TypeError' || msg.includes('failed to fetch') || msg.includes('networkerror') || msg.includes('load failed');
+    }
+
+    function hasImpersonationHeader(hdrs) {
+      if (!hdrs) return false;
+      if (typeof hdrs.has === 'function') return hdrs.has('mscrmcallerid') || hdrs.has('callerobjectid');
+      if (Array.isArray(hdrs)) return hdrs.some(([k]) => /^(mscrmcallerid|callerobjectid)$/i.test(String(k)));
+      return Object.keys(hdrs).some(k => /^(mscrmcallerid|callerobjectid)$/i.test(k));
+    }
+
+    function explainDirectNetworkError(targetUrl, hadImpersonation = false) {
+      const target = targetUrl || S.cfg.directEnvUrl || 'Dataverse';
+      if (hadImpersonation) {
+        return `Direct CORS preflight likely blocked custom impersonation header (MSCRMCallerID) against ${target}. Switch to Local Proxy for cross-user impersonation.`;
+      }
+      return `Cross-origin request to ${target} failed or was blocked by CORS. Common causes: expired/invalid Bearer token (Dataverse 401 responses omit CORS headers), wrong org URL, or Conditional Access/network block.`;
+    }
+
     function dvUrl(path) {
       const base = getApiBaseUrl();
-      if (!base) throw new Error('Local Proxy URL is not configured.');
+      if (!base) {
+        throw new Error(isDirectMode()
+          ? 'Direct Dataverse connection is not active (missing Environment URL or Bearer token).'
+          : 'Local Proxy URL is not configured.');
+      }
       return `${base}/api/data/v${S.cfg.apiVersion}${path}`;
     }
     async function dv(path, opts = {}) {
@@ -1290,11 +1531,34 @@
         }
       }
 
-      const r = await fetch(dvUrl(path), {
-        ...fetchInit,
-        headers: { 'OData-MaxVersion': '4.0', 'OData-Version': '4.0',
-                   'Accept': 'application/json', 'Content-Type': 'application/json', ...fetchInit.headers }
-      });
+      const direct = isDirectMode();
+      const headers = {
+        'OData-MaxVersion': '4.0',
+        'OData-Version': '4.0',
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+        ...(direct ? { 'Authorization': `Bearer ${S.directToken}` } : {}),
+        ...fetchInit.headers
+      };
+      const reqOpts = { ...fetchInit, headers };
+      if (direct) reqOpts.credentials = 'omit';
+
+      let r;
+      try {
+        r = await fetch(dvUrl(path), reqOpts);
+      } catch (netErr) {
+        if (direct && isLikelyCorsOrExpiredNetworkError(netErr)) {
+          const jwtInfo = inspectJwtToken(S.directToken, getApiBaseUrl());
+          if (jwtInfo.expired && !bypassAuthGate && !_authRetried) {
+            const reconnected = await handleUnauthorizedResponse('Bearer token expired (401/CORS) — paste a fresh token to continue.');
+            if (reconnected) return dv(path, { ...opts, _authRetried: true });
+          }
+          const corsErr = new Error(explainDirectNetworkError(getApiBaseUrl(), hasImpersonationHeader(headers)));
+          corsErr.isCorsOrNetwork = true;
+          throw corsErr;
+        }
+        throw netErr;
+      }
 
       if (r.status === 401) {
         const errJson = await r.json().catch(() => ({}));
@@ -1336,29 +1600,35 @@
       const { bypassAuthGate = false } = opts;
       const base = getApiBaseUrl();
       if (S.isExternalMode) {
-        if (!base) throw new Error('Local Proxy URL is not configured.');
+        if (!base) {
+          throw new Error(isDirectMode()
+            ? 'Direct Dataverse connection is not configured.'
+            : 'Local Proxy URL is not configured.');
+        }
         S.proxyTargetHost = '';
         S.proxyTargetUrl = '';
         S.proxyReadOnly = false;
         S.proxyMinPolicy = '';
         S.proxyActiveProfile = '';
-        try {
-          const stRes = await fetch(`${base}/_proxy/status`, { cache: 'no-store' });
-          if (stRes.ok) {
-            const st = await stRes.json();
-            S.proxyTargetHost = st.targetHost || '';
-            S.proxyTargetUrl = st.targetUrl || '';
-            S.proxyReadOnly = Boolean(st.readOnly);
-            const stPol = String(st.minSecurityPolicy || '').toUpperCase();
-            S.proxyMinPolicy = ['AUDIT', 'SAFE', 'STRICT'].includes(stPol) ? stPol : '';
-            S.proxyActiveProfile = st.activeProfile || '';
-            const enforced = clampPolicyToFloor(S.cfg.securityPolicy, S.proxyMinPolicy);
-            if (enforced !== S.cfg.securityPolicy) {
-              S.cfg.securityPolicy = enforced;
-              if (enforced === 'STRICT') S.alwaysAllowedTabs.clear();
+        if (!isDirectMode()) {
+          try {
+            const stRes = await fetch(`${base}/_proxy/status`, { cache: 'no-store' });
+            if (stRes.ok) {
+              const st = await stRes.json();
+              S.proxyTargetHost = st.targetHost || '';
+              S.proxyTargetUrl = st.targetUrl || '';
+              S.proxyReadOnly = Boolean(st.readOnly);
+              const stPol = String(st.minSecurityPolicy || '').toUpperCase();
+              S.proxyMinPolicy = ['AUDIT', 'SAFE', 'STRICT'].includes(stPol) ? stPol : '';
+              S.proxyActiveProfile = st.activeProfile || '';
+              const enforced = clampPolicyToFloor(S.cfg.securityPolicy, S.proxyMinPolicy);
+              if (enforced !== S.cfg.securityPolicy) {
+                S.cfg.securityPolicy = enforced;
+                if (enforced === 'STRICT') S.alwaysAllowedTabs.clear();
+              }
             }
-          }
-        } catch {}
+          } catch {}
+        }
       }
 
       const who = await dv('/WhoAmI', { bypassAuthGate });
@@ -1418,6 +1688,7 @@
 
       const proxyBtn = document.getElementById('proxy-btn');
       const emptyProxyBtn = document.getElementById('empty-proxy-btn');
+      const direct = isDirectMode();
       if (S.isExternalMode) {
         const pUrl = getApiBaseUrl();
         proxyBtn.style.display = 'inline-flex';
@@ -1426,20 +1697,27 @@
           proxyBtn.style.background = 'rgba(209,52,56,0.35)';
           proxyBtn.style.borderColor = 'rgba(255,107,107,0.75)';
         } else {
-          proxyBtn.textContent = ok && pUrl ? `🟢 Proxy: ${new URL(pUrl).host}` : '🔌 Proxy URL';
+          if (ok && pUrl) {
+            proxyBtn.textContent = `${direct ? '🟢 Direct' : '🟢 Proxy'}: ${new URL(pUrl).host}`;
+          } else {
+            proxyBtn.textContent = S.runtimeMode === 'local_file' ? '🔌 Proxy URL' : '🔑 Connect';
+          }
           proxyBtn.style.background = ok ? 'rgba(16,124,16,0.3)' : 'rgba(255,165,0,0.22)';
           proxyBtn.style.borderColor = ok ? 'rgba(87,179,94,0.6)' : 'rgba(255,165,0,0.5)';
         }
-        if (emptyProxyBtn) emptyProxyBtn.style.display = (ok && !S.authExpired) ? 'none' : 'inline-flex';
+        if (emptyProxyBtn) {
+          emptyProxyBtn.style.display = (ok && !S.authExpired) ? 'none' : 'inline-flex';
+          emptyProxyBtn.textContent = S.runtimeMode === 'local_file' ? '🔌 Set Local Proxy URL' : '🔑 Connect to Dataverse';
+        }
       }
 
-      document.getElementById('hdr-env').textContent   = S.authExpired ? '🔑 Auth Required (401)' : (ok ? host : (S.isExternalMode ? (S.tools.length ? 'Preview Mode (./tools)' : 'Proxy Not Connected') : 'Connection failed'));
+      document.getElementById('hdr-env').textContent   = S.authExpired ? '🔑 Auth Required (401)' : (ok ? host : (S.isExternalMode ? (S.tools.length ? 'Preview Mode (./tools)' : 'Not Connected') : 'Connection failed'));
       document.getElementById('hdr-user').textContent  = S.ctx?.userName || '—';
       document.getElementById('st-api').textContent    = `API v${S.cfg.apiVersion}`;
       document.getElementById('st-env').textContent    = host;
       document.getElementById('st-conn').textContent   = S.authExpired
         ? '🔑 Auth Expired (401)'
-        : (ok ? '🟢 Connected' : (S.isExternalMode && !getApiBaseUrl() ? (S.tools.length ? '🟡 Preview (No Proxy)' : '🟡 Needs Proxy URL') : '🔴 Error'));
+        : (ok ? (direct ? '🟢 Direct CORS' : '🟢 Connected') : (S.isExternalMode && !getApiBaseUrl() ? (S.tools.length ? '🟡 Preview (Not Connected)' : '🟡 Needs Connection') : '🔴 Error'));
       document.getElementById('st-conn').title         = S.authExpired ? 'Session / Bearer token rejected (401) — click to update connection' : 'Connection Status';
       // Show storage backend in status bar
       const storeLabels = { localStorage: '💾 Persistent', sessionStorage: '💾 Session', memory: '⚠️ No Storage' };
@@ -1562,11 +1840,14 @@
       }
 
       // 3. Hosted Workbench / local repo mode: load adjacent ./tools/manifest.json without hitting Dataverse on start
-      if (S.isExternalMode && !force) {
+      //    (In Direct Bearer Token mode, always use local manifest instead of cross-origin /WebResources/*.html)
+      if (S.isExternalMode && (!force || isDirectMode())) {
+        if (force && isDirectMode()) S.externalHtmlCache.clear();
         const staticTools = await discoverStaticFolderTools();
         if (staticTools.length) {
           S.tools = mergeDiscoveredTools([...embeddedTools, ...staticTools]);
           renderSidebar();
+          if (force && isDirectMode()) toast('Reloaded hosted tool catalog (Direct CORS skips /WebResources scans).', 'info');
           return;
         }
       }
@@ -1650,7 +1931,7 @@
 
     async function fetchToolHtml(wrName, source = '') {
       const base = getApiBaseUrl();
-      if (source === 'static_folder' || (S.isExternalMode && !base)) {
+      if (source === 'static_folder' || (S.isExternalMode && (!base || isDirectMode()))) {
         if (location.protocol === 'file:') return null;
         const sr = await fetch(`tools/${wrName}`, { cache: 'no-store' });
         if (!sr.ok) return null;
@@ -2422,19 +2703,34 @@
       const errEl = document.getElementById('auth-modal-err');
       if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
 
+      const directBox = document.getElementById('auth-direct-box');
       const proxyBox = document.getElementById('auth-proxy-box');
       const ppBox = document.getElementById('auth-pp-box');
       const openProxyBtn = document.getElementById('auth-open-proxy-btn');
       const reloadBtn = document.getElementById('auth-reload-btn');
       const proxyInp = document.getElementById('auth-proxy-input');
+      const authDirectEnv = document.getElementById('auth-direct-env');
+      const authDirectToken = document.getElementById('auth-direct-token');
 
-      if (S.isExternalMode) {
+      if (isDirectMode()) {
+        if (directBox) directBox.style.display = 'block';
+        if (proxyBox) proxyBox.style.display = 'none';
+        if (ppBox) ppBox.style.display = 'none';
+        if (openProxyBtn) { openProxyBtn.textContent = '🔌 Switch Connection Mode'; openProxyBtn.style.display = 'inline-flex'; }
+        if (reloadBtn) reloadBtn.style.display = 'none';
+        if (authDirectEnv) authDirectEnv.value = S.cfg.directEnvUrl || '';
+        if (authDirectToken) authDirectToken.value = '';
+        updateAuthJwtStatus();
+        setTimeout(() => authDirectToken?.focus(), 20);
+      } else if (S.isExternalMode) {
+        if (directBox) directBox.style.display = 'none';
         if (proxyBox) proxyBox.style.display = 'block';
         if (ppBox) ppBox.style.display = 'none';
-        if (openProxyBtn) openProxyBtn.style.display = 'inline-flex';
+        if (openProxyBtn) { openProxyBtn.textContent = '🔌 Connection Settings'; openProxyBtn.style.display = 'inline-flex'; }
         if (reloadBtn) reloadBtn.style.display = 'none';
         if (proxyInp) proxyInp.value = getApiBaseUrl() || 'http://127.0.0.1:8787';
       } else {
+        if (directBox) directBox.style.display = 'none';
         if (proxyBox) proxyBox.style.display = 'none';
         if (ppBox) ppBox.style.display = 'block';
         if (openProxyBtn) openProxyBtn.style.display = 'none';
@@ -2465,10 +2761,48 @@
       return openAuthReconnectModal(S.authErrorMsg);
     }
 
+    function updateAuthJwtStatus() {
+      const envRaw = document.getElementById('auth-direct-env')?.value || '';
+      const envUrl = normalizeEnvUrl(envRaw);
+      const tokRaw = document.getElementById('auth-direct-token')?.value || '';
+      const info = inspectJwtToken(tokRaw, envUrl || S.cfg.directEnvUrl);
+      const badge = document.getElementById('auth-jwt-status');
+      if (badge) {
+        badge.className = `jwt-badge${info.level ? ' ' + info.level : ''}`;
+        badge.textContent = info.summary || '';
+      }
+      const cmd = document.getElementById('auth-az-cmd');
+      if (cmd) {
+        const displayOrg = envUrl || S.cfg.directEnvUrl || 'https://yourorg.crm.dynamics.com';
+        cmd.textContent = `az account get-access-token --resource ${displayOrg} --query accessToken -o tsv`;
+      }
+    }
+
     async function retryAuthConnection() {
       const btn = document.getElementById('auth-retry-btn');
       const errEl = document.getElementById('auth-modal-err');
-      if (S.isExternalMode) {
+      if (isDirectMode()) {
+        const envUrl = normalizeEnvUrl(document.getElementById('auth-direct-env')?.value || S.cfg.directEnvUrl);
+        if (!envUrl) {
+          if (errEl) { errEl.textContent = 'Enter a valid https:// Dataverse Environment URL.'; errEl.style.display = 'block'; }
+          return;
+        }
+        const cleanedTok = normalizeBearerTokenInput(document.getElementById('auth-direct-token')?.value || '');
+        if (!cleanedTok) {
+          if (errEl) { errEl.textContent = 'Paste a refreshed Bearer token first.'; errEl.style.display = 'block'; }
+          return;
+        }
+        const jwtInfo = inspectJwtToken(cleanedTok, envUrl);
+        if (!jwtInfo.validFormat || jwtInfo.expired || jwtInfo.audMismatch) {
+          if (errEl) { errEl.textContent = jwtInfo.summary || 'Invalid Bearer token.'; errEl.style.display = 'block'; }
+          return;
+        }
+        S.cfg.directEnvUrl = envUrl;
+        S.directToken = cleanedTok;
+        S.externalHtmlCache.clear();
+        S.bundleHtmlCache.clear();
+        persistCfg();
+      } else if (S.isExternalMode) {
         const rawUrl = document.getElementById('auth-proxy-input')?.value || '';
         const normalized = normalizeProxyUrl(rawUrl);
         if (!normalized) {
@@ -2479,7 +2813,7 @@
           S.cfg.proxyUrl = normalized;
           S.externalHtmlCache.clear();
           S.bundleHtmlCache.clear();
-          ls.set('cfg', S.cfg);
+          persistCfg();
         }
       }
       if (btn) { btn.disabled = true; btn.textContent = 'Testing…'; }
@@ -2595,22 +2929,83 @@
             }
 
             let fetchArgs = arguments;
+            const mergeHdrsObj = (reqHdrs, initHdrs) => {
+              const out = {};
+              const copyInto = h => {
+                if (!h) return;
+                if (typeof h.forEach === 'function') h.forEach((v, k) => { out[k] = v; });
+                else if (Array.isArray(h)) h.forEach(([k, v]) => { if (k != null) out[String(k)] = String(v); });
+                else if (typeof h === 'object') Object.entries(h).forEach(([k, v]) => { if (v !== undefined) out[k] = String(v); });
+              };
+              copyInto(reqHdrs);
+              copyInto(initHdrs);
+              return out;
+            };
+
             const buildProxiedArgs = () => {
               let outArgs = fetchArgs;
               const base = getApiBaseUrl();
+              const direct = isDirectMode();
+              const hdrSource = mergeHdrsObj(
+                (typeof input === 'object' && input && input.headers) ? input.headers : null,
+                init?.headers
+              );
+              const hadImpersonation = hasImpersonationHeader(hdrSource);
+
+              let targetUrl = '';
+              let needsRewrite = false;
               if (S.isExternalMode && base && base !== location.origin) {
-                if (typeof input === 'string' && input.startsWith('/api/data/v')) {
-                  outArgs = [`${base}${input}`, init];
+                if (typeof input === 'string') {
+                  if (input.startsWith('/api/data/v')) {
+                    targetUrl = `${base}${input}`;
+                    needsRewrite = true;
+                  } else {
+                    try {
+                      const u = new URL(input);
+                      if (u.pathname.startsWith('/api/data/v') && (u.origin === location.origin || u.origin === 'null')) {
+                        targetUrl = `${base}${u.pathname}${u.search}`;
+                        needsRewrite = true;
+                      } else {
+                        targetUrl = input;
+                      }
+                    } catch { targetUrl = input; }
+                  }
                 } else if (typeof input === 'object' && input && typeof input.url === 'string') {
                   try {
                     const u = new URL(input.url);
                     if (u.pathname.startsWith('/api/data/v') && (u.origin === location.origin || u.origin === 'null')) {
-                      outArgs = [new (win.Request || Request)(`${base}${u.pathname}${u.search}`, input), init];
+                      targetUrl = `${base}${u.pathname}${u.search}`;
+                      needsRewrite = true;
+                    } else {
+                      targetUrl = input.url;
                     }
-                  } catch {}
+                  } catch { targetUrl = input.url; }
                 }
               }
-              return outArgs;
+
+              if (!direct) {
+                if (needsRewrite) {
+                  if (typeof input === 'string') {
+                    outArgs = [targetUrl, init];
+                  } else {
+                    outArgs = [new (win.Request || Request)(targetUrl, input), init];
+                  }
+                }
+                return { args: outArgs, hadImpersonation };
+              }
+
+              // Direct Bearer Token mode: ALWAYS inject Authorization & credentials:'omit' (even when DV.fetch passed full org URL)
+              const mergedHdrs = { ...hdrSource, 'Authorization': `Bearer ${S.directToken}` };
+              const nextInit = { ...(init || {}), headers: mergedHdrs, credentials: 'omit' };
+              if (typeof input === 'string') {
+                outArgs = [targetUrl || input, nextInit];
+              } else if (typeof input === 'object' && input && typeof input.url === 'string') {
+                const reqArg = needsRewrite ? new (win.Request || Request)(targetUrl, input) : input;
+                outArgs = [reqArg, nextInit];
+              } else {
+                outArgs = [input, nextInit];
+              }
+              return { args: outArgs, hadImpersonation };
             };
 
             const makeSyntheticAuthResp = (msg) => {
@@ -2638,24 +3033,49 @@
 
             const apiBase = getApiBaseUrl();
             if (S.isExternalMode && !apiBase) {
-              const errMsg = 'Local Proxy URL is not configured. Click "🔌 Proxy URL" in the header to connect to Dataverse.';
+              const errMsg = isDirectMode()
+                ? 'Direct Dataverse Bearer token is missing or cleared. Click "🔑 Connect" in the header to reconnect.'
+                : 'Local Proxy URL is not configured. Click "🔑 Connect" in the header to connect to Dataverse.';
               recordNetworkLog({
                 id: uid(), tabId, toolName, toolIcon,
                 method: methUpper, path: displayPath, url: urlStr,
-                status: 503, statusText: 'Proxy URL Not Configured',
+                status: 503, statusText: isDirectMode() ? 'Direct Token Required' : 'Proxy URL Not Configured',
                 latency: 0, headers: {}, body: init?.body || null,
                 policy: S.cfg.securityPolicy, timestamp: new Date()
               });
               const ResponseClass = win.Response || Response;
-              return new ResponseClass(JSON.stringify({ error: { code: 'PROXY_REQUIRED', message: errMsg } }), {
-                status: 503, statusText: 'Proxy URL Not Configured',
+              return new ResponseClass(JSON.stringify({ error: { code: isDirectMode() ? 'DIRECT_TOKEN_REQUIRED' : 'PROXY_REQUIRED', message: errMsg } }), {
+                status: 503, statusText: isDirectMode() ? 'Direct Token Required' : 'Proxy URL Not Configured',
                 headers: { 'Content-Type': 'application/json' }
               });
             }
 
             const t0 = performance.now();
+            let lastBuilt = buildProxiedArgs();
             try {
-              let res = await originalFetch.apply(win, buildProxiedArgs());
+              let res;
+              try {
+                res = await originalFetch.apply(win, lastBuilt.args);
+              } catch (netErr) {
+                if (isDirectMode() && isLikelyCorsOrExpiredNetworkError(netErr)) {
+                  const jwtInfo = inspectJwtToken(S.directToken, apiBase);
+                  if (jwtInfo.expired) {
+                    const reconnected = await handleUnauthorizedResponse('Bearer token expired (CORS/401) — paste a fresh token to continue.');
+                    if (reconnected) {
+                      lastBuilt = buildProxiedArgs();
+                      res = await originalFetch.apply(win, lastBuilt.args);
+                    } else {
+                      res = makeSyntheticAuthResp('401 Unauthorized — Bearer token expired and reconnect was paused.');
+                    }
+                  } else {
+                    const corsErr = new Error(explainDirectNetworkError(apiBase, lastBuilt.hadImpersonation));
+                    corsErr.isCorsOrNetwork = true;
+                    throw corsErr;
+                  }
+                } else {
+                  throw netErr;
+                }
+              }
               if (res.status === 401) {
                 let errTxt = `${res.status} ${res.statusText || 'Unauthorized'}`;
                 try {
@@ -2664,7 +3084,8 @@
                 } catch {}
                 const reconnected = await handleUnauthorizedResponse(errTxt);
                 if (reconnected) {
-                  res = await originalFetch.apply(win, buildProxiedArgs());
+                  lastBuilt = buildProxiedArgs();
+                  res = await originalFetch.apply(win, lastBuilt.args);
                 }
               }
 
@@ -2753,8 +3174,11 @@
       }
       if (S.isExternalMode && !getApiBaseUrl()) {
         postToTool(frame, 'API_RESPONSE', {
-          reqId, ok: false, status: 503, statusText: 'Proxy URL Not Configured',
-          error: 'Local Proxy URL is not configured. Click "🔌 Proxy URL" in the header to connect.'
+          reqId, ok: false, status: 503,
+          statusText: isDirectMode() ? 'Direct Token Required' : 'Proxy URL Not Configured',
+          error: isDirectMode()
+            ? 'Direct Dataverse Bearer token is missing or cleared. Click "🔑 Connect" in the header to connect.'
+            : 'Local Proxy URL is not configured. Click "🔑 Connect" in the header to connect.'
         });
         return;
       }
@@ -2762,21 +3186,52 @@
       let url = dvUrl(path);
 
       try {
-        const fetchOpts = {
-          method: methUpper,
-          headers: {
-            'OData-MaxVersion': '4.0',
-            'OData-Version':    '4.0',
-            'Accept':           'application/json',
-            'Content-Type':     'application/json',
-            ...headers
+        const direct = isDirectMode();
+        const buildFetchOpts = () => {
+          const directNow = isDirectMode();
+          const opts = {
+            method: methUpper,
+            headers: {
+              'OData-MaxVersion': '4.0',
+              'OData-Version':    '4.0',
+              'Accept':           'application/json',
+              'Content-Type':     'application/json',
+              ...(directNow ? { 'Authorization': `Bearer ${S.directToken}` } : {}),
+              ...headers
+            }
+          };
+          if (directNow) opts.credentials = 'omit';
+          if (body && methUpper !== 'GET' && methUpper !== 'HEAD') {
+            opts.body = typeof body === 'string' ? body : JSON.stringify(body);
           }
+          return opts;
         };
-        if (body && methUpper !== 'GET' && methUpper !== 'HEAD') {
-          fetchOpts.body = typeof body === 'string' ? body : JSON.stringify(body);
-        }
 
-        let res = await fetch(url, fetchOpts);
+        let fetchOpts = buildFetchOpts();
+        let res;
+        try {
+          res = await fetch(url, fetchOpts);
+        } catch (netErr) {
+          if (direct && isLikelyCorsOrExpiredNetworkError(netErr)) {
+            const jwtInfo = inspectJwtToken(S.directToken, getApiBaseUrl());
+            if (jwtInfo.expired) {
+              const reconnected = await handleUnauthorizedResponse('Bearer token expired (CORS/401) — paste a fresh token to continue.');
+              if (reconnected) {
+                url = dvUrl(path);
+                fetchOpts = buildFetchOpts();
+                res = await fetch(url, fetchOpts);
+              } else {
+                const pauseErr = new Error('401 Unauthorized — Bearer token expired and connection paused.');
+                pauseErr.status = 401;
+                throw pauseErr;
+              }
+            } else {
+              throw new Error(explainDirectNetworkError(getApiBaseUrl(), hasImpersonationHeader(fetchOpts.headers)));
+            }
+          } else {
+            throw netErr;
+          }
+        }
         if (res.status === 401) {
           let errTxt = `${res.status} ${res.statusText || 'Unauthorized'}`;
           try {
@@ -2786,6 +3241,7 @@
           const reconnected = await handleUnauthorizedResponse(errTxt);
           if (reconnected) {
             url = dvUrl(path);
+            fetchOpts = buildFetchOpts();
             res = await fetch(url, fetchOpts);
           }
         }
@@ -3224,7 +3680,54 @@
       } catch { return null; }
     }
 
-    /* ─── External Proxy Modal ───────────────────────────────── */
+    /* ─── External Connection Modal (Direct Token / Local Proxy) */
+    function setConnTab(tab) {
+      const next = (tab === 'proxy') ? 'proxy' : 'direct';
+      S.modalConnTab = next;
+      const tDirect = document.getElementById('conn-tab-direct');
+      const tProxy  = document.getElementById('conn-tab-proxy');
+      const pDirect = document.getElementById('conn-pane-direct');
+      const pProxy  = document.getElementById('conn-pane-proxy');
+      if (tDirect) tDirect.classList.toggle('active', next === 'direct');
+      if (tProxy)  tProxy.classList.toggle('active', next === 'proxy');
+      if (pDirect) pDirect.style.display = next === 'direct' ? 'block' : 'none';
+      if (pProxy)  pProxy.style.display  = next === 'proxy'  ? 'block' : 'none';
+      setProxyModalError('');
+      if (next === 'direct') {
+        const fw = document.getElementById('direct-file-warn');
+        if (fw) fw.style.display = S.runtimeMode === 'local_file' ? 'block' : 'none';
+        updateDirectModalState();
+      }
+    }
+
+    function updateDirectModalState() {
+      const envRaw = document.getElementById('direct-env-input')?.value || '';
+      const envUrl = normalizeEnvUrl(envRaw);
+      const tokRaw = document.getElementById('direct-token-input')?.value || '';
+      const info = inspectJwtToken(tokRaw, envUrl || S.cfg.directEnvUrl);
+      const badge = document.getElementById('direct-jwt-status');
+      if (badge) {
+        badge.className = `jwt-badge${info.level ? ' ' + info.level : ''}`;
+        badge.textContent = info.summary || '';
+      }
+      const displayOrg = envUrl || S.cfg.directEnvUrl || 'https://yourorg.crm.dynamics.com';
+      const azCmd = document.getElementById('direct-az-cmd');
+      const psCmd = document.getElementById('direct-ps-cmd');
+      if (azCmd) azCmd.textContent = `az account get-access-token --resource ${displayOrg} --query accessToken -o tsv`;
+      if (psCmd) psCmd.textContent = `(Get-AzAccessToken -ResourceUrl ${displayOrg}).Token`;
+    }
+
+    async function copyBtnCommand(btn, text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        const orig = btn.textContent;
+        btn.textContent = '✓ Copied';
+        setTimeout(() => { btn.textContent = orig; }, 1600);
+      } catch {
+        toast('Copy failed — select and copy command manually.', 'warning');
+      }
+    }
+
     function setProxyModalError(errMsg = '') {
       const errEl = document.getElementById('proxy-modal-err');
       if (!errEl) return;
@@ -3235,35 +3738,62 @@
         return;
       }
       errEl.style.display = 'block';
-      errEl.innerHTML =
-        `<strong>Connection failed:</strong> ${esc(msg)}<br>` +
-        `Check: 1) proxy is running at <code>${esc(getApiBaseUrl() || 'http://127.0.0.1:8787')}</code>, ` +
-        `2) accept browser <strong>Local Network Access</strong> prompts, ` +
-        `3) disable Brave Shields for this site, ` +
-        `4) if opening via <code>file://</code>, start proxy with <code>--allow-origin null</code>. ` +
-        `<a href="https://dataverseopentools.github.io/setup/#troubleshooting" target="_blank" rel="noopener noreferrer">Troubleshooting Guide &rarr;</a>`;
+      if (S.modalConnTab === 'direct' || (isDirectMode() && !document.getElementById('proxy-modal')?.classList.contains('open'))) {
+        errEl.innerHTML =
+          `<strong>Direct connection failed:</strong> ${esc(msg)}<br>` +
+          `Check: 1) valid <code>https://yourorg.crm*.dynamics.com</code> URL &amp; matching org-scoped Bearer token (not <code>api.powerplatform.com</code>), ` +
+          `2) token is unexpired (~60m lifetime), ` +
+          `3) if Conditional Access/firewall or <code>MSCRMCallerID</code> blocks browser CORS, switch to the <strong>Local Proxy</strong> tab. ` +
+          `<a href="https://dataverseopentools.github.io/setup/#troubleshooting" target="_blank" rel="noopener noreferrer">Troubleshooting Guide &rarr;</a>`;
+      } else {
+        errEl.innerHTML =
+          `<strong>Connection failed:</strong> ${esc(msg)}<br>` +
+          `Check: 1) proxy is running at <code>${esc(normalizeProxyUrl(S.cfg.proxyUrl) || 'http://127.0.0.1:8787')}</code>, ` +
+          `2) accept browser <strong>Local Network Access</strong> prompts, ` +
+          `3) disable Brave Shields for this site, ` +
+          `4) if opening via <code>file://</code>, start proxy with <code>--allow-origin null</code>. ` +
+          `<a href="https://dataverseopentools.github.io/setup/#troubleshooting" target="_blank" rel="noopener noreferrer">Troubleshooting Guide &rarr;</a>`;
+      }
     }
 
     function openProxyModal(errMsg = '') {
       const banner = document.getElementById('proxy-mode-banner');
       if (banner) {
         banner.innerHTML = S.runtimeMode === 'local_file'
-          ? '<strong>Local File Mode (<code>file://</code>):</strong> Direct browser calls to Dataverse are blocked by CORS. Point this host to your running local proxy URL (PowerShell, C# .NET, or Node.js). Environment URL and Bearer token stay strictly inside your local server.'
-          : `<strong>External Domain Mode (<code>${esc(location.host || location.origin)}</code>):</strong> Dataverse blocks cross-origin calls from non-Power Platform domains. Point this host to your local proxy URL (Environment URL and auth stay local on your machine).`;
+          ? '<strong>Local File Mode (<code>file://</code>):</strong> Direct browser calls to Dataverse are blocked by CORS (<code>Origin: null</code>). Use the <strong>Local Proxy</strong> tab or open the hosted HTTPS workbench.'
+          : `<strong>Hosted / External Mode (<code>${esc(location.host || location.origin)}</code>):</strong> Connect straight to Dataverse via CORS with an in-memory Bearer token, or route through a Local Proxy.`;
       }
-      setProxyModalError(errMsg);
-      const inp = document.getElementById('proxy-url-input');
-      if (inp) {
+      const proxyInp = document.getElementById('proxy-url-input');
+      if (proxyInp) {
         const fallback = (location.protocol !== 'file:' && (location.hostname === '127.0.0.1' || location.hostname === 'localhost'))
           ? location.origin
           : 'http://127.0.0.1:8787';
-        inp.value = S.cfg.proxyUrl || fallback;
+        proxyInp.value = S.cfg.proxyUrl || fallback;
       }
+      const directEnvInp = document.getElementById('direct-env-input');
+      const directTokInp = document.getElementById('direct-token-input');
+      if (directEnvInp) directEnvInp.value = S.cfg.directEnvUrl || '';
+      if (directTokInp) directTokInp.value = S.directToken || '';
+
+      const defaultTab = (S.runtimeMode === 'local_file')
+        ? 'proxy'
+        : ((S.cfg.authMode === 'direct' || (!normalizeProxyUrl(S.cfg.proxyUrl) && location.hostname !== '127.0.0.1' && location.hostname !== 'localhost')) ? 'direct' : 'proxy');
+      setConnTab(defaultTab);
+      setProxyModalError(errMsg);
       document.getElementById('proxy-modal').classList.add('open');
-      setTimeout(() => inp?.focus(), 20);
+      setTimeout(() => {
+        if (S.modalConnTab === 'direct') {
+          if (directEnvInp && !directEnvInp.value) directEnvInp.focus();
+          else directTokInp?.focus();
+        } else {
+          proxyInp?.focus();
+        }
+      }, 20);
     }
 
     async function reconnectViaProxy(forceRefresh = false, { reopenOnError = false } = {}) {
+      const direct = isDirectMode();
+      const label = direct ? (normalizeEnvUrl(S.cfg.directEnvUrl) || 'Dataverse') : (getApiBaseUrl() || 'proxy');
       try {
         S.ctx = await buildContext({ bypassAuthGate: true });
         S.authExpired = false;
@@ -3271,7 +3801,9 @@
         setProxyModalError('');
         setStatus(true);
         await discoverTools(forceRefresh);
-        toast(`Connected to proxy (${S.proxyTargetHost || getApiBaseUrl()}).`, 'success');
+        toast(direct
+          ? `Connected directly to ${new URL(S.ctx.environmentUrl).host} (in-memory token).`
+          : `Connected to proxy (${S.proxyTargetHost || getApiBaseUrl()}).`, 'success');
         if (S.pendingLaunchToolId) {
           const targetTool = S.pendingLaunchToolId;
           S.pendingLaunchToolId = '';
@@ -3279,7 +3811,11 @@
         }
         return true;
       } catch (err) {
-        console.error('[dvopentools] Proxy connection failed:', err);
+        console.error('[dvopentools] Connection failed:', err);
+        if (direct && err.status !== 401) {
+          // Clear unverified token from active connection state while leaving user's modal input visible to fix
+          S.directToken = '';
+        }
         if (err.status === 401) {
           S.authExpired = true;
           S.authErrorMsg = err.message;
@@ -3298,7 +3834,9 @@
         const staticFallback = S.isExternalMode ? await discoverStaticFolderTools() : [];
         S.tools = mergeDiscoveredTools([...embedded, ...staticFallback]);
         renderSidebar();
-        toast(`Could not reach proxy at ${getApiBaseUrl()}: ${err.message}`, 'error', 7000);
+        toast(direct
+          ? `Direct connection to ${label} failed: ${err.message}`
+          : `Could not reach proxy at ${label}: ${err.message}`, 'error', 7000);
         if (err.status === 401) {
           openAuthReconnectModal(err.message);
         } else if (reopenOnError) {
@@ -3309,6 +3847,55 @@
     }
 
     async function saveProxyUrl() {
+      const btn = document.getElementById('proxy-save');
+      if (S.modalConnTab === 'direct') {
+        if (S.runtimeMode === 'local_file') {
+          setProxyModalError('Direct browser calls are blocked on file:// (Origin: null). Open https://dataverseopentools.github.io/dvot/ or switch to Local Proxy.');
+          return;
+        }
+        const rawEnv = document.getElementById('direct-env-input')?.value || '';
+        const envUrl = normalizeEnvUrl(rawEnv);
+        if (!envUrl) {
+          toast('Enter a valid https:// Dataverse Environment URL (e.g. https://yourorg.crm.dynamics.com).', 'warning');
+          document.getElementById('direct-env-input')?.focus();
+          return;
+        }
+        const cleanedTok = normalizeBearerTokenInput(document.getElementById('direct-token-input')?.value || '');
+        if (!cleanedTok) {
+          toast('Paste a Dataverse Bearer token first.', 'warning');
+          document.getElementById('direct-token-input')?.focus();
+          return;
+        }
+        const jwtInfo = inspectJwtToken(cleanedTok, envUrl);
+        if (!jwtInfo.validFormat || jwtInfo.expired || jwtInfo.audMismatch) {
+          setProxyModalError(jwtInfo.summary || 'Invalid Bearer token.');
+          return;
+        }
+        if (btn) { btn.disabled = true; btn.textContent = 'Connecting…'; }
+        try {
+          S.cfg.authMode = 'direct';
+          S.cfg.directEnvUrl = envUrl;
+          S.directToken = cleanedTok;
+          S.proxyTargetHost = '';
+          S.proxyTargetUrl = '';
+          S.proxyReadOnly = false;
+          S.proxyMinPolicy = '';
+          S.proxyActiveProfile = '';
+          S.authExpired = false;
+          S.authErrorMsg = '';
+          S.externalHtmlCache.clear();
+          S.bundleHtmlCache.clear();
+          persistCfg();
+          setProxyModalError('');
+          document.getElementById('proxy-modal').classList.remove('open');
+          setStatus(false);
+          await reconnectViaProxy(false, { reopenOnError: true });
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = 'Test & Connect'; }
+        }
+        return;
+      }
+
       const raw = document.getElementById('proxy-url-input').value;
       const normalized = normalizeProxyUrl(raw);
       if (!normalized) {
@@ -3316,16 +3903,17 @@
         document.getElementById('proxy-url-input').focus();
         return;
       }
-      const btn = document.getElementById('proxy-save');
       if (btn) { btn.disabled = true; btn.textContent = 'Connecting…'; }
       try {
+        S.cfg.authMode = 'proxy';
+        S.directToken = '';
         S.cfg.proxyUrl = normalized;
         S.proxyTargetHost = '';
         S.authExpired = false;
         S.authErrorMsg = '';
         S.externalHtmlCache.clear();
         S.bundleHtmlCache.clear();
-        ls.set('cfg', S.cfg);
+        persistCfg();
         setProxyModalError('');
         document.getElementById('proxy-modal').classList.remove('open');
         setStatus(false);
@@ -3336,7 +3924,17 @@
     }
 
     async function clearProxyUrl() {
-      S.cfg.proxyUrl = '';
+      const wasDirect = S.modalConnTab === 'direct' || isDirectMode();
+      S.directToken = '';
+      if (wasDirect) {
+        S.cfg.directEnvUrl = '';
+        const dEnv = document.getElementById('direct-env-input');
+        const dTok = document.getElementById('direct-token-input');
+        if (dEnv) dEnv.value = '';
+        if (dTok) dTok.value = '';
+      } else {
+        S.cfg.proxyUrl = '';
+      }
       S.proxyTargetHost = '';
       S.proxyTargetUrl = '';
       S.proxyReadOnly = false;
@@ -3354,11 +3952,11 @@
         theme: S.cfg.theme,
         runtimeMode: S.runtimeMode
       };
-      ls.set('cfg', S.cfg);
+      persistCfg();
       document.getElementById('proxy-modal').classList.remove('open');
       await discoverTools(false);
       setStatus(false);
-      toast('Proxy URL cleared.', 'info');
+      toast(wasDirect ? 'Direct token & Environment URL cleared.' : 'Proxy URL cleared.', 'info');
     }
 
     /* ─── Settings ───────────────────────────────────────────── */
@@ -3390,12 +3988,18 @@
       if (extRow) extRow.style.display = S.isExternalMode ? 'block' : 'none';
       if (extSum) {
         const pUrl = getApiBaseUrl();
-        const extra = [
-          S.proxyTargetHost ? `→ ${S.proxyTargetHost}` : '',
-          S.proxyActiveProfile ? `(profile: ${S.proxyActiveProfile})` : '',
-          S.proxyReadOnly ? '[Read-Only]' : ''
-        ].filter(Boolean).join(' ');
-        extSum.textContent = pUrl ? `${pUrl}${extra ? ' ' + extra : ''}` : 'Not configured';
+        if (isDirectMode()) {
+          extSum.textContent = pUrl
+            ? `Direct CORS → ${pUrl} (in-memory token)`
+            : (S.cfg.directEnvUrl ? `Direct CORS (${S.cfg.directEnvUrl} — token needed)` : 'Direct CORS not connected');
+        } else {
+          const extra = [
+            S.proxyTargetHost ? `→ ${S.proxyTargetHost}` : '',
+            S.proxyActiveProfile ? `(profile: ${S.proxyActiveProfile})` : '',
+            S.proxyReadOnly ? '[Read-Only]' : ''
+          ].filter(Boolean).join(' ');
+          extSum.textContent = pUrl ? `${pUrl}${extra ? ' ' + extra : ''}` : 'Not configured';
+        }
       }
       const hvLbl = document.getElementById('cfg-host-ver-lbl');
       if (hvLbl) hvLbl.textContent = `Host v${HOST_VERSION} · ${S.tools.length} tools (${detectDeployMode()})`;
@@ -3439,7 +4043,7 @@
         if (f.dataset.tabId) interceptFrameFetch(f, f.dataset.tabId);
       });
 
-      ls.set('cfg', S.cfg);
+      persistCfg();
       applyTheme(theme);
       setStatus(Boolean(S.ctx && (S.proxyTargetHost || S.ctx.userId)));
       document.getElementById('settings-modal').classList.remove('open');
@@ -3467,7 +4071,7 @@
     if (typeof ResizeObserver === 'function') {
       new ResizeObserver(updateSidebarScrollCues).observe(document.getElementById('sidebar-list'));
     }
-    document.getElementById('theme-btn').addEventListener('click', () => { applyTheme(S.cfg.theme === 'dark' ? 'light' : 'dark'); ls.set('cfg', S.cfg); });
+    document.getElementById('theme-btn').addEventListener('click', () => { applyTheme(S.cfg.theme === 'dark' ? 'light' : 'dark'); persistCfg(); });
     document.getElementById('refresh-btn').addEventListener('click', () => discoverTools(true));
 
     document.getElementById('load-file-btn').addEventListener('click', triggerFilePicker);
@@ -3502,6 +4106,35 @@
     document.getElementById('proxy-clear')?.addEventListener('click', clearProxyUrl);
     document.getElementById('proxy-url-input')?.addEventListener('keydown', e => {
       if (e.key === 'Enter') { e.preventDefault(); saveProxyUrl(); }
+    });
+    document.getElementById('conn-tab-direct')?.addEventListener('click', () => setConnTab('direct'));
+    document.getElementById('conn-tab-proxy')?.addEventListener('click', () => setConnTab('proxy'));
+    document.getElementById('direct-env-input')?.addEventListener('input', updateDirectModalState);
+    document.getElementById('direct-token-input')?.addEventListener('input', updateDirectModalState);
+    document.getElementById('direct-token-input')?.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); saveProxyUrl(); }
+    });
+    document.getElementById('direct-token-toggle')?.addEventListener('click', () => {
+      const el = document.getElementById('direct-token-input');
+      if (el) el.type = (el.type === 'password') ? 'text' : 'password';
+    });
+    document.getElementById('direct-az-copy')?.addEventListener('click', e => {
+      copyBtnCommand(e.currentTarget, document.getElementById('direct-az-cmd')?.textContent || '');
+    });
+    document.getElementById('direct-ps-copy')?.addEventListener('click', e => {
+      copyBtnCommand(e.currentTarget, document.getElementById('direct-ps-cmd')?.textContent || '');
+    });
+    document.getElementById('auth-direct-env')?.addEventListener('input', updateAuthJwtStatus);
+    document.getElementById('auth-direct-token')?.addEventListener('input', updateAuthJwtStatus);
+    document.getElementById('auth-direct-token')?.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); retryAuthConnection(); }
+    });
+    document.getElementById('auth-direct-token-toggle')?.addEventListener('click', () => {
+      const el = document.getElementById('auth-direct-token');
+      if (el) el.type = (el.type === 'password') ? 'text' : 'password';
+    });
+    document.getElementById('auth-az-copy')?.addEventListener('click', e => {
+      copyBtnCommand(e.currentTarget, document.getElementById('auth-az-cmd')?.textContent || '');
     });
 
     document.getElementById('settings-btn').addEventListener('click', openSettings);
@@ -3631,7 +4264,7 @@
         ...S.tabs.map(t => ({ icon: t.icon, label: `Switch to ${t.name}`, sub: 'Open Tab', run: () => activate(t.tabId) })),
         ...S.tools.map(t => ({ icon: t.icon, label: t.name, sub: t.category, run: () => openTool(t.id) })),
         ...S.tools.map(t => ({ icon: t.icon, label: `New Tab: ${t.name}`, sub: `${t.category} · New Tab`, run: () => openTool(t.id, null, { newTab: true }) })),
-        ...(S.isExternalMode ? [{ icon: '🔌', label: 'Configure Local Proxy URL', sub: 'External Mode', run: openProxyModal }] : []),
+        ...(S.isExternalMode ? [{ icon: '🔌', label: 'Connect to Dataverse (Direct Token / Proxy)', sub: 'External Mode', run: openProxyModal }] : []),
         { icon: '🌙', label: 'Toggle Light / Dark Theme', sub: 'Command', run: () => document.getElementById('theme-btn').click() },
         { icon: '📡', label: 'Toggle Network Activity Console', sub: 'Command', run: () => document.getElementById('network-drawer').classList.toggle('open') },
         { icon: '⚙️', label: 'Open Host Settings & Security Policy', sub: 'Command', run: openSettings },
@@ -3745,9 +4378,11 @@
     }
 
     async function init() {
-      // Load saved config & pinned tools
+      // Load saved config & pinned tools (strip any stray secret keys defensively)
       const saved = ls.get('cfg', {});
       Object.assign(S.cfg, saved);
+      delete S.cfg.directToken;
+      delete S.cfg.token;
       S.pinnedTools = new Set(ls.get('pinnedTools', []));
       applyTheme(S.cfg.theme);
 
@@ -3759,14 +4394,20 @@
       }
 
       // If served directly from local dev server (localhost / 127.0.0.1), default Proxy URL to location.origin
-      if (S.isExternalMode && !getApiBaseUrl() && location.protocol !== 'file:' &&
+      if (S.isExternalMode && location.protocol !== 'file:' &&
           (location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
-        S.cfg.proxyUrl = location.origin;
-        ls.set('cfg', S.cfg);
+        if (!saved.authMode) S.cfg.authMode = 'proxy';
+        if (!normalizeProxyUrl(S.cfg.proxyUrl) && S.cfg.authMode !== 'direct') {
+          S.cfg.proxyUrl = location.origin;
+          persistCfg();
+        }
+      } else if (S.isExternalMode && location.protocol !== 'file:' && !saved.authMode && !normalizeProxyUrl(S.cfg.proxyUrl)) {
+        // Hosted HTTPS domain (e.g. dataverseopentools.github.io): default new sessions to Direct Bearer Token
+        S.cfg.authMode = 'direct';
       }
 
-      // Outside Power Platform without a Proxy URL configured:
-      // Load embedded All-in-One or ./tools/manifest.json preview, restore/launch requested tool, and prompt Proxy URL if needed.
+      // Outside Power Platform without an active connection (no Direct token or Proxy URL):
+      // Load embedded All-in-One or ./tools/manifest.json preview, restore/launch requested tool, and prompt Connection modal.
       if (S.isExternalMode && !getApiBaseUrl()) {
         S.ctx = {
           environmentUrl: location.origin, apiVersion: S.cfg.apiVersion,
@@ -3780,7 +4421,7 @@
           const targetTool = S.pendingLaunchToolId;
           S.pendingLaunchToolId = '';
           await openTool(targetTool);
-          toast('Previewing tools — click "🔌 Proxy URL" in the header to connect your local proxy.', 'info', 6000);
+          toast('Previewing tools — click "🔑 Connect" in the header to connect to Dataverse.', 'info', 6000);
         } else {
           openProxyModal();
         }
@@ -3802,7 +4443,9 @@
           err?.status === 401
             ? 'Authentication required (HTTP 401) — click "🔑 Update Auth (401)" for resolution steps or retry.'
             : S.isExternalMode
-              ? `Could not connect to local proxy at ${getApiBaseUrl()}. Click "🔌 Proxy URL" for setup & troubleshooting steps.`
+              ? (isDirectMode()
+                  ? `Direct connection to ${getApiBaseUrl() || 'Dataverse'} failed. Click "🔑 Connect" to check URL/token.`
+                  : `Could not connect to local proxy at ${getApiBaseUrl()}. Click "🔑 Connect" for setup & troubleshooting steps.`)
               : 'Could not connect to Dataverse API. Running in limited mode.',
           'error', 7000
         );
