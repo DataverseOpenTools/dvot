@@ -54,7 +54,7 @@ Dataverse Web API (`/api/data/v9.2/*`) supports cross-origin CORS requests direc
    ```bash
    az account get-access-token --resource https://yourorg.crm.dynamics.com --query accessToken -o tsv
    ```
-2. Open **https://dataverseopentools.github.io/dvot/dvot_host.html**, select the **🌐 Direct Token (Online HTTPS)** tab, paste your org URL + token, and click **Test & Connect**.
+2. Open **https://dataverseopentools.github.io/dvot/dvot_host.html**, stay on **🌐 Direct Token (Online HTTPS)**, paste your Bearer token (the **Environment URL** auto-populates from the token's `aud` claim), and click **Test & Connect**.
 3. The token stays strictly in page JS memory (never written to `localStorage`, `sessionStorage`, or URLs) and validates `exp`/`aud` client-side before sending requests.
 4. **Notes:** Works over `https://` (not `file://`); cross-user `MSCRMCallerID` impersonation, custom `/WebResources` scans, and Conditional Access/IP restrictions may require Option 3 (**Local Proxy**).
 

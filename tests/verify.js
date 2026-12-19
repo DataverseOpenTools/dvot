@@ -1842,22 +1842,30 @@ const recentTools = [
         assert.strictEqual(normalizeBearerTokenInput(JSON.stringify({ accessToken: validJwt })), validJwt);
 
         assert.strictEqual(inspectJwtToken(expiredJwt, mockOrigin).expired, true);
+        assert.strictEqual(inspectJwtToken(wrongAudJwt, '').nonDataverseAud, true);
         assert.strictEqual(inspectJwtToken(wrongAudJwt, mockOrigin).audMismatch, true);
-        const goodInfo = inspectJwtToken(validJwt, mockOrigin);
+        const goodInfo = inspectJwtToken(validJwt, '');
         assert.strictEqual(goodInfo.validFormat, true);
         assert.strictEqual(goodInfo.expired, false);
         assert.strictEqual(goodInfo.audMismatch, false);
+        assert.strictEqual(goodInfo.audEnvUrl, mockOrigin);
 
-        // Reject wrong-audience token in UI before issuing HTTP calls
+        // Reject wrong-audience token even with empty Environment URL
         setConnTab('direct');
-        document.getElementById('direct-env-input').value = mockOrigin;
+        document.getElementById('direct-env-input').value = '';
         document.getElementById('direct-token-input').value = JSON.stringify({ accessToken: wrongAudJwt });
+        updateDirectModalState(true);
+        assert.strictEqual(document.getElementById('direct-env-input').value, '', 'Non-Dataverse aud must never populate Environment URL');
         await saveProxyUrl();
         assert.strictEqual(S.directToken, '', 'Wrong-audience token must be rejected before connecting');
 
-        // Valid connection via Direct Tab
+        // Auto-populate Environment URL from pasted token aud and connect cleanly with empty initial env input
         document.getElementById('direct-token-input').value = 'Bearer ' + validJwt;
+        updateDirectModalState(true);
+        assert.strictEqual(document.getElementById('direct-env-input').value, mockOrigin, 'Environment URL should auto-fill from JWT aud');
+        document.getElementById('direct-env-input').value = '';
         await saveProxyUrl();
+        assert.strictEqual(document.getElementById('direct-env-input').value, mockOrigin, 'saveProxyUrl should fallback-populate Environment URL from JWT aud');
         assert.strictEqual(S.cfg.authMode, 'direct');
         assert.strictEqual(S.cfg.directEnvUrl, mockOrigin);
         assert.strictEqual(S.directToken, validJwt);

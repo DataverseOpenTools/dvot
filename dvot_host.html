@@ -877,16 +877,16 @@
       </div>
       <div id="auth-direct-box" style="display:none;margin-bottom:12px;">
         <div class="form-row" style="margin-bottom:10px;">
-          <label>Dataverse Environment URL</label>
-          <input type="url" id="auth-direct-env" placeholder="https://yourorg.crm.dynamics.com">
-        </div>
-        <div class="form-row" style="margin-bottom:6px;">
           <label>Refreshed Bearer Token (In-Memory Only)</label>
           <div style="display:flex;gap:6px;">
-            <input type="password" id="auth-direct-token" placeholder="Paste refreshed org-scoped JWT (eyJ...) — never saved to disk" autocomplete="off" spellcheck="false" style="flex:1;">
+            <input type="password" id="auth-direct-token" placeholder="Paste refreshed org-scoped JWT (eyJ...) — org URL auto-fills from token" autocomplete="off" spellcheck="false" style="flex:1;">
             <button type="button" class="btn-mini" id="auth-direct-token-toggle" title="Show or hide token">👁</button>
           </div>
           <div id="auth-jwt-status" class="jwt-badge"></div>
+        </div>
+        <div class="form-row" style="margin-bottom:6px;">
+          <label>Dataverse Environment URL <span style="font-weight:400;text-transform:none;letter-spacing:0;">(auto-filled from token <code>aud</code>)</span></label>
+          <input type="url" id="auth-direct-env" placeholder="Auto-detected from JWT (or enter https://yourorg.crm.dynamics.com)">
           <div class="resolve-steps">
             <strong>Acquire a fresh token (~60m lifetime) via Azure CLI:</strong>
             <div class="cli-copy-row">
@@ -950,19 +950,19 @@
         <div class="proxy-err-box" id="direct-file-warn" style="margin-top:0;margin-bottom:12px;">
           <strong>Unavailable on <code>file://</code>:</strong> Browsers send <code>Origin: null</code> from local files, which Dataverse CORS rejects. Open the hosted HTTPS page (<a href="https://dataverseopentools.github.io/dvot/dvot_host.html" target="_blank" rel="noopener noreferrer">dataverseopentools.github.io/dvot/</a>) or switch to the <strong>Local Proxy</strong> tab.
         </div>
-        <div class="form-row" style="margin-bottom:12px;">
-          <label>Dataverse Environment URL</label>
-          <input type="url" id="direct-env-input" placeholder="https://yourorg.crm.dynamics.com">
-          <div class="form-hint">Saved locally (non-secret) for quick reconnects.</div>
-        </div>
         <div class="form-row" style="margin-bottom:10px;">
           <label>Bearer Token (In-Memory Only)</label>
           <div style="display:flex;gap:6px;">
-            <input type="password" id="direct-token-input" placeholder="Paste org-scoped JWT (eyJ...) — never saved to localStorage/URL" autocomplete="off" spellcheck="false" style="flex:1;">
+            <input type="password" id="direct-token-input" placeholder="Paste org-scoped JWT (eyJ...) — org URL auto-fills from token" autocomplete="off" spellcheck="false" style="flex:1;">
             <button type="button" class="btn-mini" id="direct-token-toggle" title="Show or hide token">👁</button>
           </div>
           <div id="direct-jwt-status" class="jwt-badge"></div>
           <div class="form-hint">Accepts raw JWT, <code>Bearer &lt;jwt&gt;</code>, or JSON from <code>az account get-access-token</code>. Cleared when tab closes.</div>
+        </div>
+        <div class="form-row" style="margin-bottom:12px;">
+          <label>Dataverse Environment URL <span style="font-weight:400;text-transform:none;letter-spacing:0;">(auto-filled from token <code>aud</code>)</span></label>
+          <input type="url" id="direct-env-input" placeholder="Auto-detected from JWT (or enter https://yourorg.crm.dynamics.com)">
+          <div class="form-hint">Automatically populated from your token's <code>aud</code> claim (only override if your token uses a GUID audience).</div>
         </div>
         <div class="resolve-steps">
           <strong>1. Get an org-scoped token</strong> <em>(Azure CLI or Az PowerShell)</em>:
@@ -1394,6 +1394,11 @@
       const expiresInSec = exp !== null ? (exp - nowSec) : null;
       const expired = expiresInSec !== null && expiresInSec <= 0;
       const aud = typeof payload.aud === 'string' ? payload.aud.replace(/\/+$/, '') : '';
+      const nonDataverseAudRe = /^https:\/\/(api\.powerplatform\.com|graph\.microsoft\.com|management\.azure\.com|login\.microsoftonline\.com|vault\.azure\.net|api\.bap\.microsoft\.com|api\.flow\.microsoft\.com)$/i;
+      const audHttpOrigin = (aud && /^https?:\/\//i.test(aud)) ? normalizeEnvUrl(aud) : '';
+      const nonDataverseAud = Boolean(audHttpOrigin && nonDataverseAudRe.test(audHttpOrigin));
+      const audEnvUrl = (audHttpOrigin && !nonDataverseAud) ? audHttpOrigin : '';
+
       let audMismatch = false;
       const cleanTarget = normalizeEnvUrl(targetOrigin);
       if (aud && cleanTarget && /^https?:\/\//i.test(aud)) {
@@ -1411,21 +1416,28 @@
           : `~${Math.max(1, Math.round(expiresInSec / 60))}m remaining`;
       if (expired) {
         return {
-          empty: false, validFormat: true, expired: true, audMismatch, aud, principal, expiresInSec,
+          empty: false, validFormat: true, expired: true, audMismatch, nonDataverseAud, aud, audEnvUrl, principal, expiresInSec,
           level: 'err', summary: `JWT ${timeTxt}. Acquire a fresh token before connecting.`
+        };
+      }
+      if (nonDataverseAud) {
+        return {
+          empty: false, validFormat: true, expired: false, audMismatch: true, nonDataverseAud: true, aud, audEnvUrl: '', principal, expiresInSec,
+          level: 'err', summary: `Audience mismatch: token aud is ${aud} (expected a Dataverse org URL, e.g. https://yourorg.crm.dynamics.com).`
         };
       }
       if (audMismatch) {
         return {
-          empty: false, validFormat: true, expired: false, audMismatch: true, aud, principal, expiresInSec,
+          empty: false, validFormat: true, expired: false, audMismatch: true, nonDataverseAud: false, aud, audEnvUrl, principal, expiresInSec,
           level: 'err', summary: `Audience mismatch: token aud is ${aud} (expected ${cleanTarget}).`
         };
       }
       const bits = ['✓ JWT valid', timeTxt];
       if (principal) bits.push(principal);
-      if (aud) bits.push(`aud: ${aud}`);
+      if (audEnvUrl) bits.push(`org: ${audEnvUrl}`);
+      else if (aud) bits.push(`aud: ${aud}`);
       return {
-        empty: false, validFormat: true, expired: false, audMismatch: false, aud, principal, expiresInSec,
+        empty: false, validFormat: true, expired: false, audMismatch: false, nonDataverseAud: false, aud, audEnvUrl, principal, expiresInSec,
         level: expiresInSec !== null && expiresInSec < 300 ? 'warn' : 'ok',
         summary: bits.join(' · ')
       };
@@ -3015,10 +3027,14 @@
       return openAuthReconnectModal(S.authErrorMsg);
     }
 
-    function updateAuthJwtStatus() {
-      const envRaw = document.getElementById('auth-direct-env')?.value || '';
-      const envUrl = normalizeEnvUrl(envRaw);
+    function updateAuthJwtStatus(fromTokenInput = false) {
+      const envInp = document.getElementById('auth-direct-env');
       const tokRaw = document.getElementById('auth-direct-token')?.value || '';
+      const preInfo = inspectJwtToken(tokRaw);
+      if (fromTokenInput && envInp && preInfo.audEnvUrl && normalizeEnvUrl(envInp.value) !== preInfo.audEnvUrl) {
+        envInp.value = preInfo.audEnvUrl;
+      }
+      const envUrl = normalizeEnvUrl(envInp?.value || '');
       const info = inspectJwtToken(tokRaw, envUrl || S.cfg.directEnvUrl);
       const badge = document.getElementById('auth-jwt-status');
       if (badge) {
@@ -3036,19 +3052,22 @@
       const btn = document.getElementById('auth-retry-btn');
       const errEl = document.getElementById('auth-modal-err');
       if (isDirectMode()) {
-        const envUrl = normalizeEnvUrl(document.getElementById('auth-direct-env')?.value || S.cfg.directEnvUrl);
-        if (!envUrl) {
-          if (errEl) { errEl.textContent = 'Enter a valid https:// Dataverse Environment URL.'; errEl.style.display = 'block'; }
-          return;
-        }
         const cleanedTok = normalizeBearerTokenInput(document.getElementById('auth-direct-token')?.value || '');
         if (!cleanedTok) {
           if (errEl) { errEl.textContent = 'Paste a refreshed Bearer token first.'; errEl.style.display = 'block'; }
           return;
         }
+        const preJwt = inspectJwtToken(cleanedTok);
+        const envInp = document.getElementById('auth-direct-env');
+        const envUrl = normalizeEnvUrl(envInp?.value || '') || preJwt.audEnvUrl || normalizeEnvUrl(S.cfg.directEnvUrl);
+        if (envInp && envUrl && !normalizeEnvUrl(envInp.value)) envInp.value = envUrl;
         const jwtInfo = inspectJwtToken(cleanedTok, envUrl);
-        if (!jwtInfo.validFormat || jwtInfo.expired || jwtInfo.audMismatch) {
+        if (jwtInfo.nonDataverseAud || !jwtInfo.validFormat || jwtInfo.expired || jwtInfo.audMismatch) {
           if (errEl) { errEl.textContent = jwtInfo.summary || 'Invalid Bearer token.'; errEl.style.display = 'block'; }
+          return;
+        }
+        if (!envUrl) {
+          if (errEl) { errEl.textContent = 'Could not detect Environment URL from token aud — enter a valid https:// Dataverse Environment URL.'; errEl.style.display = 'block'; }
           return;
         }
         S.cfg.directEnvUrl = envUrl;
@@ -3954,11 +3973,15 @@
       }
     }
 
-    function updateDirectModalState() {
-      const envRaw = document.getElementById('direct-env-input')?.value || '';
-      const envUrl = normalizeEnvUrl(envRaw);
+    function updateDirectModalState(fromTokenInput = false) {
+      const envInp = document.getElementById('direct-env-input');
       const tokRaw = document.getElementById('direct-token-input')?.value || '';
-      const info = inspectJwtToken(tokRaw, envUrl || S.cfg.directEnvUrl);
+      const preInfo = inspectJwtToken(tokRaw);
+      if (fromTokenInput && envInp && preInfo.audEnvUrl && normalizeEnvUrl(envInp.value) !== preInfo.audEnvUrl) {
+        envInp.value = preInfo.audEnvUrl;
+      }
+      const envUrl = normalizeEnvUrl(envInp?.value || '');
+      const info = inspectJwtToken(tokRaw, envUrl);
       const badge = document.getElementById('direct-jwt-status');
       if (badge) {
         badge.className = `jwt-badge${info.level ? ' ' + info.level : ''}`;
@@ -4037,8 +4060,7 @@
       document.getElementById('proxy-modal').classList.add('open');
       setTimeout(() => {
         if (S.modalConnTab === 'direct') {
-          if (directEnvInp && !directEnvInp.value) directEnvInp.focus();
-          else directTokInp?.focus();
+          directTokInp?.focus();
         } else {
           proxyInp?.focus();
         }
@@ -4107,22 +4129,24 @@
           setProxyModalError('Direct browser calls are blocked on file:// (Origin: null). Open https://dataverseopentools.github.io/dvot/ or switch to Local Proxy.');
           return;
         }
-        const rawEnv = document.getElementById('direct-env-input')?.value || '';
-        const envUrl = normalizeEnvUrl(rawEnv);
-        if (!envUrl) {
-          toast('Enter a valid https:// Dataverse Environment URL (e.g. https://yourorg.crm.dynamics.com).', 'warning');
-          document.getElementById('direct-env-input')?.focus();
-          return;
-        }
         const cleanedTok = normalizeBearerTokenInput(document.getElementById('direct-token-input')?.value || '');
         if (!cleanedTok) {
           toast('Paste a Dataverse Bearer token first.', 'warning');
           document.getElementById('direct-token-input')?.focus();
           return;
         }
+        const preJwt = inspectJwtToken(cleanedTok);
+        const envInp = document.getElementById('direct-env-input');
+        const envUrl = normalizeEnvUrl(envInp?.value || '') || preJwt.audEnvUrl;
+        if (envInp && envUrl && !normalizeEnvUrl(envInp.value)) envInp.value = envUrl;
         const jwtInfo = inspectJwtToken(cleanedTok, envUrl);
-        if (!jwtInfo.validFormat || jwtInfo.expired || jwtInfo.audMismatch) {
+        if (jwtInfo.nonDataverseAud || !jwtInfo.validFormat || jwtInfo.expired || jwtInfo.audMismatch) {
           setProxyModalError(jwtInfo.summary || 'Invalid Bearer token.');
+          return;
+        }
+        if (!envUrl) {
+          toast('Could not detect org URL from token — enter your Dataverse Environment URL below.', 'warning');
+          envInp?.focus();
           return;
         }
         if (btn) { btn.disabled = true; btn.textContent = 'Connecting…'; }
@@ -4363,8 +4387,8 @@
     });
     document.getElementById('conn-tab-direct')?.addEventListener('click', () => setConnTab('direct'));
     document.getElementById('conn-tab-proxy')?.addEventListener('click', () => setConnTab('proxy'));
-    document.getElementById('direct-env-input')?.addEventListener('input', updateDirectModalState);
-    document.getElementById('direct-token-input')?.addEventListener('input', updateDirectModalState);
+    document.getElementById('direct-env-input')?.addEventListener('input', () => updateDirectModalState(false));
+    document.getElementById('direct-token-input')?.addEventListener('input', () => updateDirectModalState(true));
     document.getElementById('direct-token-input')?.addEventListener('keydown', e => {
       if (e.key === 'Enter') { e.preventDefault(); saveProxyUrl(); }
     });
@@ -4378,8 +4402,8 @@
     document.getElementById('direct-ps-copy')?.addEventListener('click', e => {
       copyBtnCommand(e.currentTarget, document.getElementById('direct-ps-cmd')?.textContent || '');
     });
-    document.getElementById('auth-direct-env')?.addEventListener('input', updateAuthJwtStatus);
-    document.getElementById('auth-direct-token')?.addEventListener('input', updateAuthJwtStatus);
+    document.getElementById('auth-direct-env')?.addEventListener('input', () => updateAuthJwtStatus(false));
+    document.getElementById('auth-direct-token')?.addEventListener('input', () => updateAuthJwtStatus(true));
     document.getElementById('auth-direct-token')?.addEventListener('keydown', e => {
       if (e.key === 'Enter') { e.preventDefault(); retryAuthConnection(); }
     });
