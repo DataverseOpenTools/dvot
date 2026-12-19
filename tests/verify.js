@@ -78,6 +78,9 @@ for (const mItem of manifest) {
 }
 assert(siteMeta, 'tools/site-meta.json missing (run node dev-server/dev-server.js --build-manifest)');
 assert.strictEqual(siteMeta.hostSizeBytes, hostActualSize, `site-meta hostSizeBytes mismatch: ${siteMeta.hostSizeBytes} !== ${hostActualSize}`);
+const hostVerMatch = hostHtml.match(/const HOST_VERSION\s*=\s*'([^']+)'/);
+assert(hostVerMatch, 'HOST_VERSION missing from dvot_host.html');
+assert.strictEqual(siteMeta.hostVersion, hostVerMatch[1], `site-meta hostVersion mismatch: ${siteMeta.hostVersion} !== ${hostVerMatch[1]}`);
 assert.strictEqual(siteMeta.toolCount, manifest.length, `site-meta toolCount mismatch: ${siteMeta.toolCount} !== ${manifest.length}`);
 for (const d of siteMeta.devServerFiles || []) {
   const actual = canonicalTextBytes(fs.readFileSync(path.join(ROOT, d.path)));
@@ -1435,6 +1438,46 @@ const recentTools = [
     assert.strictEqual(extractManifestVersion(bumped), '3.1.0');
     console.log('PASS: Tool SemVer bumper helpers verified');
   }
+
+  // 18. Host Check for Updates URL builder & deploy mode checks (zero background telemetry)
+  await vm.runInContext(`(async () => {
+    S.tabs = [{ tabId: 'tab_sql', toolId: 'sql-query' }];
+    S.sessionUsedTools = new Set(['advanced-find']);
+    S.tools = [{ id: 'advanced-find', name: 'Advanced Find', version: '3.0.0', source: 'embedded_bundle' }];
+    assert.strictEqual(detectDeployMode(), 'aio');
+    S.tools[0].source = 'dataverse_bundle';
+    assert.strictEqual(detectDeployMode(), 'bundle');
+    S.tools[0].source = 'local_bundle';
+    assert.strictEqual(detectDeployMode(), 'bundle');
+    S.tools[0].source = 'dataverse';
+    assert.strictEqual(detectDeployMode(), 'wr');
+    S.tools[0].source = 'static_folder';
+    assert.strictEqual(detectDeployMode(), 'hosted');
+
+    S.tools = [
+      { id: 'advanced-find', name: 'Advanced Find', version: '3.0.0', source: 'dataverse_bundle' },
+      { id: 'sql-query', name: 'SQL Query', version: '2.1.0', source: 'dataverse_bundle' },
+      { id: 'custom-missing', name: 'Custom', version: '—', source: 'dataverse_bundle' },
+      { id: 'file_drop_99', name: 'Local File', version: '1.0.0', source: 'local_file' }
+    ];
+    S.tabs.push({ tabId: 'tab_file', toolId: 'file_drop_99' });
+    const updatesUrl = buildUpdatesUrl();
+    assert(updatesUrl.startsWith(DOCS_BASE_URL + '/updates/#'), 'Updates URL should target /updates/#');
+    assert(!updatesUrl.includes('crm.dynamics.com'), 'Updates URL must never include Dataverse org URL');
+    const qs = new URLSearchParams(updatesUrl.split('#')[1] || '');
+    assert.strictEqual(qs.get('h'), HOST_VERSION);
+    assert.strictEqual(qs.get('m'), 'bundle');
+    assert.strictEqual(qs.get('t'), 'advanced-find@3.0.0,sql-query@2.1.0,custom-missing@0.0.0');
+    const used = (qs.get('u') || '').split(',').filter(Boolean);
+    assert(used.includes('advanced-find') && used.includes('sql-query'), 'Updates URL should include session-used & open tab tools');
+    assert(!used.includes('file_drop_99'), 'Updates URL should exclude local dropped files');
+
+    let opened = null;
+    window.open = (u, target, feat) => { opened = { u, target, feat }; };
+    openCheckForUpdates();
+    assert(opened && opened.u === updatesUrl && opened.target === '_blank' && opened.feat === 'noopener,noreferrer', 'openCheckForUpdates should open generated URL safely in new tab');
+  })()`, hostCtx);
+  console.log('PASS: Host Check for Updates URL builder and deploy mode detection verified');
 
   function reqHttpOn(port, method, p, hdrs = {}) {
     return new Promise((resolve, reject) => {

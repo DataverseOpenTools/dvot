@@ -1,5 +1,6 @@
 {
-  "hostSizeBytes": 181125,
+  "hostVersion": "2025.11.1",
+  "hostSizeBytes": 183904,
   "toolCount": 42,
   "devServerFiles": [
     {
@@ -30,7 +31,7 @@
       "path": "dev-server/dev-server.js",
       "archivePath": "dev-server/dev-server.js",
       "group": "node",
-      "sizeBytes": 46030
+      "sizeBytes": 46282
     },
     {
       "path": "dev-server/dev-server.config.example.json",

@@ -559,6 +559,12 @@ function canonicalTextBytes(filePath) {
 
 function writeSiteMeta(manifestItems) {
   const hostPath = path.join(ROOT_DIR, 'dvot_host.html');
+  let hostVersion = '2025.11.1';
+  if (fs.existsSync(hostPath)) {
+    const hostTxt = fs.readFileSync(hostPath, 'utf8');
+    const hv = hostTxt.match(/const\s+HOST_VERSION\s*=\s*['"]([^'"]+)['"]/);
+    if (hv) hostVersion = hv[1];
+  }
   const devServerDefs = [
     { path: 'dev-server/dev-server.ps1', archivePath: 'dev-server/dev-server.ps1', group: 'ps' },
     { path: 'dev-server/DvOpenTools.Proxy.csproj', archivePath: 'dev-server/DvOpenTools.Proxy.csproj', group: 'dotnet' },
@@ -569,6 +575,7 @@ function writeSiteMeta(manifestItems) {
     { path: 'dev-server/README.md', archivePath: 'dev-server/README.md', group: 'doc' }
   ];
   const meta = {
+    hostVersion,
     hostSizeBytes: fs.existsSync(hostPath) ? fs.statSync(hostPath).size : 0,
     toolCount: manifestItems.length,
     devServerFiles: devServerDefs.map(d => ({

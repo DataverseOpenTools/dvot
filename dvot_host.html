@@ -654,7 +654,7 @@
 
   <!-- ══════════════ STATUS BAR ══════════════ -->
   <footer class="status-bar">
-    <span>⚡ Dataverse Open Tools v2025.11.1</span>
+    <span id="st-updates" style="cursor:pointer;" title="Click to check for Host &amp; tool updates on dataverseopentools.github.io">⚡ Dataverse Open Tools v2025.11.1</span>
     <span class="s-sep">│</span>
     <span id="st-mode" title="Detected runtime environment">—</span>
     <span class="s-sep">│</span>
@@ -812,6 +812,14 @@
         <label>Local Proxy Server</label>
         <div class="form-hint" id="ext-settings-summary" style="margin-bottom:8px;">No Proxy URL configured.</div>
         <button class="btn btn-secondary" type="button" id="cfg-open-proxy-btn">🔌 Configure Proxy URL…</button>
+      </div>
+      <div class="form-row" style="border-top:1px solid var(--border);padding-top:12px;">
+        <label>Updates &amp; Installed Versions</label>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px;">
+          <button class="btn btn-secondary" type="button" id="cfg-check-updates-btn">🔄 Check for Updates ↗</button>
+          <span class="form-hint" style="margin:0;" id="cfg-host-ver-lbl">Host v2025.11.1</span>
+        </div>
+        <div class="form-hint">Zero background calls. Clicking opens <code>dataverseopentools.github.io/updates/</code> with only your Host version, deploy mode, and installed tool IDs/versions — no org URL or user info.</div>
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary" id="settings-cancel">Cancel</button>
@@ -1203,6 +1211,7 @@
       networkLogs: [],
       pendingApprovals: [],
       alwaysAllowedTabs: new Set(),
+      sessionUsedTools: new Set(),
       authExpired: false,
       authPromptPromise: null,
       authErrorMsg: '',
@@ -1685,6 +1694,35 @@
 
     function wrToId(name) { return name.replace(S.cfg.prefix, '').replace('.html', '').toLowerCase(); }
 
+    function detectDeployMode() {
+      if (S.tools.some(t => t.source === 'embedded_bundle') || document.getElementById('dvopentools-bundle')?.textContent?.trim()) return 'aio';
+      if (S.tools.some(t => t.source === 'dataverse_bundle' || t.source === 'local_bundle')) return 'bundle';
+      if (S.tools.some(t => t.source === 'dataverse')) return 'wr';
+      return 'hosted';
+    }
+
+    function buildUpdatesUrl() {
+      const publicTools = S.tools.filter(t => t.id && !String(t.id).startsWith('file_'));
+      const publicIds = new Set(publicTools.map(t => t.id));
+      const installed = publicTools
+        .map(t => `${t.id}@${t.version && t.version !== '—' ? t.version : '0.0.0'}`)
+        .join(',');
+      const usedSet = new Set([
+        ...[...S.sessionUsedTools].filter(id => !String(id).startsWith('file_') && publicIds.has(id)),
+        ...S.tabs.map(t => t.toolId).filter(id => publicIds.has(id))
+      ]);
+      const p = new URLSearchParams();
+      p.set('h', HOST_VERSION);
+      p.set('m', detectDeployMode());
+      if (installed) p.set('t', installed);
+      if (usedSet.size) p.set('u', [...usedSet].join(','));
+      return `${DOCS_BASE_URL}/updates/#${p.toString()}`;
+    }
+
+    function openCheckForUpdates() {
+      window.open(buildUpdatesUrl(), '_blank', 'noopener,noreferrer');
+    }
+
     function semverGt(a, b) {
       const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
       for (let i = 0; i < 3; i++) { if ((pa[i]||0) > (pb[i]||0)) return true; if ((pa[i]||0) < (pb[i]||0)) return false; }
@@ -1845,6 +1883,7 @@
     async function openTool(toolId, launchData = null, opts = {}) {
       const matching = S.tabs.filter(t => t.toolId === toolId);
       if (matching.length && !opts?.newTab) {
+        S.sessionUsedTools.add(toolId);
         const curIdx = matching.findIndex(t => t.tabId === S.activeTabId);
         const target = curIdx >= 0 ? matching[(curIdx + 1) % matching.length] : matching[0];
         activate(target.tabId);
@@ -1857,6 +1896,7 @@
       if (S.tabs.length >= S.cfg.tabLimit) { toast(`Max ${S.cfg.tabLimit} tabs open — close one first.`, 'warning'); return null; }
       const tool  = S.tools.find(t => t.id === toolId);
       if (!tool) { toast(`Tool "${toolId}" not found in environment.`, 'warning'); return null; }
+      S.sessionUsedTools.add(tool.id);
       const tabId = uid();
       const tabName = nextTabName(tool.name, toolId);
       if (launchData) S.launchPayloads[tabId] = launchData;
@@ -3314,6 +3354,8 @@
         ].filter(Boolean).join(' ');
         extSum.textContent = pUrl ? `${pUrl}${extra ? ' ' + extra : ''}` : 'Not configured';
       }
+      const hvLbl = document.getElementById('cfg-host-ver-lbl');
+      if (hvLbl) hvLbl.textContent = `Host v${HOST_VERSION} · ${S.tools.length} tools (${detectDeployMode()})`;
       document.getElementById('settings-modal').classList.add('open');
     }
 
@@ -3420,6 +3462,8 @@
     });
 
     document.getElementById('settings-btn').addEventListener('click', openSettings);
+    document.getElementById('cfg-check-updates-btn')?.addEventListener('click', openCheckForUpdates);
+    document.getElementById('st-updates')?.addEventListener('click', openCheckForUpdates);
     document.getElementById('settings-cancel').addEventListener('click', () => document.getElementById('settings-modal').classList.remove('open'));
     document.getElementById('settings-save').addEventListener('click', saveSettings);
 
@@ -3548,6 +3592,7 @@
         { icon: '🌙', label: 'Toggle Light / Dark Theme', sub: 'Command', run: () => document.getElementById('theme-btn').click() },
         { icon: '📡', label: 'Toggle Network Activity Console', sub: 'Command', run: () => document.getElementById('network-drawer').classList.toggle('open') },
         { icon: '⚙️', label: 'Open Host Settings & Security Policy', sub: 'Command', run: openSettings },
+        { icon: '🔄', label: 'Check for Host & Tool Updates', sub: 'Opens dataverseopentools.github.io', run: openCheckForUpdates },
         { icon: '↻', label: 'Refresh Discovered Tools', sub: 'Command', run: () => discoverTools(true) },
         { icon: '📂', label: 'Load Tool from Local .html File', sub: 'Command', run: triggerFilePicker }
       ];
