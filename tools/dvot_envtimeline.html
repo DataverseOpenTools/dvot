@@ -12,7 +12,7 @@
   {
     "id":             "env-timeline",
     "name":           "Environment Timeline",
-    "version":        "1.0.0",
+    "version":        "1.0.1",
     "description":    "Unified chronological event timeline across Dataverse & Power Automate: Audits, Plugin Traces, Flow Runs (+ opt-in live Running flows via api.powerplatform.com), System Jobs, Solution Operations, and Sync Logs.",
     "icon":           "🕒",
     "category":       "Diagnostics",
@@ -26,14 +26,14 @@
   ═══════════════════════════════════════════════════════════ -->
   <style>
     :root {
-      --sev-success-bg: #dff6dd;
-      --sev-success-color: #107c10;
-      --sev-error-bg:   #fde7e9;
-      --sev-error-color: #d13438;
-      --sev-warn-bg:    #fef3c7;
-      --sev-warn-color: #d97706;
-      --sev-info-bg:    #eff6fc;
-      --sev-info-color: #0078d4;
+      --sev-success-bg: var(--ok-bg);
+      --sev-success-color: var(--ok-color);
+      --sev-error-bg: var(--err-bg);
+      --sev-error-color: var(--err-color);
+      --sev-warn-bg: var(--warn-bg);
+      --sev-warn-color: var(--warn-color);
+      --sev-info-bg: var(--primary-subtle);
+      --sev-info-color: var(--primary);
 
       --cat-audit-bg:   rgba(0, 120, 212, 0.12);
       --cat-audit-color: #0078d4;
@@ -54,15 +54,6 @@
     }
 
     body.dark {
-      --sev-success-bg: #1c361e;
-      --sev-success-color: #57b35e;
-      --sev-error-bg:   #431c20;
-      --sev-error-color: #f1707b;
-      --sev-warn-bg:    #422d05;
-      --sev-warn-color: #fbbf24;
-      --sev-info-bg:    #102d4d;
-      --sev-info-color: #4da3ff;
-
       --cat-audit-bg:   rgba(40, 134, 222, 0.2);
       --cat-audit-color: #60b4ff;
       --cat-plugin-bg:  rgba(180, 140, 240, 0.2);
@@ -1140,48 +1131,15 @@
     </div>
   </div>
 
-  <!-- ══════════════ HTTP HEADERS & TELEMETRY DRAWER ══════════════ -->
-  <aside class="dv-inspector" id="inspector-panel" style="height:280px;">
-    <div class="dv-inspector-hdr">
-      <strong>🌐 Dataverse HTTP Telemetry &amp; Response Headers</strong>
-      <div class="dv-spacer"></div>
-      <span id="tel-summary" style="font-family:monospace;font-size:11px;color:var(--text-sec);">200 OK</span>
-      <button class="dv-btn dv-btn-icon" id="inspector-close-btn">✕</button>
-    </div>
-    <div class="dv-inspector-body">
-      <div class="dv-inspector-col">
-        <div class="dv-inspector-col-title">
-          <span>HTTP Response Headers</span>
-          <button class="dv-btn dv-btn-icon" id="btn-copy-headers" title="Copy headers">📋</button>
-        </div>
-        <table class="dv-headers-table">
-          <tbody id="headers-tbody"></tbody>
-        </table>
-      </div>
-      <div class="dv-inspector-col">
-        <div style="font-weight:700;font-size:11px;color:var(--text-muted);margin-bottom:6px;">Performance &amp; Throttling</div>
-        <div class="dv-detail-grid">
-          <div class="dv-detail-lbl">Status:</div><div class="dv-detail-val" id="tel-status">200 OK</div>
-          <div class="dv-detail-lbl">Latency:</div><div class="dv-detail-val" id="tel-latency">110 ms</div>
-          <div class="dv-detail-lbl">Rate Limit:</div><div class="dv-detail-val" id="tel-rate">—</div>
-          <div class="dv-detail-lbl">Endpoint:</div><div class="dv-detail-val" id="tel-endpoint">/audits</div>
-        </div>
-      </div>
-    </div>
-  </aside>
-
-  <!-- ════════════════════════════════════════════════════════════
-       TOOL SCRIPT
-  ════════════════════════════════════════════════════════════ -->
   <script>
     'use strict';
 
     /* ─── 1. Constants & State ──────────────────────────────── */
     const MANIFEST_ID = 'env-timeline';
     const HOST_ORIGIN = window.location.origin;
-    const TOOL_STORE  = `dvopentools::tool::${MANIFEST_ID}::`;
 
     let context = null;
+    let store = null;
     let allEvents = [];
     let isSample = false;
 
@@ -1247,67 +1205,28 @@
       }
     }
 
-    let lastTelemetry = { url: '', status: 200, statusText: 'OK', latency: 0, headers: {} };
-
-    /* ─── 2. Host Communication ─────────────────────────────── */
-    function toHost(type, payload = {}) {
-      window.parent.postMessage({ source: 'dvopentools-tool', type, payload }, HOST_ORIGIN);
-    }
-    function notify(message, level = 'info', duration = 3500) {
-      toHost('NOTIFY', { message, level, duration });
-    }
-    function setTitle(title) {
-      toHost('SET_TITLE', { title });
-    }
-
-    // Step A: Signal readiness immediately
-    toHost('TOOL_READY');
-
-    // Step B: Listen for host messages
-    window.addEventListener('message', e => {
-      if (e.origin !== HOST_ORIGIN) return;
-      if (e.data?.source !== 'dvopentools-host') return;
-
-      const { type, payload } = e.data;
-      if (type === 'CONTEXT_INIT') {
-        context = payload;
-        onContextReady();
-      }
-      if (type === 'THEME_CHANGE') {
-        applyTheme(payload.theme);
-      }
-    });
-
-    function applyTheme(theme) {
-      document.body.classList.toggle('dark', theme === 'dark');
-    }
-
-    /* ─── 3. Tiered Storage Helper ──────────────────────────── */
-    const _store = (() => {
-      function canUse(s) {
-        try { const k = '__dvot__'; s.setItem(k, '1'); s.removeItem(k); return true; } catch { return false; }
-      }
-      const _ls  = typeof localStorage  !== 'undefined' && canUse(localStorage)  ? localStorage  : null;
-      const _ss  = typeof sessionStorage !== 'undefined' && canUse(sessionStorage) ? sessionStorage : null;
-      const _mem = Object.create(null);
-      const _b   = _ls || _ss;
-      return {
-        type: _ls ? 'localStorage' : _ss ? 'sessionStorage' : 'memory',
-        get(k)   { if (_b) try { return JSON.parse(_b.getItem(k)); } catch {} return _mem[k] ?? null; },
-        set(k,v) { if (_b) try { _b.setItem(k, JSON.stringify(v)); return; } catch {} _mem[k] = v; },
-        del(k)   { if (_b) try { _b.removeItem(k); } catch {} delete _mem[k]; }
-      };
-    })();
-
+    /* ─── 2. Host SDK Wrappers & Handshake ─────────────────── */
+    const notify = (msg, level = 'info', duration = 3500) => typeof DV !== 'undefined' && DV.notify(msg, level, duration);
+    const setTitle = title => typeof DV !== 'undefined' && DV.setTitle(title);
+    const esc = s => (typeof DV !== 'undefined' && DV.esc)
+      ? DV.esc(s)
+      : String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     function toolStore(key, value) {
-      const k = TOOL_STORE + key;
-      if (value === undefined) return _store.get(k);
-      _store.set(k, value);
+      store ||= DV.store(MANIFEST_ID);
+      return value === undefined ? store.get(key) : store.set(key, value);
     }
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      const { type, payload } = e.data;
+      if (type === 'CONTEXT_INIT') { context = payload; onContextReady(); }
+      if (type === 'THEME_CHANGE') document.body.classList.toggle('dark', payload?.theme === 'dark');
+    });
 
     /* ─── 4. Context Ready ──────────────────────────────────── */
     async function onContextReady() {
-      applyTheme(context.theme);
+      document.body.classList.toggle('dark', context?.theme === 'dark');
 
       // Restore saved filters
       const savedRange = toolStore('range');
@@ -1465,79 +1384,7 @@
       return promise;
     }
 
-    /* ─── 5. Dataverse Fetch with HTTP Headers Capture ──────── */
-    async function dvFetchWithHeaders(path, opts = {}) {
-      const url = `${context.environmentUrl}/api/data/v${context.apiVersion}${path}`;
-      const t0  = performance.now();
-
-      const defaultHeaders = {
-        'OData-MaxVersion': '4.0',
-        'OData-Version':    '4.0',
-        'Accept':           'application/json',
-        'Content-Type':     'application/json',
-        'Prefer':           'odata.include-annotations="*"',
-      };
-
-      const res = await fetch(url, {
-        ...opts,
-        headers: { ...defaultHeaders, ...opts.headers }
-      });
-
-      const latency = Math.round(performance.now() - t0);
-      const capturedHeaders = {};
-      res.headers.forEach((val, key) => { capturedHeaders[key.toLowerCase()] = val; });
-
-      let data = {};
-      try { data = await res.json(); } catch { data = {}; }
-
-      lastTelemetry = {
-        url,
-        status: res.status,
-        statusText: res.statusText || 'OK',
-        latency,
-        headers: capturedHeaders
-      };
-      updateTelemetryUI();
-
-      // Log to host Central Network Console & Security Gateway
-      toHost('API_LOG', {
-        method: opts.method || 'GET',
-        path,
-        url,
-        status: res.status,
-        statusText: res.statusText || 'OK',
-        latency,
-        headers: capturedHeaders,
-        body: opts.body || null
-      });
-
-      if (!res.ok) {
-        throw new Error(data?.error?.message || `${res.status} ${res.statusText}`);
-      }
-      return data;
-    }
-
-    function updateTelemetryUI() {
-      const pill = document.getElementById('http-status-pill');
-      pill.textContent = `${lastTelemetry.status} ${lastTelemetry.statusText} (${lastTelemetry.latency}ms)`;
-      pill.style.background = lastTelemetry.status >= 200 && lastTelemetry.status < 300
-        ? 'var(--sev-success-color)' : 'var(--sev-error-color)';
-
-      document.getElementById('tel-status').textContent = `${lastTelemetry.status} ${lastTelemetry.statusText}`;
-      document.getElementById('tel-latency').textContent = `${lastTelemetry.latency} ms`;
-      document.getElementById('tel-endpoint').textContent = lastTelemetry.url.replace(context?.environmentUrl || '', '');
-
-      const rateLimit = lastTelemetry.headers['x-ms-ratelimit-time-remaining-xrm-requests'];
-      document.getElementById('tel-rate').textContent = rateLimit || '—';
-
-      const tbody = document.getElementById('headers-tbody');
-      tbody.innerHTML = '';
-      for (const [k, v] of Object.entries(lastTelemetry.headers)) {
-        const tr = document.createElement('tr');
-        tr.innerHTML = `<td class="hk">${esc(k)}</td><td>${esc(v)}</td>`;
-        tbody.appendChild(tr);
-      }
-    }
+    const dvFetchWithHeaders = (path, opts = {}) => DV.fetch(path, opts, { pillId: 'http-status-pill' });
 
     /* ─── 6. Multi-Source Log Gathering Engine ──────────────── */
     function toDatetimeLocalValue(date) {
@@ -2556,194 +2403,22 @@
     /* ─── 8. Sample Data Generator ──────────────────────────── */
     function useSampleData() {
       isSample = true;
-      const now = new Date();
-      const minsAgo = m => new Date(now.getTime() - m * 60000);
-      const addMs = (d, ms) => new Date(d.getTime() + ms);
-
+      const base = Date.now(), mins = (m, ms = 0) => new Date(base - m * 60000 + ms);
+      const attrDiff = (oldV, newV) => ({ '@odata.type': '#Microsoft.Dynamics.CRM.AttributeAuditDetail', OldValue: oldV, NewValue: newV });
       allEvents = [
-        {
-          id: 's1', category: 'plugin', categoryLabel: 'Plugin', time: minsAgo(12), startTime: minsAgo(12), endTime: null,
-          severity: 'error', severityLabel: 'Error',
-          title: 'PostAccountUpdate: NullReferenceException',
-          entity: 'account', user: 'Ashish V.', duration: '142ms',
-          error: 'System.NullReferenceException: Object reference not set to an instance of an object.\n   at Contoso.Plugins.AccountHandler.Execute(IServiceProvider provider) in C:\\repos\\Contoso.Plugins\\AccountHandler.cs:line 48\n   at Microsoft.Crm.Sandbox.SandboxWorker.ExecutePlugin()',
-          traces: '[Contoso.Plugins.AccountHandler: Pre-validation OK]\n[Tracing account ID: 4a2b1c8e-32fa...]\n[Error: Expected primary contact ID was null]',
-          raw: { plugin: 'AccountHandler', stage: 40, durationMs: 142 }
-        },
-        {
-          id: 's2', category: 'flow', categoryLabel: 'Cloud Flow', time: minsAgo(24), startTime: minsAgo(24), endTime: addMs(minsAgo(24), 4500),
-          severity: 'success', severityLabel: 'Succeeded',
-          title: 'Sync Invoice to ERP Webhook',
-          entity: 'Cloud Flow', user: 'Automated', duration: '4.5s',
-          flowId: '7f3a9921-1234-4567-89ab-cdef01234567',
-          runId: '08584857291038475628491028374',
-          error: null, traces: null,
-          raw: { flow: 'Sync Invoice to ERP', starttime: minsAgo(24).toISOString(), endtime: addMs(minsAgo(24), 4500).toISOString(), durationSeconds: 4.5, trigger: 'HTTP Webhook' }
-        },
-        {
-          id: 's13', category: 'plugin', categoryLabel: 'Plugin', time: addMs(minsAgo(24), 850), startTime: addMs(minsAgo(24), 850), endTime: null,
-          severity: 'success', severityLabel: 'Success',
-          title: 'PostInvoiceSyncUpdate (Sync)',
-          entity: 'invoice', user: 'Sync', duration: '64ms',
-          error: null, traces: '[PostInvoiceSyncUpdate: ERP Reference ID stamped on invoice]',
-          raw: { plugin: 'InvoiceSyncHandler', durationMs: 64 }
-        },
-        {
-          id: 's14', category: 'audit', categoryLabel: 'Audit', time: addMs(minsAgo(24), 2100), startTime: addMs(minsAgo(24), 2100), endTime: null,
-          severity: 'info', severityLabel: 'Update',
-          title: 'Update on invoice (new_erpsyncstatus & statuscode changed)',
-          entity: 'invoice', user: 'Flow Service', duration: '—',
-          rawAction: 2, rawOperation: 2, error: null, traces: null,
-          auditDetail: {
-            "@odata.type": "#Microsoft.Dynamics.CRM.AttributeAuditDetail",
-            OldValue: { new_erpsyncstatus: "Pending", statuscode: 1 },
-            NewValue: { new_erpsyncstatus: "Synced", statuscode: 2 }
-          },
-          raw: { action: 2, operation: 2, entity: 'invoice', changedField: 'new_erpsyncstatus' }
-        },
-        {
-          id: 's15', category: 'action', categoryLabel: 'Action', time: addMs(minsAgo(24), -1500), startTime: addMs(minsAgo(24), -1500), endTime: addMs(minsAgo(24), 1100),
-          severity: 'success', severityLabel: 'Succeeded',
-          title: 'Contoso_ValidateErpPayload',
-          entity: 'Action', user: 'SYSTEM', duration: '2.6s',
-          flowId: 'e3000000-0000-0000-0000-000000000003', runId: null,
-          error: null, traces: null,
-          raw: { name: 'Contoso_ValidateErpPayload', operationtype: 10, category: 3, startedon: addMs(minsAgo(24), -1500).toISOString(), completedon: addMs(minsAgo(24), 1100).toISOString() }
-        },
-        {
-          id: 's3', category: 'audit', categoryLabel: 'Audit', time: minsAgo(45), startTime: minsAgo(45), endTime: null,
-          severity: 'info', severityLabel: 'Update',
-          title: 'Update on contact (emailaddress1 & telephone1 changed)',
-          entity: 'contact', user: 'Ashish V.', duration: '—',
-          rawAction: 2, rawOperation: 2,
-          error: null, traces: null,
-          auditDetail: {
-            "@odata.type": "#Microsoft.Dynamics.CRM.AttributeAuditDetail",
-            OldValue: {
-              emailaddress1: "john.doe@contoso-legacy.com",
-              telephone1: "+1 (555) 019-2831",
-              statuscode: 1,
-              "statuscode@OData.Community.Display.V1.FormattedValue": "Active",
-              preferredcontactmethodcode: 1,
-              "preferredcontactmethodcode@OData.Community.Display.V1.FormattedValue": "Any"
-            },
-            NewValue: {
-              emailaddress1: "john.doe@contoso.com",
-              telephone1: "+1 (555) 019-9999",
-              statuscode: 2,
-              "statuscode@OData.Community.Display.V1.FormattedValue": "Inactive",
-              preferredcontactmethodcode: 2,
-              "preferredcontactmethodcode@OData.Community.Display.V1.FormattedValue": "Email"
-            }
-          },
-          raw: { action: 2, operation: 2, entity: 'contact', changedField: 'emailaddress1', old: 'john.doe@contoso-legacy.com', new: 'john.doe@contoso.com' }
-        },
-        {
-          id: 's4', category: 'solution', categoryLabel: 'Solution', time: minsAgo(70), startTime: minsAgo(70), endTime: addMs(minsAgo(70), 48000),
-          severity: 'success', severityLabel: 'Imported',
-          title: 'Solution Import: ContosoSalesCore (v2.4.1.0)',
-          entity: 'solution', user: 'ALM Pipeline', duration: '48s',
-          error: null, traces: null,
-          raw: { solution: 'ContosoSalesCore', version: '2.4.1.0', componentsImported: 42 }
-        },
-        {
-          id: 's5', category: 'audit', categoryLabel: 'Audit', time: minsAgo(110),
-          severity: 'warn', severityLabel: 'Security',
-          title: 'Security Role "System Administrator" Assigned',
-          entity: 'systemuser', user: 'Global Admin', duration: '—',
-          rawAction: 14, rawOperation: 4,
-          error: null, traces: null,
-          auditDetail: {
-            "@odata.type": "#Microsoft.Dynamics.CRM.RelationshipAuditDetail",
-            RelationshipName: "systemuserroles_association",
-            TargetRecords: [
-              {
-                Id: "e931b28c-4a3b-419b-9801-112233445566",
-                LogicalName: "role",
-                Name: "System Administrator"
-              }
-            ]
-          },
-          raw: { action: 14, role: 'System Administrator', targetUser: 'service_dev_agent' }
-        },
-        {
-          id: 's6', category: 'job', categoryLabel: 'System Job', time: minsAgo(150), startTime: minsAgo(150), endTime: addMs(minsAgo(150), 724000),
-          severity: 'error', severityLabel: 'Failed',
-          title: 'Bulk Delete Job "Purge Audit Logs older than 90d"',
-          entity: 'Bulk Delete', user: 'SYSTEM', duration: '12m 4s',
-          error: 'SqlException: Execution Timeout Expired. The timeout period elapsed prior to completion of the operation or the server is not responding.',
-          traces: null,
-          raw: { operationType: 22, recordsProcessed: 48200, error: 'SQL Timeout' }
-        },
-        {
-          id: 's7', category: 'sync', categoryLabel: 'Sync Log', time: minsAgo(210),
-          severity: 'warn', severityLabel: 'Warning',
-          title: 'Mailbox Exchange Autodiscover Retry',
-          entity: 'mailbox', user: 'SSS Server', duration: '—',
-          error: 'Warning: Exchange server returned HTTP 429 Too Many Requests. Retrying in 120 seconds.',
-          traces: null,
-          raw: { mailbox: 'support@contoso.com', retryCount: 2 }
-        },
-        {
-          id: 's8', category: 'plugin', categoryLabel: 'Plugin', time: minsAgo(280),
-          severity: 'success', severityLabel: 'Success',
-          title: 'PreValidateContactCreate (Sync)',
-          entity: 'contact', user: 'Sync', duration: '18ms',
-          error: null, traces: '[PreValidateContact: Duplicate email check passed]',
-          raw: { plugin: 'ContactValidator', durationMs: 18 }
-        },
-        {
-          id: 's9', category: 'audit', categoryLabel: 'Audit', time: minsAgo(320),
-          severity: 'info', severityLabel: 'Create',
-          title: 'Create on account (Fabrikam Inc)',
-          entity: 'account', user: 'Ashish V.', duration: '—',
-          rawAction: 1, rawOperation: 1,
-          error: null, traces: null,
-          auditDetail: {
-            "@odata.type": "#Microsoft.Dynamics.CRM.AttributeAuditDetail",
-            OldValue: {},
-            NewValue: {
-              name: "Fabrikam Inc",
-              revenue: 1500000,
-              "revenue@OData.Community.Display.V1.FormattedValue": "$1,500,000",
-              industrycode: 3,
-              "industrycode@OData.Community.Display.V1.FormattedValue": "Manufacturing"
-            }
-          },
-          raw: { action: 1, operation: 1, entity: 'account', recordId: '8f7a1122-3344-5566-7788-99aabbccddeeff' }
-        },
-        {
-          id: 's10', category: 'audit', categoryLabel: 'Audit', time: minsAgo(390),
-          severity: 'info', severityLabel: 'Delete',
-          title: 'Delete on opportunity (Q4 Enterprise Deal)',
-          entity: 'opportunity', user: 'Sales VP', duration: '—',
-          rawAction: 3, rawOperation: 3,
-          error: null, traces: null,
-          auditDetail: null,
-          raw: { action: 3, operation: 3, entity: 'opportunity', recordId: '11223344-5566-7788-9900-aabbccddeeff' }
-        },
-        {
-          id: 's11', category: 'action', categoryLabel: 'Action', time: minsAgo(95), startTime: minsAgo(95), endTime: addMs(minsAgo(95), 280),
-          severity: 'success', severityLabel: 'Succeeded',
-          title: 'Contoso_CalculateCustomerCreditScore',
-          entity: 'Action', user: 'Ashish V.', duration: '280ms',
-          flowId: 'e1000000-0000-0000-0000-000000000001',
-          runId: null,
-          error: null, traces: null,
-          raw: { name: 'Contoso_CalculateCustomerCreditScore', operationtype: 10, category: 3, statuscode: 30 }
-        },
-        {
-          id: 's12', category: 'workflow', categoryLabel: 'Classic Workflow', time: minsAgo(180), startTime: minsAgo(180), endTime: addMs(minsAgo(180), 1200),
-          severity: 'success', severityLabel: 'Succeeded',
-          title: 'Account On-boarding Notifications',
-          entity: 'Classic Workflow', user: 'SYSTEM', duration: '1.2s',
-          flowId: 'e2000000-0000-0000-0000-000000000002',
-          runId: null,
-          error: null, traces: null,
-          raw: { name: 'Account On-boarding Notifications', operationtype: 10, category: 0, statuscode: 30 }
-        }
+        { id: 's1', category: 'plugin', categoryLabel: 'Plugin', time: mins(12), startTime: mins(12), endTime: null, severity: 'error', severityLabel: 'Error', title: 'PostAccountUpdate: NullReferenceException', entity: 'account', user: 'Ashish V.', duration: '142ms', error: 'NullReferenceException at Contoso.Plugins.AccountHandler.Execute (line 48)', traces: '[AccountHandler: Pre-validation OK]\n[Error: Primary contact ID null]', raw: { stage: 40, durationMs: 142 } },
+        { id: 's2', category: 'flow', categoryLabel: 'Cloud Flow', time: mins(24), startTime: mins(24), endTime: mins(24, 4500), severity: 'success', severityLabel: 'Succeeded', title: 'Sync Invoice to ERP Webhook', entity: 'Cloud Flow', user: 'Automated', duration: '4.5s', flowId: '7f3a9921-1234-4567-89ab-cdef01234567', runId: '08584857291038475628491028374', error: null, traces: null, raw: { trigger: 'HTTP Webhook', durationSeconds: 4.5 } },
+        { id: 's13', category: 'plugin', categoryLabel: 'Plugin', time: mins(24, 850), startTime: mins(24, 850), endTime: null, severity: 'success', severityLabel: 'Success', title: 'PostInvoiceSyncUpdate (Sync)', entity: 'invoice', user: 'Sync', duration: '64ms', error: null, traces: '[PostInvoiceSyncUpdate: ERP Reference ID stamped]', raw: { durationMs: 64 } },
+        { id: 's14', category: 'audit', categoryLabel: 'Audit', time: mins(24, 2100), startTime: mins(24, 2100), endTime: null, severity: 'info', severityLabel: 'Update', title: 'Update on invoice (new_erpsyncstatus & statuscode changed)', entity: 'invoice', user: 'Flow Service', duration: '—', rawAction: 2, rawOperation: 2, error: null, traces: null, auditDetail: attrDiff({ new_erpsyncstatus: 'Pending', statuscode: 1 }, { new_erpsyncstatus: 'Synced', statuscode: 2 }), raw: { entity: 'invoice' } },
+        { id: 's15', category: 'action', categoryLabel: 'Action', time: mins(24, -1500), startTime: mins(24, -1500), endTime: mins(24, 1100), severity: 'success', severityLabel: 'Succeeded', title: 'Contoso_ValidateErpPayload', entity: 'Action', user: 'SYSTEM', duration: '2.6s', flowId: 'e3000000-0000-0000-0000-000000000003', runId: null, error: null, traces: null, raw: { operationtype: 10, category: 3 } },
+        { id: 's3', category: 'audit', categoryLabel: 'Audit', time: mins(45), startTime: mins(45), endTime: null, severity: 'info', severityLabel: 'Update', title: 'Update on contact (emailaddress1 & telephone1 changed)', entity: 'contact', user: 'Ashish V.', duration: '—', rawAction: 2, rawOperation: 2, error: null, traces: null, auditDetail: attrDiff({ emailaddress1: 'john.doe@contoso-legacy.com', telephone1: '+1 (555) 019-2831', statuscode: 1, 'statuscode@OData.Community.Display.V1.FormattedValue': 'Active' }, { emailaddress1: 'john.doe@contoso.com', telephone1: '+1 (555) 019-9999', statuscode: 2, 'statuscode@OData.Community.Display.V1.FormattedValue': 'Inactive' }), raw: { entity: 'contact' } },
+        { id: 's4', category: 'solution', categoryLabel: 'Solution', time: mins(70), startTime: mins(70), endTime: mins(70, 48000), severity: 'success', severityLabel: 'Imported', title: 'Solution Import: ContosoSalesCore (v2.4.1.0)', entity: 'solution', user: 'ALM Pipeline', duration: '48s', error: null, traces: null, raw: { solution: 'ContosoSalesCore', componentsImported: 42 } },
+        { id: 's5', category: 'audit', categoryLabel: 'Audit', time: mins(110), startTime: mins(110), endTime: null, severity: 'warn', severityLabel: 'Security', title: 'Security Role "System Administrator" Assigned', entity: 'systemuser', user: 'Global Admin', duration: '—', rawAction: 14, rawOperation: 4, error: null, traces: null, auditDetail: { '@odata.type': '#Microsoft.Dynamics.CRM.RelationshipAuditDetail', RelationshipName: 'systemuserroles_association', TargetRecords: [{ Id: 'e931b28c-4a3b-419b-9801-112233445566', LogicalName: 'role', Name: 'System Administrator' }] }, raw: { action: 14, role: 'System Administrator' } },
+        { id: 's6', category: 'job', categoryLabel: 'System Job', time: mins(150), startTime: mins(150), endTime: mins(150, 724000), severity: 'error', severityLabel: 'Failed', title: 'Bulk Delete Job "Purge Audit Logs older than 90d"', entity: 'Bulk Delete', user: 'SYSTEM', duration: '12m 4s', error: 'SqlException: Execution Timeout Expired.', traces: null, raw: { operationType: 22, recordsProcessed: 48200 } },
+        { id: 's7', category: 'sync', categoryLabel: 'Sync Log', time: mins(210), startTime: mins(210), endTime: null, severity: 'warn', severityLabel: 'Warning', title: 'Mailbox Exchange Autodiscover Retry', entity: 'mailbox', user: 'SSS Server', duration: '—', error: 'Exchange server returned HTTP 429 Too Many Requests.', traces: null, raw: { retryCount: 2 } },
+        { id: 's9', category: 'audit', categoryLabel: 'Audit', time: mins(320), startTime: mins(320), endTime: null, severity: 'info', severityLabel: 'Create', title: 'Create on account (Fabrikam Inc)', entity: 'account', user: 'Ashish V.', duration: '—', rawAction: 1, rawOperation: 1, error: null, traces: null, auditDetail: attrDiff({}, { name: 'Fabrikam Inc', revenue: 1500000, 'revenue@OData.Community.Display.V1.FormattedValue': '$1,500,000' }), raw: { entity: 'account', recordId: '8f7a1122-3344-5566-7788-99aabbccddeeff' } },
+        { id: 's12', category: 'workflow', categoryLabel: 'Classic Workflow', time: mins(180), startTime: mins(180), endTime: mins(180, 1200), severity: 'success', severityLabel: 'Succeeded', title: 'Account On-boarding Notifications', entity: 'Classic Workflow', user: 'SYSTEM', duration: '1.2s', flowId: 'e2000000-0000-0000-0000-000000000002', runId: null, error: null, traces: null, raw: { operationtype: 10, category: 0 } }
       ];
-
       updateAuditOpOptions();
       updateAuditTableOptions();
       notify(`Loaded ${allEvents.length} sample events across Dataverse log categories.`, 'info');
@@ -2929,7 +2604,7 @@
       tr.querySelector('.btn-inspect-rec')?.addEventListener('click', e => {
         e.stopPropagation();
         const t = getAuditRecordTarget(ev);
-        if (t) toHost('OPEN_TOOL', { toolId: 'record-inspector', data: { entity: t.entity, id: t.recordId } });
+        if (t) DV.openTool('record-inspector', { entity: t.entity, id: t.recordId });
       });
       return tr;
     }
@@ -3195,7 +2870,7 @@
         if (ev.category === 'plugin' && ev.raw?.correlationid) {
           cascadeBtn.style.display = 'inline-block';
           cascadeBtn.onclick = () => {
-            toHost('OPEN_TOOL', { toolId: 'plugin-traces', data: { correlationId: ev.raw.correlationid } });
+            DV.openTool('plugin-traces', { correlationId: ev.raw.correlationid });
             document.getElementById('detail-modal').classList.remove('open');
           };
         } else {
@@ -3239,15 +2914,12 @@
         if (copyRecBtn) {
           copyRecBtn.textContent = auditUrl ? '📋 Copy Record URL' : '📋 Copy Record GUID';
           copyRecBtn.onclick = () => {
-            const val = auditUrl || auditTarget.recordId;
-            navigator.clipboard?.writeText(val).then(() => {
-              notify(auditUrl ? 'Copied Dataverse record URL' : 'Copied record GUID', 'success');
-            });
+            DV.copyText(auditUrl || auditTarget.recordId, auditUrl ? 'Copied Dataverse record URL' : 'Copied record GUID');
           };
         }
         if (inspRecBtn) {
           inspRecBtn.onclick = () => {
-            toHost('OPEN_TOOL', { toolId: 'record-inspector', data: { entity: auditTarget.entity, id: auditTarget.recordId } });
+            DV.openTool('record-inspector', { entity: auditTarget.entity, id: auditTarget.recordId });
             closeDetailModal();
           };
         }
@@ -3360,11 +3032,7 @@
 
         if (copyBtn) {
           copyBtn.onclick = () => {
-            if (procUrl) {
-              navigator.clipboard?.writeText(procUrl).then(() => {
-                notify(`Copied ${ev.categoryLabel} URL to clipboard`, 'success');
-              });
-            }
+            if (procUrl) DV.copyText(procUrl, `Copied ${ev.categoryLabel} URL to clipboard`);
           };
         }
       } else {
@@ -3401,31 +3069,12 @@
         notify('No events to export in the current view.', 'warning');
         return;
       }
-
       const headers = ['Timestamp', 'Category', 'Severity', 'Title', 'Target Entity', 'User', 'Duration', 'Error'];
       const rows = filtered.map(ev => [
-        `"${ev.time.toISOString()}"`,
-        ev.categoryLabel,
-        ev.severityLabel,
-        `"${ev.title.replace(/"/g, '""')}"`,
-        ev.entity,
-        `"${ev.user.replace(/"/g, '""')}"`,
-        ev.duration,
-        `"${(ev.error || '').replace(/"/g, '""')}"`
+        ev.time.toISOString(), ev.categoryLabel, ev.severityLabel,
+        ev.title, ev.entity, ev.user, ev.duration, ev.error || ''
       ]);
-
-      const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url  = URL.createObjectURL(blob);
-      const a    = document.createElement('a');
-      a.href     = url;
-      a.download = `dataverse_event_timeline_${new Date().toISOString().slice(0, 10)}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-
-      notify(`Exported ${filtered.length} timeline events to CSV.`, 'success');
+      DV.exportCsv(`dataverse_event_timeline_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
     }
 
     function formatTimeDiff(start, end) {
@@ -3435,10 +3084,6 @@
       const min = Math.floor(sec / 60);
       const remSec = sec % 60;
       return `${min}m ${remSec}s`;
-    }
-
-    function esc(s) {
-      return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
 
     /* ─── 12. UI Event Bindings ─────────────────────────────── */
@@ -3753,7 +3398,7 @@
     });
     document.getElementById('md-copy-id').addEventListener('click', () => {
       const id = document.getElementById('md-id').textContent;
-      navigator.clipboard?.writeText(id).then(() => notify('Copied Event ID to clipboard', 'success'));
+      DV.copyText(id, 'Copied Event ID to clipboard');
     });
 
     // Sorting
@@ -3774,24 +3419,10 @@
       });
     });
 
-    // Telemetry Inspector
-    const inspector = document.getElementById('inspector-panel');
-    document.getElementById('btn-toggle-inspector').addEventListener('click', () => {
-      inspector.classList.toggle('open');
-    });
-    document.getElementById('inspector-close-btn').addEventListener('click', () => {
-      inspector.classList.remove('open');
-    });
-    document.getElementById('btn-copy-headers').addEventListener('click', () => {
-      const text = Object.entries(lastTelemetry.headers).map(([k, v]) => `${k}: ${v}`).join('\n');
-      navigator.clipboard?.writeText(text).then(() => notify('Copied headers to clipboard', 'success'));
-    });
+    document.getElementById('btn-toggle-inspector').addEventListener('click', () => DV.showHeaders());
 
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') {
-        closeDetailModal();
-        inspector.classList.remove('open');
-      }
+      if (e.key === 'Escape') closeDetailModal();
     });
 
     /* ─── 13. Selective Power Platform API Live Flow Probe ─── */
@@ -4277,7 +3908,7 @@
       updatePpTokenUi();
     });
     document.getElementById('btn-pp-copy-cmd')?.addEventListener('click', () => {
-      navigator.clipboard?.writeText('pac auth token').then(() => notify('Copied `pac auth token` to clipboard', 'success'));
+      DV.copyText('pac auth token', 'Copied `pac auth token` to clipboard');
     });
     document.getElementById('pp-max-candidates')?.addEventListener('change', () => updatePpCandidatePreview());
     document.getElementById('btn-pp-probe')?.addEventListener('click', () => probeCandidateFlowRuns());

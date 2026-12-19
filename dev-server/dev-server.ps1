@@ -457,16 +457,9 @@ function Build-ToolsBundle([string]$OutPath = '', [string]$Prefix = 'dvot_', [bo
         if (-not $fullPath) { continue }
         $toolHtml = [System.IO.File]::ReadAllText($fullPath, [System.Text.Encoding]::UTF8)
         $bundleTools += [pscustomobject]@{
-            id             = $item.id
-            wrName         = $item.wrName
-            name           = $item.name
-            icon           = $item.icon
-            category       = $item.category
-            version        = $item.version
-            minHostVersion = $item.minHostVersion
-            description    = $item.description
-            sizeBytes      = $item.sizeBytes
-            html           = $toolHtml
+            id     = $item.id
+            wrName = $item.wrName
+            html   = $toolHtml
         }
         $escIcon = [System.Net.WebUtility]::HtmlEncode($item.icon)
         $escName = [System.Net.WebUtility]::HtmlEncode($item.name)

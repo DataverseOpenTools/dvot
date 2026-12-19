@@ -380,10 +380,10 @@ const recentTools = [
   const tmpRaw = path.join(os.tmpdir(), `dvot_test_raw_${process.pid}.html`);
   try {
     const gzMeta = ds.buildToolsBundle(tmpGz, 'dvot_', { compress: true });
-    const rawMeta = ds.buildToolsBundle(tmpRaw, 'dvot_', { compress: false });
+    const rawMeta = ds.buildToolsBundle(tmpRaw, 'dvot_', { compress: false, minify: false });
     assert.strictEqual(gzMeta.count, manifest.length);
     assert.strictEqual(rawMeta.count, manifest.length);
-    assert(gzMeta.bytes < rawMeta.bytes * 0.45, `Expected gzip bundle < 45% of raw (${gzMeta.bytes} vs ${rawMeta.bytes})`);
+    assert(gzMeta.bytes < rawMeta.bytes * 0.35, `Expected minified gzip bundle < 35% of raw (${gzMeta.bytes} vs ${rawMeta.bytes})`);
 
     const gzHtml = fs.readFileSync(tmpGz, 'utf8');
     const rawHtml = fs.readFileSync(tmpRaw, 'utf8');
@@ -397,10 +397,11 @@ const recentTools = [
     hostCtx.__testGzHtml = gzHtml;
     hostCtx.__testRawHtml = rawHtml;
     hostCtx.__testGzJson = gzJsonMatch[1];
-    hostCtx.__expectedRcHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_rowcounter.html'), 'utf8');
-    hostCtx.__expectedEtHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_envtimeline.html'), 'utf8');
+    hostCtx.__expectedRcRawHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_rowcounter.html'), 'utf8');
+    hostCtx.__expectedRcHtml = ds.minifyHtml(hostCtx.__expectedRcRawHtml);
+    hostCtx.__expectedEtHtml = ds.minifyHtml(fs.readFileSync(path.join(TOOLS_DIR, 'dvot_envtimeline.html'), 'utf8'));
 
-    await vm.runInContext(`(async () => {
+    const gzItems = await vm.runInContext(`(async () => {
       const gzItems = await parseBundlePayload(__testGzHtml);
       const rawItems = await parseBundlePayload(__testRawHtml);
       const jsonItems = await parseBundlePayload(__testGzJson);
@@ -411,9 +412,13 @@ const recentTools = [
       const gzRc = gzItems.find(t => t.id === 'row-counter');
       const rawRc = rawItems.find(t => t.id === 'row-counter');
       const gzEt = gzItems.find(t => t.id === 'env-timeline');
-      assert.strictEqual(gzRc.html, __expectedRcHtml, 'row-counter HTML gzip roundtrip mismatch');
-      assert.strictEqual(rawRc.html, __expectedRcHtml, 'row-counter HTML raw roundtrip mismatch');
-      assert.strictEqual(gzEt.html, __expectedEtHtml, 'env-timeline HTML gzip roundtrip mismatch');
+      assert(!('description' in gzRc) && !('name' in gzRc), 'Minified bundle payload should omit duplicated manifest fields');
+      const rcDesc = bundleEntryToToolDesc(gzRc);
+      assert.strictEqual(rcDesc.name, 'Row Counter', 'Host must hydrate name from embedded manifest');
+      assert.strictEqual(rcDesc.category, 'Data', 'Host must hydrate category from embedded manifest');
+      assert.strictEqual(gzRc.html, __expectedRcHtml, 'row-counter minified HTML gzip roundtrip mismatch');
+      assert.strictEqual(rawRc.html, __expectedRcRawHtml, 'row-counter raw HTML roundtrip mismatch');
+      assert.strictEqual(gzEt.html, __expectedEtHtml, 'env-timeline minified HTML gzip roundtrip mismatch');
 
       // Browser CompressionStream -> Host parseBundlePayload interop
       const cs = new CompressionStream('gzip');
@@ -424,8 +429,15 @@ const recentTools = [
       const csEnvelope = JSON.stringify({ bundleVersion: 2, compression: 'gzip', encoding: 'base64', data: btoa(bin) });
       const csItems = await parseBundlePayload(csEnvelope);
       assert.strictEqual(csItems.length, 1);
-      assert.strictEqual(csItems[0].html, __expectedRcHtml, 'CompressionStream -> DecompressionStream mismatch');
+      assert.strictEqual(csItems[0].html, __expectedRcRawHtml, 'CompressionStream -> DecompressionStream mismatch');
+      return gzItems;
     })()`, hostCtx);
+
+    for (const gt of gzItems) {
+      for (const sm of gt.html.matchAll(/<script\b(?![^>]*application\/json)[^>]*>([\s\S]*?)<\/script>/gi)) {
+        new vm.Script(sm[1], { filename: `min:${gt.wrName}` });
+      }
+    }
 
     console.log(`PASS: Gzip bundle (v2: ${(gzMeta.bytes / 1024).toFixed(1)} KB) & raw bundle (v1: ${(rawMeta.bytes / 1024).toFixed(1)} KB) exact roundtrip via host parseBundlePayload()`);
   } finally {
@@ -680,13 +692,13 @@ const recentTools = [
     });
     aioEls.set('dvopentools-bundle', new HostEl('dvopentools-bundle'));
     aioEls.get('dvopentools-bundle').textContent = aioTagMatch[1];
-    vm.runInContext(aioScriptMatch[1].replace(/\n\s*init\(\);\s*$/, '\n'), aioVm);
-    aioVm.__expectedRc = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_rowcounter.html'), 'utf8');
+    vm.runInContext(aioScriptMatch[1].replace(/\binit\(\);\s*$/, ''), aioVm);
+    aioVm.__expectedRc = ds.minifyHtml(fs.readFileSync(path.join(TOOLS_DIR, 'dvot_rowcounter.html'), 'utf8'));
     await vm.runInContext(`(async () => {
       await discoverTools(false);
       assert.strictEqual(S.tools.length, ${manifest.length});
       const rc = S.tools.find(t => t.id === 'row-counter');
-      assert(rc && rc.source === 'embedded_bundle');
+      assert(rc && rc.source === 'embedded_bundle' && rc.name === 'Row Counter');
       const resolved = await resolveToolHtml(rc);
       assert.strictEqual(resolved, __expectedRc);
     })()`, aioVm);
@@ -704,8 +716,8 @@ const recentTools = [
       });
       aioRawEls.set('dvopentools-bundle', new HostEl('dvopentools-bundle'));
       aioRawEls.get('dvopentools-bundle').textContent = aioRawMatch[1];
-      vm.runInContext(aioScriptMatch[1].replace(/\n\s*init\(\);\s*$/, '\n'), aioRawVm);
-      aioRawVm.__expectedWrs = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_wrsearch.html'), 'utf8');
+      vm.runInContext(aioScriptMatch[1].replace(/\binit\(\);\s*$/, ''), aioRawVm);
+      aioRawVm.__expectedWrs = ds.minifyHtml(fs.readFileSync(path.join(TOOLS_DIR, 'dvot_wrsearch.html'), 'utf8'));
       await vm.runInContext(`(async () => {
         await discoverTools(false);
         assert.strictEqual(S.tools.length, ${manifest.length});
@@ -994,25 +1006,8 @@ const recentTools = [
     const nowIso = new Date().toISOString();
     const recentIso = new Date(Date.now() - 5 * 60 * 1000).toISOString();
 
-    const etCtx = vm.createContext({
-      console, Math, Date, Map, Set, Promise, URL, performance: { now: () => Date.now() },
-      encodeURIComponent, decodeURIComponent,
-      atob: s => Buffer.from(s, 'base64').toString('binary'),
-      navigator: { clipboard: { writeText: async () => {} } },
-      localStorage: {
-        getItem: k => (etStoreLs.has(k) ? etStoreLs.get(k) : null),
-        setItem: (k, v) => etStoreLs.set(k, String(v)),
-        removeItem: k => etStoreLs.delete(k)
-      },
-      location: { origin: 'https://org.crm.dynamics.com' },
-      document: {
-        body: new FakeEl('body'),
-        getElementById: id => (etEls.has(id) ? etEls.get(id) : (etEls.set(id, mkEtEl(id)), etEls.get(id))),
-        createElement: () => new FakeEl(),
-        querySelectorAll: () => [],
-        addEventListener() {}
-      },
-      fetch: async (url, opts) => {
+    let exportedCsv = null;
+    const etFetchFn = async (url, opts) => {
         etFetchCalls.push({ url: String(url), opts });
         const u = String(url);
         if (u.includes('/workflows?') && u.includes('category eq 5')) {
@@ -1072,7 +1067,44 @@ const recentTools = [
           return { ok: true, status: 200, statusText: 'OK', headers: new Map(), json: async () => ({ value: [] }) };
         }
         return { ok: true, status: 200, statusText: 'OK', headers: new Map(), json: async () => ({ value: [] }) };
-      }
+    };
+    const etCtx = vm.createContext({
+      console, Math, Date, Map, Set, Promise, URL, performance: { now: () => Date.now() },
+      encodeURIComponent, decodeURIComponent,
+      atob: s => Buffer.from(s, 'base64').toString('binary'),
+      navigator: { clipboard: { writeText: async () => {} } },
+      localStorage: {
+        getItem: k => (etStoreLs.has(k) ? etStoreLs.get(k) : null),
+        setItem: (k, v) => etStoreLs.set(k, String(v)),
+        removeItem: k => etStoreLs.delete(k)
+      },
+      location: { origin: 'https://org.crm.dynamics.com' },
+      document: {
+        body: new FakeEl('body'),
+        getElementById: id => (etEls.has(id) ? etEls.get(id) : (etEls.set(id, mkEtEl(id)), etEls.get(id))),
+        createElement: () => new FakeEl(),
+        querySelectorAll: () => [],
+        addEventListener() {}
+      },
+      DV: {
+        esc: s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+        notify() {},
+        setTitle() {},
+        showHeaders() {},
+        openTool() {},
+        copyText: async () => {},
+        exportCsv(file, headers, rows) { exportedCsv = { file, headers, rows }; },
+        store: ns => ({
+          get: k => (etStoreLs.has(`${ns}::${k}`) ? JSON.parse(etStoreLs.get(`${ns}::${k}`)) : null),
+          set: (k, v) => etStoreLs.set(`${ns}::${k}`, JSON.stringify(v)),
+          del: k => etStoreLs.delete(`${ns}::${k}`)
+        }),
+        async fetch(p, opts = {}) {
+          const res = await etFetchFn(`https://org.crm.dynamics.com/api/data/v9.2${p.startsWith('/') ? p : '/' + p}`, opts);
+          return res.json();
+        }
+      },
+      fetch: etFetchFn
     });
     etCtx.window = etCtx;
     etCtx.parent = { postMessage() {} };
@@ -1114,6 +1146,11 @@ const recentTools = [
     const liveRun2 = mergedEvents.find(e => e.runId === 'run-live-2');
     assert(liveRun2 && liveRun2.severityLabel === 'Running' && liveRun2.endTime === null, 'Live Running PP API flow run should merge with endTime: null');
     assert(!JSON.stringify(Array.from(etStoreLs.entries())).includes(ppEtJwt), 'PP API token must never be stored in localStorage');
+    etCtx.useSampleData();
+    const sampleEvents = vm.runInContext('allEvents', etCtx);
+    assert(sampleEvents.length >= 10 && sampleEvents.some(e => e.auditDetail), 'Sample data should populate events with audit diffs');
+    etCtx.exportTimelineCsv();
+    assert(exportedCsv && exportedCsv.rows.length === sampleEvents.length, 'exportTimelineCsv should export via DV.exportCsv');
     console.log('PASS: Environment Timeline selective PP API correlation (Tiers 1-3, callbackregistrations, Running runs & dedup) verified');
   }
 

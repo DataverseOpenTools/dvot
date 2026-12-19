@@ -882,9 +882,13 @@ Options:
             var fullPath = ResolveSafeLocalFile(wrName, toolsDir) ?? ResolveSafeLocalFile(wrName, rootDir);
             if (fullPath is null) continue;
             var toolHtml = File.ReadAllText(fullPath, Encoding.UTF8);
-            var clone = item.DeepClone().AsObject();
-            clone["html"] = toolHtml;
-            bundleTools.Add(clone);
+            var entry = new JsonObject
+            {
+                ["id"] = item["id"]?.DeepClone(),
+                ["wrName"] = wrName,
+                ["html"] = toolHtml
+            };
+            bundleTools.Add(entry);
 
             var icon = WebUtility.HtmlEncode(item["icon"]?.GetValue<string>() ?? "🔧");
             var name = WebUtility.HtmlEncode(item["name"]?.GetValue<string>() ?? wrName);

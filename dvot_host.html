@@ -1503,6 +1503,24 @@
       return [...byId.values()].sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
     }
 
+    function bundleEntryToToolDesc(bt, extra = {}) {
+      const m = (!bt.id || !bt.name || !bt.version) ? parseManifest(bt.html) : null;
+      const id = bt.id || m?.id || wrToId(bt.wrName || extra.fallbackWr || 'tool');
+      return {
+        wrName:         bt.wrName || extra.fallbackWr || 'dvot_all_in_one.html',
+        bundleWrName:   extra.bundleWrName ?? '',
+        bundleCacheKey: extra.cacheKeyPrefix ? `${extra.cacheKeyPrefix}::${id}` : '',
+        id,
+        name:           bt.name || m?.name || id,
+        icon:           bt.icon || m?.icon || '🔧',
+        category:       bt.category || m?.category || 'General',
+        description:    bt.description ?? m?.description ?? '',
+        version:        bt.version || m?.version || '—',
+        minHostVer:     bt.minHostVersion ?? m?.minHostVersion ?? null,
+        ...(extra.source ? { source: extra.source } : {}),
+      };
+    }
+
     async function discoverEmbeddedBundleTools() {
       try {
         const el = document.getElementById('dvopentools-bundle');
@@ -1512,22 +1530,9 @@
         if (!items || !items.length) return [];
         const tools = [];
         for (const bt of items) {
-          const bid = bt.id || wrToId(bt.wrName || 'tool');
-          const bKey = `embedded::${bid}`;
-          S.bundleHtmlCache.set(bKey, bt.html);
-          tools.push({
-            wrName:         bt.wrName || 'dvot_all_in_one.html',
-            bundleWrName:   '',
-            bundleCacheKey: bKey,
-            id:             bid,
-            name:           bt.name || bid,
-            icon:           bt.icon || '🔧',
-            category:       bt.category || 'General',
-            description:    bt.description || '',
-            version:        bt.version || '—',
-            minHostVer:     bt.minHostVersion || null,
-            source:         'embedded_bundle',
-          });
+          const desc = bundleEntryToToolDesc(bt, { fallbackWr: 'dvot_all_in_one.html', cacheKeyPrefix: 'embedded', source: 'embedded_bundle' });
+          S.bundleHtmlCache.set(desc.bundleCacheKey, bt.html);
+          tools.push(desc);
         }
         return tools;
       } catch (e) {
@@ -1594,21 +1599,9 @@
             const bundled = html ? await parseBundlePayload(html) : null;
             if (bundled && bundled.length) {
               for (const bt of bundled) {
-                const bid = bt.id || wrToId(bt.wrName || wr.name);
-                const bKey = `wr:${wr.name}::${bid}`;
-                if (bt.html) S.bundleHtmlCache.set(bKey, bt.html);
-                remoteTools.push({
-                  wrName:         bt.wrName || wr.name,
-                  bundleWrName:   wr.name,
-                  bundleCacheKey: bKey,
-                  id:             bid,
-                  name:           bt.name || bid,
-                  icon:           bt.icon || '🔧',
-                  category:       bt.category || 'General',
-                  description:    bt.description || '',
-                  version:        bt.version || '—',
-                  minHostVer:     bt.minHostVersion || null,
-                });
+                const desc = bundleEntryToToolDesc(bt, { fallbackWr: wr.name, bundleWrName: wr.name, cacheKeyPrefix: `wr:${wr.name}` });
+                if (bt.html) S.bundleHtmlCache.set(desc.bundleCacheKey, bt.html);
+                remoteTools.push(desc);
               }
               return;
             }
@@ -3068,25 +3061,12 @@
       let count = 0;
       let firstId = '';
       for (const bt of bundled) {
-        const bid = bt.id || wrToId(bt.wrName || sourceName);
-        const bKey = `local:${sourceName}::${bid}`;
-        if (bt.html) S.bundleHtmlCache.set(bKey, bt.html);
-        const desc = {
-          wrName:         bt.wrName || sourceName,
-          bundleCacheKey: bKey,
-          id:             bid,
-          name:           bt.name || bid,
-          icon:           bt.icon || '🔧',
-          category:       bt.category || 'General',
-          description:    bt.description || '',
-          version:        bt.version || '—',
-          minHostVer:     bt.minHostVersion || null,
-          source:         'local_bundle',
-        };
-        const existingIdx = S.localBundledTools.findIndex(x => x.id === bid);
+        const desc = bundleEntryToToolDesc(bt, { fallbackWr: sourceName, cacheKeyPrefix: `local:${sourceName}`, source: 'local_bundle' });
+        if (bt.html) S.bundleHtmlCache.set(desc.bundleCacheKey, bt.html);
+        const existingIdx = S.localBundledTools.findIndex(x => x.id === desc.id);
         if (existingIdx >= 0) S.localBundledTools[existingIdx] = desc;
         else S.localBundledTools.push(desc);
-        if (!firstId) firstId = bid;
+        if (!firstId) firstId = desc.id;
         count++;
       }
       return { count, firstId };
@@ -3175,6 +3155,8 @@
 
     function parseManifest(html) {
       try {
+        const m = String(html || '').match(/<script\b[^>]*id=["']dvopentools-manifest["'][^>]*>([\s\S]*?)<\/script>/i);
+        if (m) return JSON.parse(m[1].trim());
         const doc = new DOMParser().parseFromString(html, 'text/html');
         const el  = doc.getElementById('dvopentools-manifest');
         return el ? JSON.parse(el.textContent.trim()) : null;

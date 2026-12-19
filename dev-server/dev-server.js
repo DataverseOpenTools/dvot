@@ -590,26 +590,237 @@ function escapeHtmlText(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+function minifyCss(css) {
+  let out = '';
+  for (let i = 0, n = css.length; i < n;) {
+    const ch = css[i];
+    if (ch === '/' && css[i + 1] === '*') {
+      i += 2;
+      while (i < n && !(css[i] === '*' && css[i + 1] === '/')) i++;
+      i += 2;
+      continue;
+    }
+    if (ch === '\'' || ch === '"') {
+      const q = ch;
+      let s = q;
+      i++;
+      while (i < n) {
+        const c = css[i++];
+        s += c;
+        if (c === '\\' && i < n) s += css[i++];
+        else if (c === q) break;
+      }
+      out += s;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      while (i < n && /\s/.test(css[i])) i++;
+      const prev = out[out.length - 1] || '';
+      const next = css[i] || '';
+      if (!out.length || !next || '{}:;,'.includes(prev) || '{}:;,'.includes(next)) continue;
+      out += ' ';
+      continue;
+    }
+    if (ch === '}' && out.endsWith(';')) out = out.slice(0, -1);
+    out += ch;
+    i++;
+  }
+  return out.trim();
+}
+
+const JS_REGEX_KW = new Set(['return', 'throw', 'case', 'delete', 'void', 'typeof', 'in', 'of', 'instanceof', 'new', 'await', 'yield', 'else', 'do']);
+const JS_CTRL_KW = new Set(['if', 'while', 'for', 'with']);
+const JS_ASI_KW = new Set(['return', 'throw', 'break', 'continue', 'yield']);
+
+function minifyJsSegment(code, start, out, stopOnBrace) {
+  const n = code.length;
+  let i = start;
+  let prevKind = 'start';
+  let lastPunct = '';
+  let braceDepth = 0;
+  const parenStack = [];
+  const isIdCh = c => /[A-Za-z0-9_$\u0080-\uffff]/.test(c);
+
+  while (i < n) {
+    const ch = code[i];
+    const next = code[i + 1];
+    if (stopOnBrace && ch === '}' && braceDepth === 0) return i;
+
+    if (ch === '/' && next === '/') {
+      i += 2;
+      while (i < n && code[i] !== '\n') i++;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < n && !(code[i] === '*' && code[i + 1] === '/')) i++;
+      i += 2;
+      continue;
+    }
+    if (ch === '\'' || ch === '"') {
+      const q = ch;
+      out.push(q);
+      i++;
+      while (i < n) {
+        const c = code[i++];
+        out.push(c);
+        if (c === '\\' && i < n) out.push(code[i++]);
+        else if (c === q) break;
+      }
+      prevKind = 'str'; lastPunct = ch;
+      continue;
+    }
+    if (ch === '`') {
+      out.push('`');
+      i++;
+      while (i < n) {
+        const c = code[i++];
+        out.push(c);
+        if (c === '\\' && i < n) { out.push(code[i++]); continue; }
+        if (c === '$' && code[i] === '{') {
+          out.push('{');
+          i = minifyJsSegment(code, i + 1, out, true);
+          if (code[i] === '}') { out.push('}'); i++; }
+          continue;
+        }
+        if (c === '`') break;
+      }
+      prevKind = 'str'; lastPunct = '`';
+      continue;
+    }
+    if (ch === '/') {
+      const isRegex = prevKind === 'start' || prevKind === 'punct' || prevKind === 'regexKw' || prevKind === 'asiKw' ||
+        (prevKind === 'close' && lastPunct === ')' && parenStack._lastCtrl === true);
+      if (isRegex) {
+        out.push('/');
+        i++;
+        let inClass = false;
+        while (i < n) {
+          const c = code[i++];
+          out.push(c);
+          if (c === '\\' && i < n) { out.push(code[i++]); continue; }
+          if (c === '[') inClass = true;
+          else if (c === ']') inClass = false;
+          else if (c === '/' && !inClass) break;
+          if (c === '\n') break;
+        }
+        while (i < n && /[gimsuvy]/.test(code[i])) out.push(code[i++]);
+        prevKind = 'str'; lastPunct = '/';
+        continue;
+      }
+    }
+    if (/\s/.test(ch)) {
+      let hasNl = false;
+      while (i < n && /\s/.test(code[i])) { if (code[i++] === '\n') hasNl = true; }
+      if (!out.length || i >= n) continue;
+      const lastCh = out[out.length - 1];
+      const nextCh = code[i];
+      if (hasNl) {
+        const safeJoin = prevKind !== 'asiKw' && (';,{([?:='.includes(lastCh) || '}),;]'.includes(nextCh));
+        if (!safeJoin) { out.push('\n'); continue; }
+      }
+      if ((isIdCh(lastCh) && isIdCh(nextCh)) || (lastCh === '+' && nextCh === '+') || (lastCh === '-' && nextCh === '-')) {
+        out.push(' ');
+      }
+      continue;
+    }
+    if (isIdCh(ch) && !/[0-9]/.test(ch)) {
+      let w = '';
+      while (i < n && isIdCh(code[i])) w += code[i++];
+      out.push(w);
+      lastPunct = '';
+      prevKind = JS_ASI_KW.has(w) ? 'asiKw' : (JS_REGEX_KW.has(w) ? 'regexKw' : (JS_CTRL_KW.has(w) ? 'ctrlKw' : 'id'));
+      continue;
+    }
+    if (/[0-9]/.test(ch) || (ch === '.' && /[0-9]/.test(next))) {
+      let num = '';
+      while (i < n && /[0-9a-fA-FxXoObBn._eE]/.test(code[i])) {
+        num += ((code[i] === 'e' || code[i] === 'E') && (code[i + 1] === '+' || code[i + 1] === '-'))
+          ? code[i++] + code[i++]
+          : code[i++];
+      }
+      out.push(num);
+      lastPunct = ''; prevKind = 'num';
+      continue;
+    }
+    if ((ch === '+' && next === '+') || (ch === '-' && next === '-')) {
+      out.push(ch, next); i += 2;
+      prevKind = (prevKind === 'id' || prevKind === 'close' || prevKind === 'postfix') ? 'postfix' : 'punct';
+      lastPunct = ch + next;
+      continue;
+    }
+    if (stopOnBrace) {
+      if (ch === '{') braceDepth++;
+      else if (ch === '}') braceDepth--;
+    }
+    if (ch === '(') parenStack.push(prevKind === 'ctrlKw');
+    if (ch === ')') parenStack._lastCtrl = parenStack.length ? parenStack.pop() : false;
+    out.push(ch); i++;
+    lastPunct = ch;
+    prevKind = (ch === ')' || ch === ']') ? 'close' : 'punct';
+  }
+  return i;
+}
+
+function minifyJs(code) {
+  const out = [];
+  minifyJsSegment(String(code || ''), 0, out, false);
+  return out.join('');
+}
+
+function minifyHtml(html) {
+  const src = String(html || '');
+  const parts = [];
+  let last = 0;
+  const tagRx = /<(style|script|pre|textarea)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
+  const compactMarkup = s => s
+    .replace(/<!--(?!\s*DVOT_)[\s\S]*?-->/g, '')
+    .replace(/^[ \t]+/gm, '')
+    .replace(/>\s*\n+\s*</g, '><')
+    .replace(/\n{2,}/g, '\n');
+
+  let m;
+  while ((m = tagRx.exec(src))) {
+    if (m.index > last) parts.push(compactMarkup(src.slice(last, m.index)));
+    const tag = m[1].toLowerCase();
+    const attrs = m[2] || '';
+    const inner = m[3] || '';
+    if (tag === 'style') {
+      parts.push(`<style${attrs}>${minifyCss(inner)}</style>`);
+    } else if (tag === 'script') {
+      let body = inner;
+      if (/application\/json/i.test(attrs)) {
+        try { body = JSON.stringify(JSON.parse(inner)); } catch { body = inner.trim(); }
+      } else {
+        body = minifyJs(inner);
+      }
+      parts.push(`<script${attrs}>${body}</script>`);
+    } else {
+      parts.push(m[0]);
+    }
+    last = m.index + m[0].length;
+  }
+  if (last < src.length) parts.push(compactMarkup(src.slice(last)));
+  return parts.join('').trim();
+}
+
 function buildToolsBundle(outPath = '', prefix = 'dvot_', options = {}) {
   const compress = options.compress !== false;
   const includeHost = Boolean(options.includeHost);
+  const minify = options.minify !== false;
   const manifest = buildToolsManifest(prefix);
+  const tableRowsMeta = [];
   const bundledTools = [];
   for (const item of manifest) {
     const fullPath = resolveSafeLocalFile(item.wrName, TOOLS_DIR) || resolveSafeLocalFile(item.wrName, ROOT_DIR);
     if (!fullPath) continue;
+    const rawHtml = fs.readFileSync(fullPath, 'utf8');
     bundledTools.push({
       id: item.id,
       wrName: item.wrName,
-      name: item.name,
-      icon: item.icon,
-      category: item.category,
-      version: item.version,
-      minHostVersion: item.minHostVersion,
-      description: item.description,
-      sizeBytes: item.sizeBytes,
-      html: fs.readFileSync(fullPath, 'utf8')
+      html: minify ? minifyHtml(rawHtml) : rawHtml
     });
+    tableRowsMeta.push(item);
   }
   const createdAt = new Date().toISOString();
   let payload;
@@ -638,7 +849,8 @@ function buildToolsBundle(outPath = '', prefix = 'dvot_', options = {}) {
   let html;
   if (includeHost) {
     const hostPath = path.join(ROOT_DIR, 'dvot_host.html');
-    const hostRaw = fs.readFileSync(hostPath, 'utf8');
+    const hostSource = fs.readFileSync(hostPath, 'utf8');
+    const hostRaw = minify ? minifyHtml(hostSource) : hostSource;
     if (hostRaw.includes('<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->')) {
       html = hostRaw.replace('<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->', () => scriptTag);
     } else {
@@ -646,7 +858,7 @@ function buildToolsBundle(outPath = '', prefix = 'dvot_', options = {}) {
       html = idx >= 0 ? `${hostRaw.slice(0, idx)}  ${scriptTag}\n${hostRaw.slice(idx)}` : `${hostRaw}\n${scriptTag}\n`;
     }
   } else {
-    const rowsHtml = bundledTools.map(t =>
+    const rowsHtml = tableRowsMeta.map(t =>
       `<tr><td>${escapeHtmlText(t.icon)} ${escapeHtmlText(t.name)}</td><td><code>${escapeHtmlText(t.wrName)}</code></td><td>${escapeHtmlText(t.category)}</td><td>v${escapeHtmlText(t.version)}</td><td>${(t.sizeBytes / 1024).toFixed(1)} KB</td></tr>`
     ).join('\n      ');
     const compNote = compress
@@ -677,7 +889,7 @@ function buildToolsBundle(outPath = '', prefix = 'dvot_', options = {}) {
   const resolvedOut = outPath ? path.resolve(ROOT_DIR, outPath) : path.join(ROOT_DIR, 'dist', defaultName);
   fs.mkdirSync(path.dirname(resolvedOut), { recursive: true });
   fs.writeFileSync(resolvedOut, html, 'utf8');
-  return { outPath: resolvedOut, count: bundledTools.length, bytes: Buffer.byteLength(html, 'utf8'), compressed: compress, includeHost };
+  return { outPath: resolvedOut, count: bundledTools.length, bytes: Buffer.byteLength(html, 'utf8'), compressed: compress, includeHost, minified: minify };
 }
 
 function mimeTypeFor(filePath) {
@@ -1056,6 +1268,7 @@ module.exports = {
   resolveSafeLocalFile,
   buildToolsManifest,
   buildToolsBundle,
+  minifyHtml,
   extractJwtFromOutput,
   decodeJwtPayload,
   validateJwtForDataverse,
