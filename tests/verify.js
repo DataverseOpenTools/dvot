@@ -1509,7 +1509,43 @@ const recentTools = [
     assert(opXml.includes('operator="like" value="%contoso%"'), 'like without wildcards should auto-wrap %...%');
     assert(opXml.includes('operator="between"') && opXml.includes('<value>2026-01-01</value>') && opXml.includes('<value>2026-12-31</value>'), 'between should emit two <value> elements');
 
-    console.log('PASS: Advanced Find v3 (OOTB UX, type-filtered ops, date on, wildcards, searchable dropdowns, @me, FetchXMLToSQL auto-hide, Group AND/OR, Does-Not-Have-Related, Columns, View CRUD, paging, snippets, Recent & Bulk Ops handoff) verified');
+    // Classic Advanced Find UX: aligned tabular grid, inline Select ghost row, vertical AND/OR brackets, horizontal Edit Columns strip + Configure Sorting, clickable primary Results link
+    const uxRes = await vm.runInContext(`(async () => {
+      S.criteria = { id: 'root', kind: 'group', type: 'and', items: [] };
+      await addNodeFromSelection('root', 'attr:createdon');
+      await addNodeFromSelection('root', 'attr:name');
+      const count = S.criteria.items.length;
+      const firstAttr = S.criteria.items[0].attr;
+      const firstOp = S.criteria.items[0].op;
+      S.selectedIds = new Set([S.criteria.items[0].id, S.criteria.items[1].id]);
+      groupSelected('or');
+      const gridHtml = renderGroupItemsHtml(S.criteria, 'account', true);
+
+      await openEditColumnsModal('', 'sort');
+      const modalPane = S.colModalPane;
+      const colsHtml = document.getElementById('cols-selected').innerHTML;
+      S.draftOrders = [{ attr: 'name', desc: false }];
+      renderSortConfigPane();
+      const sortHtml = document.getElementById('sort-config-rows').innerHTML;
+
+      S.columns = [{ entity: 'account', alias: '', attr: 'name', width: 170 }];
+      S.lastRows = [{ accountid: 'a0000001-0000-0000-0000-000000000001', name: 'Tailspin Toys' }];
+      renderResultsTable();
+      const tblHtml = document.getElementById('results-body').innerHTML;
+      return { count, firstAttr, firstOp, gridHtml, modalPane, colsHtml, sortHtml, tblHtml };
+    })()`, afCtx);
+    assert.strictEqual(uxRes.count, 2);
+    assert.strictEqual(uxRes.firstAttr, 'createdon');
+    assert.strictEqual(uxRes.firstOp, 'on');
+    assert(uxRes.gridHtml.includes('af-grid-hdr') && uxRes.gridHtml.includes('af-ghost-add') && uxRes.gridHtml.includes('>Select<'), 'Root query must render Classic tabular grid header + Select ghost row');
+    assert(uxRes.gridHtml.includes('af-bracket or') && uxRes.gridHtml.includes('af-bracket-rail'), 'Grouped OR rules must render left vertical bracket rail');
+    assert(!uxRes.gridHtml.includes('Match All (AND)'), 'Default root AND should stay visually clean without Match All banner');
+    assert.strictEqual(uxRes.modalPane, 'sort');
+    assert(uxRes.colsHtml.includes('af-col-hdr-card'), 'Edit Columns must render horizontal column preview cards');
+    assert(uxRes.sortHtml.includes('Sort By:'), 'Configure Sorting must render Classic Sort By row');
+    assert(uxRes.tblHtml.includes('af-rec-link') && uxRes.tblHtml.includes('Tailspin Toys'), 'Results primary column must render clickable record link');
+
+    console.log('PASS: Advanced Find (Classic ribbon/grid/brackets/Edit Columns+Sort/Results links, FetchXML/SQL, ops, @me, CRUD, paging, snippets, Recent & Bulk Ops) verified');
   }
 
   // 17. Tool SemVer bumper helper checks

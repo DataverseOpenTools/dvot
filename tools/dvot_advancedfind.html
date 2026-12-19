@@ -8,8 +8,8 @@
   {
     "id":             "advanced-find",
     "name":           "Advanced Find",
-    "version":        "3.1.0",
-    "description":    "Modern OOTB-style Advanced Find for Dataverse: unified filter & related-table tree, Group AND/OR checkboxes, Does-Not-Have-Related shortcut, Edit Columns reordering, System/Personal View Save/Save As/Delete, full-width Results grid with total count, Recent history, CSV Labels/Raw IDs, and toggleable FetchXML Advanced mode.",
+    "version":        "3.2.0",
+    "description":    "Classic OOTB-style Advanced Find for Dataverse: grouped command ribbon, tabular filter grid with inline Select row, vertical AND/OR brackets, horizontal Edit Columns + Configure Sorting designer, System/Personal Views, clickable Results grid, and toggleable FetchXML/SQL drawer.",
     "icon":           "🔎",
     "category":       "Query",
     "author":         "Ashish Vishwakarma",
@@ -18,13 +18,31 @@
   </script>
   <style>
     .af-shell { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; background: var(--bg); }
-    .af-header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
-    .af-hlbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-sec); }
+    /* Classic CRM Command Ribbon */
+    .af-ribbon { display: flex; align-items: stretch; gap: 2px; flex-wrap: wrap; padding: 5px 10px 3px; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .af-rib-grp { display: flex; flex-direction: column; justify-content: space-between; padding: 0 7px; border-right: 1px solid var(--border); }
+    .af-rib-grp:last-child { border-right: none; }
+    .af-rib-btns { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+    .af-rib-lbl { font-size: 9.5px; color: var(--text-muted); text-align: center; padding-top: 2px; letter-spacing: 0.2px; user-select: none; }
+    .af-rbtn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 44px; padding: 4px 7px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--text); font-size: 11px; font-weight: 500; cursor: pointer; line-height: 1.15; transition: background .12s, border-color .12s; }
+    .af-rbtn:hover:not(:disabled) { background: var(--primary-subtle); border-color: var(--border); color: var(--primary); }
+    .af-rbtn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .af-rbtn.active { background: var(--primary-subtle); border-color: var(--primary); color: var(--primary); font-weight: 700; }
+    .af-rbtn.primary { font-weight: 700; color: var(--primary); }
+    .af-rbtn.primary.active, .af-rbtn.primary:hover:not(:disabled) { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .af-rbtn .ico { font-size: 15px; line-height: 1; height: 16px; display: inline-flex; align-items: center; justify-content: center; }
+    .af-bang { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 3px; background: #c50f1f; color: #fff; font-weight: 900; font-size: 12px; font-family: Georgia, serif; }
+    .af-rbtn.danger:hover:not(:disabled) { background: var(--err-bg); color: var(--err-color); border-color: var(--err-color); }
+
+    /* Context & View Strip below Ribbon */
+    .af-context { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 12px; background: var(--surface-2); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .af-hlbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-sec); white-space: nowrap; }
+    .af-hlbl > span { white-space: nowrap; }
     .af-hlbl select { min-width: 175px; max-width: 240px; font-weight: 500; color: var(--text); }
     .af-view-badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--primary-subtle); color: var(--primary); border: 1px solid var(--border); }
     .af-view-badge.personal { background: var(--ok-bg); color: var(--ok-color); }
-    .af-tabs { display: flex; align-items: center; gap: 4px; padding: 0 12px; background: var(--surface-2); border-bottom: 1px solid var(--border); flex-shrink: 0; flex-wrap: wrap; }
-    .af-tab { background: transparent; border: none; border-bottom: 2px solid transparent; color: var(--text-sec); font-size: 12px; font-weight: 700; padding: 8px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .af-tabs { display: flex; align-items: center; gap: 2px; padding: 0 12px; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; flex-wrap: wrap; }
+    .af-tab { background: transparent; border: none; border-bottom: 2px solid transparent; color: var(--text-sec); font-size: 12px; font-weight: 700; padding: 7px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
     .af-tab:hover { color: var(--text); }
     .af-tab.active { color: var(--primary); border-bottom-color: var(--primary); }
     .af-body { flex: 1; display: flex; min-height: 0; overflow: hidden; }
@@ -36,51 +54,97 @@
       .af-main { flex: 1 0 auto; overflow: visible; }
       .af-adv-drawer { width: 100%; max-width: 100%; min-width: 0; border-left: none; border-top: 2px solid var(--border); flex: 0 0 auto; max-height: 460px; }
     }
-    .af-action-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 7px 12px; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
-    .af-canvas { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-    .af-tree-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
-    .af-group { display: flex; flex-direction: column; gap: 6px; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2); border-left: 4px solid var(--primary); }
-    .af-group.or { border-left-color: var(--warn-color); }
-    .af-group-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; }
-    .af-pill-logic { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.4px; background: var(--primary-subtle); color: var(--primary); }
-    .af-pill-logic.or { background: var(--warn-bg); color: var(--warn-color); }
-    .af-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 8px; border-radius: 5px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }
-    .af-row.selected { border-color: var(--primary); background: var(--primary-subtle); }
-    .af-rel-card { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); border-left: 4px solid var(--ok-color); background: var(--surface-2); }
-    .af-rel-card.not-exists { border-left-color: var(--err-color); }
-    .af-rel-card.selected { box-shadow: 0 0 0 2px var(--primary-subtle); border-color: var(--primary); }
+    .af-action-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 12px; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .af-canvas { flex: 1; overflow: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+
+    /* Classic Tabular Filter Grid + Left AND/OR Brackets */
+    .af-tree-box { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; display: flex; flex-direction: column; }
+    .af-grid-hdr { display: grid; grid-template-columns: 44px minmax(195px, 240px) minmax(150px, 185px) minmax(190px, 1fr) 28px; gap: 6px; align-items: center; padding: 5px 8px; background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--text-muted); user-select: none; }
+    .af-tree-inner { display: flex; flex-direction: column; padding: 4px 6px 6px; gap: 2px; }
+    .af-row { display: grid; grid-template-columns: 44px minmax(195px, 240px) minmax(150px, 185px) minmax(190px, 1fr) 28px; gap: 6px; align-items: start; padding: 4px 4px; border-bottom: 1px solid var(--border-subtle, var(--border)); font-size: 12px; background: var(--surface); border-radius: 3px; }
+    .af-row:hover { background: var(--surface-2); }
+    .af-row.selected { background: var(--primary-subtle); }
+    .af-row-handle { display: inline-flex; align-items: center; gap: 2px; padding-top: 3px; }
+    .af-row-menu-btn { background: transparent; border: 1px solid transparent; border-radius: 3px; color: var(--text-muted); cursor: pointer; font-size: 11px; padding: 1px 4px; line-height: 1; }
+    .af-row-menu-btn:hover { border-color: var(--border); background: var(--surface); color: var(--primary); }
+    .af-row-val { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0; }
+    .af-row-val > input[type="text"], .af-row-val > input[type="date"], .af-row-val > select { flex: 1; min-width: 120px; }
+    .af-select-row { border-bottom: none; background: transparent; padding-top: 5px; }
+    .af-select-row:hover { background: transparent; }
+    @media (max-width: 780px) {
+      .af-grid-hdr { display: none; }
+      .af-row { grid-template-columns: 1fr; padding: 6px; }
+    }
+
+    /* Vertical AND / OR Group Bracket */
+    .af-bracket { display: flex; align-items: stretch; margin: 3px 0; border-radius: 4px; background: rgba(128,128,128,0.03); }
+    .af-bracket.selected { background: var(--primary-subtle); }
+    .af-bracket-rail { width: 34px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border-left: 3px solid var(--primary); border-top: 2px solid var(--primary); border-bottom: 2px solid var(--primary); border-radius: 4px 0 0 4px; margin: 2px 4px 2px 0; padding: 4px 2px; background: rgba(0,120,212,0.04); }
+    .af-bracket.or > .af-bracket-rail { border-color: var(--warn-color); background: rgba(202,80,16,0.05); }
+    .af-bracket-pill { font-size: 9.5px; font-weight: 800; padding: 2px 4px; border-radius: 3px; background: var(--primary); color: #fff; cursor: pointer; border: none; letter-spacing: 0.3px; text-transform: uppercase; }
+    .af-bracket.or > .af-bracket-rail .af-bracket-pill { background: var(--warn-color); }
+    .af-bracket-mini { font-size: 10px; background: transparent; border: none; color: var(--text-muted); cursor: pointer; padding: 0 3px; line-height: 1.1; }
+    .af-bracket-mini:hover { color: var(--err-color); }
+    .af-bracket-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+
+    /* Indented Related Entity Block */
+    .af-rel-block { display: flex; flex-direction: column; gap: 3px; margin: 4px 0; padding: 5px 6px 5px 10px; border-left: 3px solid var(--ok-color); background: var(--surface-2); border-radius: 0 4px 4px 0; border-top: 1px solid var(--border); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .af-rel-block.not-exists { border-left-color: var(--err-color); }
+    .af-rel-block.selected { border-color: var(--primary); background: var(--primary-subtle); }
     .af-rel-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
-    .af-rel-tag { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 4px; background: var(--ok-bg); color: var(--ok-color); text-transform: uppercase; letter-spacing: 0.3px; }
+    .af-rel-tag { font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 3px; background: var(--ok-bg); color: var(--ok-color); text-transform: uppercase; letter-spacing: 0.3px; }
     .af-rel-tag.neg { background: var(--err-bg); color: var(--err-color); }
-    .af-rel-children { display: flex; flex-direction: column; gap: 5px; padding-left: 16px; border-left: 2px dashed var(--border); margin-left: 6px; }
-    .af-add-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 2px; }
+    .af-rel-children { display: flex; flex-direction: column; gap: 2px; padding-left: 12px; border-left: 1px dashed var(--border); margin-left: 6px; }
+    .af-query-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 6px 10px; border-top: 1px solid var(--border); background: var(--surface-2); font-size: 11.5px; color: var(--text-sec); }
+
+    /* Floating Row Menu */
+    .af-row-pop { position: fixed; z-index: 960; display: none; flex-direction: column; min-width: 175px; background: var(--surface); border: 1px solid var(--border); border-radius: 5px; box-shadow: var(--shadow-md); padding: 4px; }
+    .af-row-pop.open { display: flex; }
+    .af-row-pop button { text-align: left; background: transparent; border: none; border-radius: 4px; padding: 6px 9px; font-size: 12px; color: var(--text); cursor: pointer; display: flex; align-items: center; gap: 7px; }
+    .af-row-pop button:hover:not(:disabled) { background: var(--primary-subtle); color: var(--primary); }
+    .af-row-pop button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .af-row-pop button.danger:hover:not(:disabled) { background: var(--err-bg); color: var(--err-color); }
+
+    /* Column chips & Classic Edit Columns Strip */
     .af-col-chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; font-size: 11px; }
     .af-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
     .af-chip.rel { background: var(--primary-subtle); color: var(--primary); }
+    .af-col-strip-wrap { border: 1px solid var(--border); border-radius: 5px; background: var(--surface-2); padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+    .af-col-strip { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 4px; }
+    .af-col-hdr-card { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: space-between; min-width: 110px; max-width: 240px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); cursor: pointer; font-size: 11.5px; transition: border-color .12s, box-shadow .12s; }
+    .af-col-hdr-card:hover { border-color: var(--primary); }
+    .af-col-hdr-card.active { border-color: var(--primary); background: var(--primary-subtle); box-shadow: inset 0 2px 0 var(--primary); }
+    .af-col-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; }
+    .af-avail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 5px; max-height: 250px; overflow: auto; padding: 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface-2); }
+    .af-sort-card { border: 1px solid var(--border); border-radius: 5px; background: var(--surface-2); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .af-sort-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 8px 10px; }
+
+    /* Classic Results & Bottom Footer */
     .af-results-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-    .af-results-scroll { flex: 1; min-width: 0; min-height: 0; overflow: auto; background: var(--surface); padding-bottom: 28px; }
+    .af-results-scroll { flex: 1; min-width: 0; min-height: 0; overflow: auto; background: var(--surface); padding-bottom: 16px; }
     .af-results-scroll table th { position: sticky; top: 0; z-index: 2; cursor: pointer; user-select: none; white-space: nowrap; background: var(--surface-2); }
     .af-results-scroll table th:hover { color: var(--primary); }
     .af-results-scroll table th.no-sort { cursor: default; }
-    .af-act-cell { white-space: nowrap; width: 64px; }
+    .af-results-scroll tbody tr { cursor: default; }
+    .af-act-cell { white-space: nowrap; width: 42px; text-align: center; }
+    .af-rec-link { color: var(--primary); font-weight: 600; text-decoration: none; cursor: pointer; }
+    .af-rec-link:hover { text-decoration: underline; }
+    .af-results-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 6px 12px; background: var(--surface-2); border-top: 1px solid var(--border); font-size: 11.5px; flex-shrink: 0; }
+    .af-pager-grp { display: inline-flex; align-items: center; gap: 5px; }
+
     .af-adv-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 10px; background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 700; flex-shrink: 0; }
     .af-adv-opts { padding: 8px 10px; display: flex; flex-direction: column; gap: 7px; border-bottom: 1px solid var(--border); font-size: 11.5px; flex-shrink: 0; }
     .af-adv-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .af-adv-xml { flex: 1; min-height: 140px; border: none; border-radius: 0; resize: none; padding: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; line-height: 1.45; white-space: pre; overflow: auto; background: var(--code-bg); color: var(--text); }
     .af-adv-foot { padding: 7px 10px; border-top: 1px solid var(--border); background: var(--surface-2); display: flex; flex-direction: column; gap: 5px; flex-shrink: 0; }
     .af-adv-foot-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-    .af-cols-split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 300px; max-height: 60vh; }
-    @media (max-width: 640px) { .af-cols-split { grid-template-columns: 1fr; } }
-    .af-pane { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; min-height: 0; background: var(--surface-2); }
-    .af-pane-head { padding: 7px 9px; background: var(--surface); border-bottom: 1px solid var(--border); font-size: 11.5px; font-weight: 700; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .af-pane-list { flex: 1; overflow: auto; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
     .af-list-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 8px; border-radius: 4px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; cursor: pointer; }
     .af-list-item:hover { border-color: var(--primary); }
-    .af-sel-item { display: flex; align-items: center; gap: 5px; padding: 5px 7px; border-radius: 4px; border: 1px solid var(--border); background: var(--surface); font-size: 11.5px; }
+    .af-list-item .af-hint { flex-shrink: 0; white-space: nowrap; }
     .af-hint { font-size: 11px; color: var(--text-muted); }
     .af-badge-sm { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted); }
-    .af-btn-toggle.active { background: var(--primary-subtle); color: var(--primary); border-color: var(--primary); }
-    .af-ss-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; text-align: left; min-width: 165px; max-width: 260px; white-space: nowrap; overflow: hidden; }
+    .af-ss-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; text-align: left; min-width: 165px; max-width: 260px; white-space: nowrap; overflow: hidden; width: 100%; }
+    .af-ss-btn.ghost { border-style: dashed; background: transparent; color: var(--primary); font-style: italic; font-weight: 600; }
     .af-ss-btn:hover:not(:disabled) { border-color: var(--primary); }
     .af-ss-btn:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-subtle); }
     .af-ss-btn:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -103,15 +167,65 @@
     .af-cell-sub { display: none; position: absolute; left: 0; top: calc(100% + 2px); z-index: 6; white-space: nowrap; font-size: 10.5px; line-height: 1.3; padding: 2px 6px; border-radius: 4px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-sm); color: var(--text-sec); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     .af-results-scroll td:hover .af-val-meta .af-cell-sub, .af-val-meta:hover .af-cell-sub { display: inline-block; }
     .af-results-scroll td:last-child .af-cell-sub { left: auto; right: 0; }
-    .af-lu-chips { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; padding-left: 22px; }
+    .af-lu-chips { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; }
     .af-lu-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--primary-subtle); border: 1px solid var(--border); color: var(--text); }
     .af-lu-chip code { font-size: 10px; color: var(--text-muted); }
   </style>
 </head>
 <body class="dv-app">
   <div class="af-shell">
-    <!-- Classic OOTB-style Header Bar -->
-    <div class="af-header">
+    <!-- Classic OOTB Command Ribbon -->
+    <div class="af-ribbon" role="toolbar" aria-label="Advanced Find Ribbon">
+      <div class="af-rib-grp">
+        <div class="af-rib-btns">
+          <button type="button" class="af-rbtn primary" id="btn-results" disabled title="Execute query and view Results"><span class="ico"><span class="af-bang">!</span></span><span>Results</span></button>
+          <button type="button" class="af-rbtn active" id="btn-details" disabled title="Show Query criteria / Details"><span class="ico">☰</span><span>Details</span></button>
+          <button type="button" class="af-rbtn" id="btn-clear-all" disabled title="Clear filter rules for a New query"><span class="ico">🗋</span><span>New</span></button>
+        </div>
+        <div class="af-rib-lbl">Show</div>
+      </div>
+
+      <div class="af-rib-grp">
+        <div class="af-rib-btns">
+          <button type="button" class="af-rbtn" id="btn-save" disabled title="Update loaded Personal View"><span class="ico">💾</span><span>Save</span></button>
+          <button type="button" class="af-rbtn" id="btn-save-as" disabled title="Save as a new Personal View"><span class="ico">📝</span><span>Save As</span></button>
+          <button type="button" class="af-rbtn danger" id="btn-del-view" disabled title="Delete loaded Personal View" style="display:none;"><span class="ico">🗑️</span><span>Delete</span></button>
+          <button type="button" class="af-rbtn" id="btn-recent" disabled title="Restore a recent local query"><span class="ico">🕘</span><span>Recent</span></button>
+        </div>
+        <div class="af-rib-lbl">Saved Views</div>
+      </div>
+
+      <div class="af-rib-grp">
+        <div class="af-rib-btns">
+          <button type="button" class="af-rbtn" id="btn-edit-cols" disabled title="Choose, reorder, resize, and sort columns"><span class="ico">▥</span><span>Edit Columns</span></button>
+          <button type="button" class="af-rbtn" id="btn-sort-rib" disabled title="Configure Sorting"><span class="ico">⇅</span><span>Sort</span></button>
+        </div>
+        <div class="af-rib-lbl">View Columns</div>
+      </div>
+
+      <div class="af-rib-grp">
+        <div class="af-rib-btns">
+          <button type="button" class="af-rbtn" id="btn-group-and" disabled title="Group selected rows with AND"><span class="ico">[&amp;]</span><span>Group AND</span></button>
+          <button type="button" class="af-rbtn" id="btn-group-or" disabled title="Group selected rows with OR"><span class="ico">[‖]</span><span>Group OR</span></button>
+          <button type="button" class="af-rbtn" id="btn-ungroup" disabled title="Ungroup selected group"><span class="ico">⊟</span><span>Ungroup</span></button>
+          <button type="button" class="af-rbtn danger" id="btn-del-sel" disabled title="Delete selected rows"><span class="ico">✕</span><span>Delete</span></button>
+        </div>
+        <div class="af-rib-lbl">Select / Group</div>
+      </div>
+
+      <div class="dv-spacer"></div>
+
+      <div class="af-rib-grp">
+        <div class="af-rib-btns">
+          <button type="button" class="af-rbtn" id="btn-rib-dlxml" disabled title="Download Fetch XML"><span class="ico">⬇</span><span>Download Fetch XML</span></button>
+          <button type="button" class="af-rbtn" id="btn-toggle-adv" disabled title="Toggle FetchXML, logical names, aggregates, and SQL/Bulk Ops handoffs"><span class="ico">&lt;/&gt;</span><span>Advanced</span></button>
+        </div>
+        <div class="af-rib-lbl">Developer</div>
+      </div>
+    </div>
+
+    <!-- Classic Look For / Use Saved View Context Bar -->
+    <div class="af-context">
       <div class="af-hlbl"><span>Look for:</span>
         <select id="sel-entity" disabled><option value="">Loading tables…</option></select>
       </div>
@@ -120,16 +234,10 @@
       </div>
       <span id="lbl-view-kind" class="af-view-badge" style="display:none;"></span>
       <div class="dv-spacer"></div>
-      <button type="button" class="dv-btn dv-btn-sm" id="btn-recent" disabled title="Restore a recent local query">🕘 Recent</button>
-      <button type="button" class="dv-btn dv-btn-sm" id="btn-edit-cols" disabled title="Choose, add related, and reorder view columns">Columns</button>
-      <button type="button" class="dv-btn dv-btn-sm" id="btn-save" disabled title="Update loaded Personal View">Save</button>
-      <button type="button" class="dv-btn dv-btn-sm" id="btn-save-as" disabled title="Save as a new Personal View">Save As</button>
-      <button type="button" class="dv-btn dv-btn-sm" id="btn-del-view" disabled title="Delete loaded Personal View" style="display:none;color:var(--err-color);">Delete</button>
-      <button type="button" class="dv-btn dv-btn-sm af-btn-toggle" id="btn-toggle-adv" disabled title="Toggle FetchXML, logical names, aggregates, and cross-tool handoffs">&lt;/&gt; Advanced</button>
-      <button type="button" class="dv-btn dv-btn-primary" id="btn-results" disabled>Results</button>
+      <span id="lbl-sel-info" class="af-hint">Select rows to Group AND / OR</span>
     </div>
 
-    <!-- Full-Width Query | Results Tab Strip -->
+    <!-- Query | Results Tab Strip -->
     <div class="af-tabs">
       <button type="button" class="af-tab active" id="tab-query">Query</button>
       <button type="button" class="af-tab" id="tab-results">Results <span id="tab-results-badge" class="af-badge-sm" style="display:none;">0</span></button>
@@ -141,25 +249,9 @@
       <div class="af-main">
         <!-- QUERY TAB -->
         <div id="pane-query" style="display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden;">
-          <div class="af-action-bar">
-            <button type="button" class="dv-btn dv-btn-sm" id="btn-group-and" disabled title="Group selected rows with AND">Group AND</button>
-            <button type="button" class="dv-btn dv-btn-sm" id="btn-group-or" disabled title="Group selected rows with OR">Group OR</button>
-            <button type="button" class="dv-btn dv-btn-sm" id="btn-ungroup" disabled title="Ungroup selected group">Ungroup</button>
-            <button type="button" class="dv-btn dv-btn-sm" id="btn-del-sel" disabled title="Delete selected rows">Delete</button>
-            <button type="button" class="dv-btn dv-btn-sm" id="btn-clear-all" disabled title="Clear all filter rules">Clear</button>
-            <div class="dv-spacer"></div>
-            <span id="lbl-sel-info" class="af-hint">Select rows to group AND / OR</span>
-          </div>
           <div class="af-canvas">
             <div class="af-tree-box" id="criteria-root">
-              <span class="af-hint">Pick a table above to start building your query.</span>
-            </div>
-            <div class="af-tree-box" id="order-box">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-                <strong style="font-size:12px;">Sort Order</strong>
-                <button type="button" class="dv-btn dv-btn-sm" id="btn-add-order" disabled>+ Sort</button>
-              </div>
-              <div id="order-rows" style="display:flex;flex-direction:column;gap:5px;"><span class="af-hint">Default sorting (click column headers in Results to sort).</span></div>
+              <div class="af-tree-inner"><span class="af-hint">Pick a table above to start building your query.</span></div>
             </div>
           </div>
         </div>
@@ -167,15 +259,9 @@
         <!-- RESULTS TAB -->
         <div id="pane-results" class="af-results-wrap" style="display:none;">
           <div class="af-action-bar">
-            <span class="dv-badge dv-b-info" id="res-count-badge">0 rows</span>
-            <span class="dv-badge dv-b-muted" id="res-page-badge" style="display:none;">Page 1</span>
-            <input type="text" id="res-search" placeholder="Filter loaded rows…" style="width:160px;padding:4px 7px;font-size:12px;">
-            <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--text-sec);" title="Request exact total matching record count (returntotalrecordcount)">
-              <input type="checkbox" id="chk-total-count" checked> Total Count
-            </label>
+            <input type="text" id="res-search" placeholder="Filter loaded rows…" style="width:185px;padding:4px 8px;font-size:12px;">
+            <span class="af-hint">Tip: Click the primary record name or double-click a row to open record.</span>
             <div class="dv-spacer"></div>
-            <button type="button" class="dv-btn dv-btn-sm" id="btn-prev-page" style="display:none;">← Prev</button>
-            <button type="button" class="dv-btn dv-btn-sm" id="btn-next-page" style="display:none;">Next →</button>
             <select id="sel-csv-mode" style="font-size:11.5px;padding:3px 6px;" title="CSV export format">
               <option value="labels">CSV: Labels</option>
               <option value="raw">CSV: Raw IDs</option>
@@ -183,7 +269,21 @@
             <button type="button" class="dv-btn dv-btn-sm" id="btn-export-csv">📥 Export CSV</button>
           </div>
           <div class="af-results-scroll" id="results-body">
-            <div class="dv-empty">Click <strong>Results</strong> to run your query.</div>
+            <div class="dv-empty">Click <strong>! Results</strong> to run your query.</div>
+          </div>
+          <div class="af-results-foot">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="dv-badge dv-b-info" id="res-count-badge">0 rows</span>
+              <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--text-sec);" title="Request exact total matching record count (returntotalrecordcount)">
+                <input type="checkbox" id="chk-total-count" checked> Total Count
+              </label>
+            </div>
+            <div class="af-pager-grp">
+              <button type="button" class="dv-btn dv-btn-sm" id="btn-first-page" style="display:none;" title="First Page">|&lt;</button>
+              <button type="button" class="dv-btn dv-btn-sm" id="btn-prev-page" style="display:none;">&lt; Prev</button>
+              <span class="dv-badge dv-b-muted" id="res-page-badge" style="display:none;">Page 1</span>
+              <button type="button" class="dv-btn dv-btn-sm" id="btn-next-page" style="display:none;">Next &gt;</button>
+            </div>
           </div>
         </div>
       </div>
@@ -228,34 +328,75 @@
     </div>
   </div>
 
-  <!-- Edit Columns Modal -->
+  <!-- Floating Row Action Menu (Classic ▾ Chevron Menu) -->
+  <div id="af-row-menu" class="af-row-pop" role="menu"></div>
+
+  <!-- Edit Columns & Configure Sorting Modal (Classic Layout Strip Designer) -->
   <div class="dv-overlay" id="modal-columns">
-    <div class="dv-modal" style="max-width:740px;width:94vw;">
+    <div class="dv-modal" style="max-width:780px;width:95vw;">
       <div class="dv-modal-head">
-        <span>Edit Columns</span>
+        <span id="cols-modal-title">Edit Columns</span>
         <button type="button" class="dv-btn dv-btn-sm" id="btn-close-cols">✕</button>
       </div>
-      <div class="dv-modal-body" style="display:flex;flex-direction:column;gap:8px;">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <label class="af-hlbl">Record Type:
-            <select id="sel-col-source" style="min-width:200px;"></select>
-          </label>
-          <input type="text" id="inp-col-search" placeholder="Search columns…" style="flex:1;min-width:150px;">
-        </div>
-        <div class="af-cols-split">
-          <div class="af-pane">
-            <div class="af-pane-head"><span>Available Columns</span></div>
-            <div class="af-pane-list" id="cols-avail"></div>
+      <div class="dv-modal-body" style="display:flex;flex-direction:column;gap:10px;">
+        <!-- Pane A: Classic Column Preview Strip + Add Columns -->
+        <div id="cols-pane-design" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="af-col-strip-wrap">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:12px;">View Columns (<span id="lbl-col-sel-cnt">0</span>)</strong>
+              <span class="af-hint">Click a column to reorder left/right or change width</span>
+            </div>
+            <div class="af-col-strip" id="cols-selected"></div>
+            <div class="af-col-toolbar">
+              <button type="button" class="dv-btn dv-btn-sm" id="btn-col-left" disabled title="Move selected column left">← Move Left</button>
+              <button type="button" class="dv-btn dv-btn-sm" id="btn-col-right" disabled title="Move selected column right">Move Right →</button>
+              <label style="display:inline-flex;align-items:center;gap:4px;">Width:
+                <select id="sel-col-width" disabled style="width:82px;">
+                  <option value="75">75 px</option>
+                  <option value="100">100 px</option>
+                  <option value="125">125 px</option>
+                  <option value="150">150 px</option>
+                  <option value="200">200 px</option>
+                  <option value="300">300 px</option>
+                </select>
+              </label>
+              <button type="button" class="dv-btn dv-btn-sm" id="btn-col-remove" disabled style="color:var(--err-color);">Remove</button>
+              <div class="dv-spacer"></div>
+              <button type="button" class="dv-btn dv-btn-sm" id="btn-open-sort">⇅ Configure Sorting…</button>
+            </div>
           </div>
-          <div class="af-pane">
-            <div class="af-pane-head"><span>Selected Columns (<span id="lbl-col-sel-cnt">0</span>)</span><span class="af-hint" style="margin-left:auto;">Order saved to View</span></div>
-            <div class="af-pane-list" id="cols-selected"></div>
+
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:12px;">Add Columns</strong>
+              <label class="af-hlbl" style="margin-left:4px;">Record Type:
+                <select id="sel-col-source" style="min-width:190px;"></select>
+              </label>
+              <input type="text" id="inp-col-search" placeholder="Search columns…" style="flex:1;min-width:140px;">
+            </div>
+            <div class="af-avail-grid" id="cols-avail"></div>
+          </div>
+        </div>
+
+        <!-- Pane B: Classic Configure Sorting -->
+        <div id="cols-pane-sort" class="af-sort-card" style="display:none;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div>
+              <strong style="font-size:13px;">Configure Sorting</strong>
+              <div class="af-hint">Select up to primary &amp; secondary sort columns (saved into FetchXML &lt;order&gt;).</div>
+            </div>
+            <button type="button" class="dv-btn dv-btn-sm" id="btn-back-cols">← Back to Columns</button>
+          </div>
+          <div id="sort-config-rows" style="display:flex;flex-direction:column;gap:8px;"></div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button type="button" class="dv-btn dv-btn-sm" id="btn-add-sort-lvl">+ Add Sort Column</button>
+            <button type="button" class="dv-btn dv-btn-sm" id="btn-clear-sort">Clear Sorting</button>
           </div>
         </div>
       </div>
       <div class="dv-modal-foot">
         <button type="button" class="dv-btn" id="btn-cancel-cols">Cancel</button>
-        <button type="button" class="dv-btn dv-btn-primary" id="btn-apply-cols">Apply Columns</button>
+        <button type="button" class="dv-btn dv-btn-primary" id="btn-apply-cols">OK / Apply</button>
       </div>
     </div>
   </div>
@@ -379,6 +520,9 @@
       schemaPromises: new Map(),
       columns: [],
       draftCols: [],
+      draftOrders: [],
+      selColIdx: 0,
+      colModalPane: 'design',
       criteria: { id: 'root', kind: 'group', type: 'and', items: [] },
       selectedIds: new Set(),
       orders: [],
@@ -597,8 +741,11 @@
     }
 
     function setControlsEnabled(enabled) {
-      ['sel-entity', 'sel-view', 'btn-recent', 'btn-edit-cols', 'btn-save-as', 'btn-toggle-adv', 'btn-results',
-        'btn-clear-all', 'btn-add-order'].forEach(id => { const el = $(id); if (el) el.disabled = !enabled; });
+      ['sel-entity', 'sel-view', 'btn-recent', 'btn-edit-cols', 'btn-sort-rib', 'btn-save-as', 'btn-toggle-adv',
+        'btn-results', 'btn-details', 'btn-clear-all', 'btn-rib-dlxml', 'btn-add-order'].forEach(id => {
+          const el = $(id);
+          if (el) el.disabled = !enabled;
+        });
       syncSearchSelect($('sel-entity'));
       syncSearchSelect($('sel-view'));
       syncViewButtons();
@@ -896,13 +1043,15 @@
       const locs = ids.map(id => findNodeLocation(S.criteria, id)).filter(Boolean);
       const sameParent = locs.length >= 2 && locs.every(l => l.parent === locs[0].parent && l.parent);
       const hasGroup = locs.length >= 1 && locs.some(l => l.node?.kind === 'group' && l.node.id !== 'root');
-      $('btn-group-and').disabled = !sameParent;
-      $('btn-group-or').disabled = !sameParent;
-      $('btn-ungroup').disabled = !hasGroup;
-      $('btn-del-sel').disabled = !locs.length;
-      $('lbl-sel-info').textContent = locs.length
-        ? `${locs.length} selected${!sameParent && locs.length >= 2 ? ' (pick siblings to group)' : ''}`
-        : 'Select rows to group AND / OR';
+      if ($('btn-group-and')) $('btn-group-and').disabled = !sameParent;
+      if ($('btn-group-or')) $('btn-group-or').disabled = !sameParent;
+      if ($('btn-ungroup')) $('btn-ungroup').disabled = !hasGroup;
+      if ($('btn-del-sel')) $('btn-del-sel').disabled = !locs.length;
+      if ($('lbl-sel-info')) {
+        $('lbl-sel-info').textContent = locs.length
+          ? `${locs.length} selected${!sameParent && locs.length >= 2 ? ' (pick siblings to Group AND/OR)' : ''}`
+          : 'Select rows to Group AND / OR';
+      }
     }
 
     function groupSelected(logic) {
@@ -964,18 +1113,25 @@
       }).join('') + (extra > 0 ? `<span class="af-hint">+${extra} more</span>` : '');
     }
 
-    function makeFieldDropdownHtml(entityName, selectedAttr, nodeId) {
+    function makeFieldDropdownHtml(entityName, selectedAttr, nodeId, { ghost = false, groupId = '' } = {}) {
       const attrs = S.attrsByEntity.get(String(entityName || '').toLowerCase()) || [];
       const rels = S.relsByEntity.get(String(entityName || '').toLowerCase()) || [];
       const fOpts = attrs.map(a =>
-        `<option value="attr:${DV.esc(a.name)}" data-sub="${DV.esc(a.name)}" ${a.name === selectedAttr ? 'selected' : ''}>${DV.esc(fieldTitle(a, a.name))}${a.options ? ' ▾' : a.targets ? ' 🔗' : ''}</option>`
+        `<option value="attr:${DV.esc(a.name)}" data-sub="${DV.esc(a.name)}" ${!ghost && a.name === selectedAttr ? 'selected' : ''}>${DV.esc(fieldTitle(a, a.name))}${a.options ? ' ▾' : a.targets ? ' 🔗' : ''}</option>`
       ).join('');
       const rOpts = rels.map(r =>
         `<option value="rel:${DV.esc(r.key)}" data-sub="${DV.esc(r.shortLabel)}">[${r.dir}] ${DV.esc(S.showLogical ? r.shortLabel : r.displayLabel)}</option>`
       ).join('');
-      return `<select class="af-fld" data-id="${DV.esc(nodeId)}" style="min-width:165px;max-width:250px;">` +
+      if (ghost) {
+        return `<select class="af-ghost-add" data-group-id="${DV.esc(groupId)}">` +
+          `<option value="">Select</option>` +
+          `<optgroup label="Fields">${fOpts}</optgroup>` +
+          (rOpts ? `<optgroup label="Related">${rOpts}</optgroup>` : '') +
+          `</select>`;
+      }
+      return `<select class="af-fld" data-id="${DV.esc(nodeId)}">` +
         `<optgroup label="Fields">${fOpts || `<option value="attr:${DV.esc(selectedAttr)}" data-sub="${DV.esc(selectedAttr)}">${DV.esc(selectedAttr)}</option>`}</optgroup>` +
-        (rOpts ? `<optgroup label="Related Tables">${rOpts}</optgroup>` : '') +
+        (rOpts ? `<optgroup label="Related">${rOpts}</optgroup>` : '') +
         `</select>`;
     }
 
@@ -1080,26 +1236,30 @@
       const items = group.items || [];
       const attrMap = S.attrMapByEntity.get(String(entityName || '').toLowerCase()) || new Map();
       const rows = items.map(it => {
-        const chk = `<input type="checkbox" class="af-sel" data-id="${DV.esc(it.id)}" ${S.selectedIds.has(it.id) ? 'checked' : ''} title="Select row for grouping or deleting">`;
+        const chk = `<input type="checkbox" class="af-sel" data-id="${DV.esc(it.id)}" ${S.selectedIds.has(it.id) ? 'checked' : ''} title="Select row for Group AND / OR">`;
+        const handle = `<div class="af-row-handle">${chk}<button type="button" class="af-row-menu-btn" data-id="${DV.esc(it.id)}" title="Row actions">▾</button></div>`;
         if (it.kind === 'group') {
-          return `<div class="af-group ${it.type === 'or' ? 'or' : ''}">
-            <div class="af-group-head">
-              ${chk}
-              <span class="af-pill-logic ${it.type === 'or' ? 'or' : ''}">${it.type === 'or' ? 'OR' : 'AND'}</span>
-              <select class="af-g-logic" data-id="${DV.esc(it.id)}" style="width:70px;">
-                <option value="and" ${it.type !== 'or' ? 'selected' : ''}>AND</option>
-                <option value="or" ${it.type === 'or' ? 'selected' : ''}>OR</option>
-              </select>
-              <button type="button" class="dv-btn dv-btn-sm af-g-add" data-id="${DV.esc(it.id)}">+ Add</button>
-              <button type="button" class="dv-btn dv-btn-sm af-g-ungroup" data-id="${DV.esc(it.id)}">Ungroup</button>
-              <div class="dv-spacer"></div>
-              <button type="button" class="dv-btn dv-btn-sm af-del" data-id="${DV.esc(it.id)}" title="Remove group">✕</button>
+          const isOr = it.type === 'or';
+          return `<div class="af-bracket${isOr ? ' or' : ''}${S.selectedIds.has(it.id) ? ' selected' : ''}">
+            <div class="af-bracket-rail">
+              <input type="checkbox" class="af-sel" data-id="${DV.esc(it.id)}" ${S.selectedIds.has(it.id) ? 'checked' : ''} title="Select group">
+              <button type="button" class="af-bracket-pill af-g-toggle" data-id="${DV.esc(it.id)}" title="Click to switch AND / OR">${isOr ? 'OR' : 'AND'}</button>
+              <button type="button" class="af-bracket-mini af-g-ungroup" data-id="${DV.esc(it.id)}" title="Ungroup">⊟</button>
+              <button type="button" class="af-bracket-mini af-del" data-id="${DV.esc(it.id)}" title="Delete group">✕</button>
             </div>
-            ${renderGroupItemsHtml(it, entityName, false)}
+            <div class="af-bracket-body">
+              ${renderGroupItemsHtml(it, entityName, false)}
+              <div class="af-row af-select-row">
+                <div></div>
+                ${makeFieldDropdownHtml(entityName, '', '', { ghost: true, groupId: it.id })}
+                <span class="af-hint" style="grid-column:span 2;padding-top:4px;">Add into ${isOr ? 'OR' : 'AND'} group…</span>
+                <div></div>
+              </div>
+            </div>
           </div>`;
         }
         if (it.kind === 'related') {
-          const disp = S.showLogical ? `${it.name} (${it.alias})` : entityTitle(it.name);
+          const disp = S.showLogical ? `${it.relLabel || entityTitle(it.name)} (${it.alias})` : (it.relLabel || entityTitle(it.name));
           const advMeta = S.advOpen
             ? `<select class="af-r-type" data-id="${DV.esc(it.id)}" style="width:72px;" title="link-type">
                 <option value="inner" ${it.linkType !== 'outer' ? 'selected' : ''}>inner</option>
@@ -1108,23 +1268,26 @@
                <input type="text" class="af-r-alias" data-id="${DV.esc(it.id)}" value="${DV.esc(it.alias)}" style="width:62px;" title="link-entity alias">`
             : '';
           const childHtml = it.notExists
-            ? `<span class="af-hint" style="padding-left:20px;">Returns records that have <strong>no matching</strong> ${DV.esc(entityTitle(it.name))} records (outer join + null check on primary key).</span>`
+            ? `<span class="af-hint" style="padding:3px 0 3px 20px;">Does not have matching ${DV.esc(entityTitle(it.name))} records.</span>`
             : `<div class="af-rel-children">${renderGroupItemsHtml(it.filterTree, it.name, false)}
-                 <div class="af-add-line">
-                   <button type="button" class="dv-btn dv-btn-sm af-g-add" data-id="${DV.esc(it.filterTree.id)}">+ Add ${DV.esc(entityTitle(it.name))} condition</button>
-                   <button type="button" class="dv-btn dv-btn-sm af-r-addcol" data-id="${DV.esc(it.id)}">+ Columns</button>
+                 <div class="af-row af-select-row">
+                   <div></div>
+                   ${makeFieldDropdownHtml(it.name, '', '', { ghost: true, groupId: it.filterTree.id })}
+                   <span class="af-hint" style="grid-column:span 2;padding-top:4px;">Add ${DV.esc(entityTitle(it.name))} filter or related…</span>
+                   <div></div>
                  </div>
                </div>`;
-          return `<div class="af-rel-card${it.notExists ? ' not-exists' : ''}${S.selectedIds.has(it.id) ? ' selected' : ''}">
+          return `<div class="af-rel-block${it.notExists ? ' not-exists' : ''}${S.selectedIds.has(it.id) ? ' selected' : ''}">
             <div class="af-rel-head">
-              ${chk}
-              <span class="af-rel-tag${it.notExists ? ' neg' : ''}">${it.notExists ? 'No Related' : 'Related'}</span>
-              <strong>${DV.esc(it.relLabel || disp)}</strong>
+              ${handle}
+              <span class="af-rel-tag${it.notExists ? ' neg' : ''}">${it.notExists ? 'Does Not Have' : 'Related'}</span>
+              <strong>${DV.esc(disp)}</strong>
               <select class="af-r-mode" data-id="${DV.esc(it.id)}" style="font-size:11.5px;">
-                <option value="match" ${!it.notExists ? 'selected' : ''}>Contains Data (Matches)</option>
-                <option value="none" ${it.notExists ? 'selected' : ''}>Does Not Have Related</option>
+                <option value="match" ${!it.notExists ? 'selected' : ''}>Contains Data</option>
+                <option value="none" ${it.notExists ? 'selected' : ''}>Does Not Contain Data</option>
               </select>
               ${advMeta}
+              <button type="button" class="dv-btn dv-btn-sm af-r-addcol" data-id="${DV.esc(it.id)}" title="Add columns from ${DV.esc(entityTitle(it.name))}">+ Columns</button>
               <div class="dv-spacer"></div>
               <button type="button" class="dv-btn dv-btn-sm af-del" data-id="${DV.esc(it.id)}" title="Remove related table">✕</button>
             </div>
@@ -1133,31 +1296,50 @@
         }
         const meta = attrMap.get(String(it.attr || '').toLowerCase());
         return `<div class="af-row${S.selectedIds.has(it.id) ? ' selected' : ''}">
-          ${chk}
+          ${handle}
           ${makeFieldDropdownHtml(entityName, it.attr, it.id)}
-          <select class="af-op" data-id="${DV.esc(it.id)}" style="min-width:155px;max-width:215px;">
+          <select class="af-op" data-id="${DV.esc(it.id)}" style="width:100%;">
             ${getOperatorsForAttr(meta, it.op).map(o => `<option value="${o.v}" ${o.v === it.op ? 'selected' : ''}>${DV.esc(o.label)}</option>`).join('')}
           </select>
-          ${makeValueControlHtml(it, meta)}
-          <button type="button" class="dv-btn dv-btn-sm af-del" data-id="${DV.esc(it.id)}" title="Remove condition">✕</button>
+          <div class="af-row-val">${makeValueControlHtml(it, meta)}</div>
+          <button type="button" class="dv-btn dv-btn-sm af-del" data-id="${DV.esc(it.id)}" title="Remove row">✕</button>
         </div>`;
       }).join('');
 
       if (isRoot) {
-        return `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:2px;">
-          <strong style="font-size:12px;">Match</strong>
-          <select class="af-g-logic" data-id="${DV.esc(group.id)}" style="width:120px;">
-            <option value="and" ${group.type !== 'or' ? 'selected' : ''}>All (AND)</option>
-            <option value="or" ${group.type === 'or' ? 'selected' : ''}>Any (OR)</option>
-          </select>
-          <span class="af-hint">of the following conditions:</span>
-        </div>
-        ${rows || '<div class="af-hint" style="padding:8px 0;">No conditions yet — returns all records matching your columns &amp; limits.</div>'}
-        <div class="af-add-line">
-          <button type="button" class="dv-btn dv-btn-sm af-g-add" data-id="${DV.esc(group.id)}">+ Select field or related table…</button>
+        const hdr = `<div class="af-grid-hdr">
+          <span>Select</span><span>Field</span><span>Operator</span><span>Value</span><span></span>
         </div>`;
+        const ghostRow = `<div class="af-row af-select-row">
+          <div></div>
+          ${makeFieldDropdownHtml(entityName, '', '', { ghost: true, groupId: group.id })}
+          <span class="af-hint" style="grid-column:span 2;padding-top:4px;">Pick a field or related table to add a condition…</span>
+          <div></div>
+        </div>`;
+        const bodyRows = group.type === 'or'
+          ? `<div class="af-bracket or">
+               <div class="af-bracket-rail">
+                 <button type="button" class="af-bracket-pill af-g-toggle" data-id="${DV.esc(group.id)}" title="Root group is OR — click to switch to default AND">OR</button>
+               </div>
+               <div class="af-bracket-body">${rows}${ghostRow}</div>
+             </div>`
+          : `${rows}${ghostRow}`;
+        const sortLabel = formatSortSummary();
+        const foot = `<div class="af-query-foot">
+          <span>${items.length ? `${items.length} top-level rule${items.length === 1 ? '' : 's'} (implicit AND unless grouped)` : 'No filter conditions — returns all matching records.'}</span>
+          <a href="#" id="lnk-edit-sort" style="color:var(--primary);font-weight:600;text-decoration:none;">⇅ ${DV.esc(sortLabel)}</a>
+        </div>`;
+        return `${hdr}<div class="af-tree-inner">${bodyRows}</div>${foot}`;
       }
-      return rows || '<span class="af-hint">Empty group.</span>';
+      return rows;
+    }
+
+    function formatSortSummary() {
+      if (!S.orders.length) return 'Default Sorting (Configure…)';
+      const ent = $('sel-entity').value;
+      const map = S.attrMapByEntity.get(String(ent || '').toLowerCase());
+      const parts = S.orders.map(o => `${fieldTitle(map?.get(String(o.attr).toLowerCase()), o.attr)} ${o.desc ? '↓' : '↑'}`);
+      return `Sorted by: ${parts.join(', ')}`;
     }
 
     function renderCriteria() {
@@ -1183,24 +1365,95 @@
       return curEnt;
     }
 
+    async function addNodeFromSelection(groupId, val) {
+      const loc = findNodeLocation(S.criteria, groupId);
+      if (!loc?.node || !val) return;
+      const ownerEnt = entityForGroup(groupId);
+      if (val.startsWith('attr:')) {
+        const nextAttr = val.slice(5);
+        const nextMeta = S.attrMapByEntity.get(String(ownerEnt).toLowerCase())?.get(nextAttr.toLowerCase());
+        const nid = nextId();
+        loc.node.items.push({ id: nid, kind: 'cond', attr: nextAttr, op: defaultOpForAttr(nextMeta), val: '' });
+        renderAll();
+        const valEl = document.querySelector?.(`[data-id="${nid}"].af-val, [data-id="${nid}"].af-val-lo`);
+        valEl?.focus?.();
+      } else if (val.startsWith('rel:')) {
+        const relKey = val.slice(4);
+        const rel = (S.relsByEntity.get(String(ownerEnt).toLowerCase()) || []).find(r => r.key === relKey);
+        if (!rel) return;
+        await ensureEntitySchema(rel.target);
+        loc.node.items.push({
+          id: nextId(),
+          kind: 'related',
+          name: rel.target,
+          from: rel.from,
+          to: rel.to,
+          dir: rel.dir,
+          relLabel: rel.displayLabel,
+          alias: nextAlias(),
+          linkType: 'inner',
+          notExists: false,
+          filterTree: { id: nextId(), kind: 'group', type: 'and', items: [] }
+        });
+        renderAll();
+      }
+    }
+
+    function openRowMenu(btnEl, nodeId) {
+      const menu = $('af-row-menu');
+      const loc = findNodeLocation(S.criteria, nodeId);
+      if (!menu || !loc?.node) return;
+      const selCount = S.selectedIds.size;
+      const isChecked = S.selectedIds.has(nodeId);
+      const canGroup = selCount >= 2 && Array.from(S.selectedIds).every(id => findNodeLocation(S.criteria, id)?.parent === loc.parent);
+      const insideGroup = Boolean(loc.parent && loc.parent.kind === 'group' && loc.parent.id !== 'root');
+      menu.innerHTML =
+        `<button type="button" data-act="sel">${isChecked ? '☑ Unselect Row' : '☐ Select Row (for AND/OR)'}</button>` +
+        `<button type="button" data-act="and" ${canGroup ? '' : 'disabled'}>[&amp;] Group Selected AND</button>` +
+        `<button type="button" data-act="or" ${canGroup ? '' : 'disabled'}>[‖] Group Selected OR</button>` +
+        (insideGroup ? `<button type="button" data-act="out">↗ Make Independent</button>` : '') +
+        `<button type="button" data-act="del" class="danger">🗑 Delete Row</button>`;
+      const r = btnEl.getBoundingClientRect();
+      menu.style.left = `${Math.max(8, r.left)}px`;
+      menu.style.top = `${Math.min(window.innerHeight - 170, r.bottom + 3)}px`;
+      menu.classList.add('open');
+      menu.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+        menu.classList.remove('open');
+        const act = b.dataset.act;
+        if (act === 'sel') {
+          if (S.selectedIds.has(nodeId)) S.selectedIds.delete(nodeId); else S.selectedIds.add(nodeId);
+          renderCriteria();
+        } else if (act === 'and' || act === 'or') {
+          groupSelected(act);
+        } else if (act === 'out' && loc.parent) {
+          const grand = findNodeLocation(S.criteria, loc.parent.id);
+          if (grand?.parent && loc.idx >= 0) {
+            const [item] = loc.parent.items.splice(loc.idx, 1);
+            grand.parent.items.splice(grand.idx + 1, 0, item);
+            if (!loc.parent.items.length) grand.parent.items.splice(grand.idx, 1);
+            S.selectedIds.delete(nodeId);
+            renderAll();
+          }
+        } else if (act === 'del' && loc.parent && loc.idx >= 0) {
+          loc.parent.items.splice(loc.idx, 1);
+          S.selectedIds.delete(nodeId);
+          renderAll();
+        }
+      }));
+    }
+
     function bindCriteriaEvents(box) {
       box.querySelectorAll('.af-sel').forEach(el => el.addEventListener('change', () => {
         if (el.checked) S.selectedIds.add(el.dataset.id); else S.selectedIds.delete(el.dataset.id);
         renderCriteria();
       }));
-      box.querySelectorAll('.af-g-logic').forEach(el => el.addEventListener('change', () => {
-        const loc = findNodeLocation(S.criteria, el.dataset.id);
-        if (loc?.node) { loc.node.type = el.value === 'or' ? 'or' : 'and'; renderAll(); }
+      box.querySelectorAll('.af-row-menu-btn').forEach(el => el.addEventListener('click', e => {
+        e.stopPropagation();
+        openRowMenu(el, el.dataset.id);
       }));
-      box.querySelectorAll('.af-g-add').forEach(el => el.addEventListener('click', () => {
+      box.querySelectorAll('.af-g-toggle').forEach(el => el.addEventListener('click', () => {
         const loc = findNodeLocation(S.criteria, el.dataset.id);
-        if (!loc?.node) return;
-        const ent = entityForGroup(el.dataset.id);
-        const attrs = S.attrsByEntity.get(String(ent).toLowerCase()) || [];
-        const defAttr = attrs.find(a => a.name === 'statecode')?.name || attrs.find(a => a.name === 'name')?.name || attrs[0]?.name || 'statecode';
-        const defMeta = S.attrMapByEntity.get(String(ent).toLowerCase())?.get(defAttr.toLowerCase());
-        loc.node.items.push({ id: nextId(), kind: 'cond', attr: defAttr, op: defaultOpForAttr(defMeta), val: '' });
-        renderAll();
+        if (loc?.node) { loc.node.type = loc.node.type === 'or' ? 'and' : 'or'; renderAll(); }
       }));
       box.querySelectorAll('.af-g-ungroup').forEach(el => el.addEventListener('click', () => {
         const loc = findNodeLocation(S.criteria, el.dataset.id);
@@ -1217,6 +1470,11 @@
           renderAll();
         }
       }));
+      box.querySelectorAll('.af-ghost-add').forEach(el => {
+        el.addEventListener('change', () => addNodeFromSelection(el.dataset.groupId, el.value));
+        enhanceSearchSelect(el, { placeholder: 'Search fields or related…', ghost: true });
+      });
+      $('lnk-edit-sort')?.addEventListener('click', e => { e.preventDefault(); openEditColumnsModal('', 'sort'); });
       box.querySelectorAll('.af-fld').forEach(el => el.addEventListener('change', async () => {
         const loc = findNodeLocation(S.criteria, el.dataset.id);
         if (!loc?.parent || loc.idx < 0) return;
@@ -1337,35 +1595,15 @@
         if (!loc?.node) return;
         await openEditColumnsModal(loc.node.alias);
       }));
-      box.querySelectorAll('.af-fld').forEach(el => enhanceSearchSelect(el, { placeholder: 'Search fields or related…', minWidth: '175px', maxWidth: '250px' }));
+      box.querySelectorAll('.af-fld').forEach(el => enhanceSearchSelect(el, { placeholder: 'Search fields or related…' }));
     }
 
     function renderOrders() {
-      const entity = $('sel-entity').value;
-      const attrs = S.attrsByEntity.get(String(entity).toLowerCase()) || [];
-      const box = $('order-rows');
-      if (!S.orders.length) {
-        box.innerHTML = '<span class="af-hint">Default sorting (click column headers in Results to sort).</span>';
-        return;
+      const lnk = $('lnk-edit-sort');
+      if (lnk) lnk.textContent = `⇅ ${formatSortSummary()}`;
+      if ($('modal-columns')?.classList?.contains?.('open') && S.colModalPane === 'sort') {
+        renderSortConfigPane();
       }
-      box.innerHTML = S.orders.map((o, i) => `
-        <div class="af-row">
-          <select class="af-o-attr" data-i="${i}" style="flex:1;min-width:140px;">
-            ${attrs.map(a => `<option value="${DV.esc(a.name)}" data-sub="${DV.esc(a.name)}" ${a.name === o.attr ? 'selected' : ''}>${DV.esc(fieldTitle(a, a.name))}</option>`).join('')}
-          </select>
-          <select class="af-o-dir" data-i="${i}" style="width:120px;">
-            <option value="false" ${!o.desc ? 'selected' : ''}>Ascending</option>
-            <option value="true" ${o.desc ? 'selected' : ''}>Descending</option>
-          </select>
-          <button type="button" class="dv-btn dv-btn-sm af-o-del" data-i="${i}">✕</button>
-        </div>
-      `).join('');
-      box.querySelectorAll('.af-o-attr').forEach(el => {
-        el.addEventListener('change', () => { S.orders[el.dataset.i].attr = el.value; buildFetchXml(); });
-        enhanceSearchSelect(el, { placeholder: 'Search sort field…', flex: '1', minWidth: '150px', maxWidth: '100%' });
-      });
-      box.querySelectorAll('.af-o-dir').forEach(el => el.addEventListener('change', () => { S.orders[el.dataset.i].desc = el.value === 'true'; buildFetchXml(); }));
-      box.querySelectorAll('.af-o-del').forEach(el => el.addEventListener('click', () => { S.orders.splice(Number(el.dataset.i), 1); renderOrders(); buildFetchXml(); }));
     }
 
     function syncAggSpecs() {
@@ -1649,6 +1887,8 @@
       S.activeTab = tab;
       $('tab-query').classList.toggle('active', tab === 'query');
       $('tab-results').classList.toggle('active', tab === 'results');
+      if ($('btn-details')) $('btn-details').classList.toggle('active', tab === 'query');
+      if ($('btn-results')) $('btn-results').classList.toggle('active', tab === 'results');
       $('pane-query').style.display = tab === 'query' ? 'flex' : 'none';
       $('pane-results').style.display = tab === 'results' ? 'flex' : 'none';
     }
@@ -1711,6 +1951,7 @@
       $('tab-results-badge').textContent = totalLabel || String(S.lastRows.length);
       $('res-page-badge').style.display = (S.page > 1 || S.moreRecords) ? 'inline-block' : 'none';
       $('res-page-badge').textContent = `Page ${S.page}`;
+      if ($('btn-first-page')) $('btn-first-page').style.display = S.page > 1 ? 'inline-flex' : 'none';
       $('btn-prev-page').style.display = S.page > 1 ? 'inline-flex' : 'none';
       $('btn-next-page').style.display = S.moreRecords ? 'inline-flex' : 'none';
 
@@ -1720,34 +1961,64 @@
       }
 
       const entity = $('sel-entity').value;
-      const pk = S.entityMap.get(String(entity).toLowerCase())?.primaryId || `${entity}id`;
+      const meta = S.entityMap.get(String(entity).toLowerCase());
+      const pk = meta?.primaryId || `${entity}id`;
       const cols = getResultCols();
       const activeSort = S.orders[0];
+      const primaryLinkCol = cols.find(c => !c.alias && meta?.primaryName && c.attr === meta.primaryName)
+        || cols.find(c => !c.alias && c.attr !== pk);
 
-      $('results-body').innerHTML = `<table class="dv-table"><thead><tr><th class="no-sort af-act-cell">Open</th>${cols.map(c => {
+      const getRecUrl = rid => {
+        if (!rid) return '';
+        if (typeof DV.recordUrl === 'function') {
+          const u = DV.recordUrl(entity, rid);
+          if (u) return u;
+        }
+        return context?.environmentUrl
+          ? `${context.environmentUrl}/main.aspx?etn=${encodeURIComponent(entity)}&pagetype=entityrecord&id=${encodeURIComponent(rid)}`
+          : '';
+      };
+
+      const openRowRecord = r => {
+        if (!r || !r[pk]) return;
+        const u = getRecUrl(r[pk]);
+        if (u && typeof window.open === 'function') window.open(u, '_blank', 'noopener,noreferrer');
+        else DV.openTool('record-inspector', { entity, id: r[pk] });
+      };
+
+      $('results-body').innerHTML = `<table class="dv-table"><thead><tr><th class="no-sort af-act-cell" title="Record Inspector">🔎</th>${cols.map(c => {
         const arrow = (!c.alias && activeSort?.attr === c.attr) ? (activeSort.desc ? ' ↓' : ' ↑') : '';
         return `<th class="${c.alias ? 'no-sort' : 'af-sort-th'}" data-attr="${DV.esc(c.attr)}">${DV.esc(c.label)}${arrow}</th>`;
       }).join('')}</tr></thead><tbody>` +
         rows.map((r, ri) => {
           const rid = r[pk] || '';
-          const recUrl = (rid && context?.environmentUrl)
-            ? `${context.environmentUrl}/main.aspx?etn=${encodeURIComponent(entity)}&pagetype=entityrecord&id=${encodeURIComponent(rid)}`
-            : '';
+          const recUrl = getRecUrl(rid);
           const act = rid
-            ? `<button type="button" class="dv-btn dv-btn-sm af-row-insp" data-ri="${ri}" title="Open in Record Inspector">🔎</button>` +
-              (recUrl ? ` <a class="dv-btn dv-btn-sm" href="${DV.esc(recUrl)}" target="_blank" rel="noopener noreferrer" title="Open Record">↗</a>` : '')
+            ? `<button type="button" class="dv-btn dv-btn-sm af-row-insp" data-ri="${ri}" title="Inspect record in Record Inspector">🔎</button>`
             : '—';
-          return `<tr><td class="af-act-cell">${act}</td>${cols.map(c => {
+          return `<tr data-ri="${ri}"><td class="af-act-cell">${act}</td>${cols.map(c => {
             const { raw, fmt } = readRowField(r, c);
             const attrMeta = S.attrMapByEntity.get(String(c.entity).toLowerCase())?.get(String(c.attr).toLowerCase());
-            return `<td>${formatResultCellHtml(raw, fmt, attrMeta)}</td>`;
+            const cellHtml = formatResultCellHtml(raw, fmt, attrMeta);
+            if (rid && c === primaryLinkCol) {
+              const linkTxt = cellHtml || '(no name)';
+              return recUrl
+                ? `<td><a class="af-rec-link" href="${DV.esc(recUrl)}" target="_blank" rel="noopener noreferrer" title="Open Record">${linkTxt}</a></td>`
+                : `<td><a href="#" class="af-rec-link af-row-insp" data-ri="${ri}" title="Open in Record Inspector">${linkTxt}</a></td>`;
+            }
+            return `<td>${cellHtml}</td>`;
           }).join('')}</tr>`;
         }).join('') +
         '</tbody></table>';
 
-      $('results-body').querySelectorAll('.af-row-insp').forEach(btn => btn.addEventListener('click', () => {
+      $('results-body').querySelectorAll('.af-row-insp').forEach(btn => btn.addEventListener('click', e => {
+        e.preventDefault();
         const r = rows[Number(btn.dataset.ri)];
         if (r && r[pk]) DV.openTool('record-inspector', { entity, id: r[pk] });
+      }));
+      $('results-body').querySelectorAll('tbody tr[data-ri]').forEach(tr => tr.addEventListener('dblclick', e => {
+        if (e.target.closest('button, a')) return;
+        openRowRecord(rows[Number(tr.dataset.ri)]);
       }));
       $('results-body').querySelectorAll('.af-sort-th').forEach(th => th.addEventListener('click', () => {
         const attr = th.dataset.attr;
@@ -1795,16 +2066,27 @@
       }
     }
 
-    // ─── Edit Columns Modal (with Related & Reordering) ──────────
-    async function openEditColumnsModal(defaultAlias = '') {
+    // ─── Classic Edit Columns Strip & Configure Sorting Modal ────
+    function setColumnsModalPane(pane) {
+      S.colModalPane = pane === 'sort' ? 'sort' : 'design';
+      if ($('cols-pane-design')) $('cols-pane-design').style.display = S.colModalPane === 'design' ? 'flex' : 'none';
+      if ($('cols-pane-sort')) $('cols-pane-sort').style.display = S.colModalPane === 'sort' ? 'flex' : 'none';
+      if ($('cols-modal-title')) $('cols-modal-title').textContent = S.colModalPane === 'sort' ? 'Edit Columns — Configure Sorting' : 'Edit Columns';
+      if (S.colModalPane === 'sort') renderSortConfigPane();
+    }
+
+    async function openEditColumnsModal(defaultAlias = '', startPane = 'design') {
       const entity = $('sel-entity').value;
       if (!entity) return;
       S.draftCols = S.columns.map(c => ({ ...c }));
+      S.draftOrders = S.orders.map(o => ({ ...o }));
+      S.selColIdx = S.draftCols.length ? 0 : -1;
       const rels = listRelatedBlocks();
       $('sel-col-source').innerHTML = `<option value="">${DV.esc(entityTitle(entity))} (Primary)</option>` +
         rels.map(r => `<option value="${DV.esc(r.alias)}" ${r.alias === defaultAlias ? 'selected' : ''}>${DV.esc(entityTitle(r.name))} (${DV.esc(r.alias)})</option>`).join('');
       $('inp-col-search').value = '';
       renderEditColumnsLists();
+      setColumnsModalPane(startPane);
       $('modal-columns').classList.add('open');
     }
 
@@ -1818,40 +2100,81 @@
 
       $('cols-avail').innerHTML = avail.map(a =>
         `<div class="af-list-item af-col-add" data-attr="${DV.esc(a.name)}">
-          <span>${DV.esc(fieldTitle(a, a.name))}</span>
-          <span class="af-hint">+</span>
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${DV.esc(fieldTitle(a, a.name))}</span>
+          <span class="af-hint">+ Add</span>
         </div>`
       ).join('') || '<span class="af-hint" style="padding:6px;">No remaining matching columns.</span>';
 
+      if (S.selColIdx >= S.draftCols.length) S.selColIdx = S.draftCols.length - 1;
       $('lbl-col-sel-cnt').textContent = String(S.draftCols.length);
       $('cols-selected').innerHTML = S.draftCols.map((c, i) => {
         const am = S.attrMapByEntity.get(String(c.entity).toLowerCase())?.get(String(c.attr).toLowerCase());
         const lbl = c.alias ? `${entityTitle(c.entity)} · ${fieldTitle(am, c.attr)}` : fieldTitle(am, c.attr);
-        return `<div class="af-sel-item">
-          <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${DV.esc(lbl)}</span>
-          <button type="button" class="dv-btn dv-btn-sm af-col-up" data-i="${i}" ${i === 0 ? 'disabled' : ''}>↑</button>
-          <button type="button" class="dv-btn dv-btn-sm af-col-dn" data-i="${i}" ${i === S.draftCols.length - 1 ? 'disabled' : ''}>↓</button>
-          <button type="button" class="dv-btn dv-btn-sm af-col-rm" data-i="${i}">✕</button>
+        const w = c.width || 150;
+        const pxW = Math.max(115, Math.min(240, Math.round(w * 0.8)));
+        return `<div class="af-col-hdr-card${i === S.selColIdx ? ' active' : ''}" data-i="${i}" style="width:${pxW}px;">
+          <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${DV.esc(lbl)}">${DV.esc(lbl)}</strong>
+          <span class="af-hint">${c.alias ? `${DV.esc(c.alias)} · ` : ''}${w}px</span>
         </div>`;
-      }).join('') || '<span class="af-hint" style="padding:6px;">Pick columns from the left pane.</span>';
+      }).join('') || '<span class="af-hint" style="padding:6px;">Click a column below to add it to this view.</span>';
+
+      const hasSel = S.selColIdx >= 0 && S.selColIdx < S.draftCols.length;
+      if ($('btn-col-left')) $('btn-col-left').disabled = !hasSel || S.selColIdx <= 0;
+      if ($('btn-col-right')) $('btn-col-right').disabled = !hasSel || S.selColIdx >= S.draftCols.length - 1;
+      if ($('btn-col-remove')) $('btn-col-remove').disabled = !hasSel;
+      if ($('sel-col-width')) {
+        $('sel-col-width').disabled = !hasSel;
+        if (hasSel) {
+          const curW = Number(S.draftCols[S.selColIdx].width || 150);
+          const std = [75, 100, 125, 150, 200, 300];
+          const closest = std.reduce((a, b) => Math.abs(b - curW) < Math.abs(a - curW) ? b : a, 150);
+          $('sel-col-width').value = String(closest);
+        }
+      }
 
       $('cols-avail').querySelectorAll('.af-col-add').forEach(el => el.addEventListener('click', () => {
-        S.draftCols.push({ entity, alias, attr: el.dataset.attr, width: 160 });
+        S.draftCols.push({ entity, alias, attr: el.dataset.attr, width: 150 });
+        S.selColIdx = S.draftCols.length - 1;
         renderEditColumnsLists();
       }));
-      $('cols-selected').querySelectorAll('.af-col-up').forEach(el => el.addEventListener('click', () => {
-        const i = Number(el.dataset.i);
-        if (i > 0) [S.draftCols[i - 1], S.draftCols[i]] = [S.draftCols[i], S.draftCols[i - 1]];
+      $('cols-selected').querySelectorAll('.af-col-hdr-card').forEach(el => el.addEventListener('click', () => {
+        S.selColIdx = Number(el.dataset.i);
         renderEditColumnsLists();
       }));
-      $('cols-selected').querySelectorAll('.af-col-dn').forEach(el => el.addEventListener('click', () => {
-        const i = Number(el.dataset.i);
-        if (i < S.draftCols.length - 1) [S.draftCols[i], S.draftCols[i + 1]] = [S.draftCols[i + 1], S.draftCols[i]];
-        renderEditColumnsLists();
+    }
+
+    function renderSortConfigPane() {
+      const entity = $('sel-entity').value;
+      const attrs = S.attrsByEntity.get(String(entity).toLowerCase()) || [];
+      const box = $('sort-config-rows');
+      if (!box) return;
+      if (!S.draftOrders.length) {
+        box.innerHTML = '<div class="af-hint" style="padding:6px 0;">Default Dataverse sorting. Click <strong>+ Add Sort Column</strong> below to sort by Primary / Secondary attributes.</div>';
+        return;
+      }
+      box.innerHTML = S.draftOrders.map((o, i) => `
+        <div class="af-sort-row">
+          <strong style="min-width:66px;font-size:12px;">${i === 0 ? 'Sort By:' : i === 1 ? 'Then By:' : `Sort #${i + 1}:`}</strong>
+          <select class="af-so-attr" data-i="${i}" style="flex:1;min-width:170px;">
+            ${attrs.map(a => `<option value="${DV.esc(a.name)}" data-sub="${DV.esc(a.name)}" ${a.name === o.attr ? 'selected' : ''}>${DV.esc(fieldTitle(a, a.name))}</option>`).join('')}
+          </select>
+          <select class="af-so-dir" data-i="${i}" style="width:125px;">
+            <option value="false" ${!o.desc ? 'selected' : ''}>Ascending</option>
+            <option value="true" ${o.desc ? 'selected' : ''}>Descending</option>
+          </select>
+          <button type="button" class="dv-btn dv-btn-sm af-so-del" data-i="${i}" title="Remove sort column">✕</button>
+        </div>
+      `).join('');
+      box.querySelectorAll('.af-so-attr').forEach(el => {
+        el.addEventListener('change', () => { S.draftOrders[el.dataset.i].attr = el.value; });
+        enhanceSearchSelect(el, { placeholder: 'Search sort field…', flex: '1', minWidth: '170px', maxWidth: '100%' });
+      });
+      box.querySelectorAll('.af-so-dir').forEach(el => el.addEventListener('change', () => {
+        S.draftOrders[el.dataset.i].desc = el.value === 'true';
       }));
-      $('cols-selected').querySelectorAll('.af-col-rm').forEach(el => el.addEventListener('click', () => {
-        S.draftCols.splice(Number(el.dataset.i), 1);
-        renderEditColumnsLists();
+      box.querySelectorAll('.af-so-del').forEach(el => el.addEventListener('click', () => {
+        S.draftOrders.splice(Number(el.dataset.i), 1);
+        renderSortConfigPane();
       }));
     }
 
@@ -2155,6 +2478,7 @@
           }));
           if (items.length) groups.push({ label: ch.getAttribute('label') || '', items });
         } else if (tag === 'option') {
+          if (selEl._ssBtn?._ghost && !ch.value) continue;
           loose.push({ value: ch.value, label: ch.textContent || ch.value, sub: ch.dataset?.sub || '' });
         }
       }
@@ -2299,10 +2623,11 @@
     function chooseSearchItem(val) {
       const selEl = SS.activeSelect;
       if (!selEl) return;
+      const isGhost = Boolean(selEl._ssBtn?._ghost);
       const changed = selEl.value !== val;
       selEl.value = val;
       syncSearchSelect(selEl);
-      closeSearchPop(true);
+      closeSearchPop(!isGhost);
       if (changed) selEl.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
@@ -2310,6 +2635,12 @@
       const btn = selEl?._ssBtn;
       if (!btn) return;
       btn.disabled = Boolean(selEl.disabled);
+      if (btn._ghost) {
+        const lblEl = btn.querySelector('.af-ss-lbl');
+        if (lblEl) lblEl.textContent = 'Select';
+        btn.title = 'Pick a field or related table to add';
+        return;
+      }
       const opt = selEl.selectedOptions?.[0] || Array.from(selEl.options || []).find(o => o.value === selEl.value);
       const lbl = opt?.textContent || selEl.value || 'Select…';
       const lblEl = btn.querySelector('.af-ss-lbl');
@@ -2322,7 +2653,8 @@
       if (selEl._ssBtn) { syncSearchSelect(selEl); return; }
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'af-ss-btn';
+      btn.className = `af-ss-btn${opts.ghost ? ' ghost' : ''}`;
+      btn._ghost = Boolean(opts.ghost);
       btn.innerHTML = `<span class="af-ss-lbl"></span><span class="af-ss-caret">▾</span>`;
       if (opts.minWidth) btn.style.minWidth = opts.minWidth;
       if (opts.maxWidth) btn.style.maxWidth = opts.maxWidth;
@@ -2358,7 +2690,9 @@
 
         $('tab-query').addEventListener('click', () => switchTab('query'));
         $('tab-results').addEventListener('click', () => switchTab('results'));
+        $('btn-details')?.addEventListener('click', () => switchTab('query'));
         $('btn-results').addEventListener('click', () => runResults(1));
+        $('btn-first-page')?.addEventListener('click', () => runResults(1));
         $('btn-prev-page').addEventListener('click', () => runResults(Math.max(1, S.page - 1)));
         $('btn-next-page').addEventListener('click', () => runResults(S.page + 1));
         $('res-search').addEventListener('input', renderResultsTable);
@@ -2368,12 +2702,12 @@
         $('btn-group-or').addEventListener('click', () => groupSelected('or'));
         $('btn-ungroup').addEventListener('click', ungroupSelected);
         $('btn-del-sel').addEventListener('click', deleteSelected);
-        $('btn-clear-all').addEventListener('click', () => { S.criteria.items = []; S.selectedIds.clear(); renderAll(); });
-
-        $('btn-add-order').addEventListener('click', () => {
-          const attrs = S.attrsByEntity.get(String($('sel-entity').value).toLowerCase()) || [];
-          S.orders.push({ attr: attrs[0]?.name || 'createdon', desc: true });
-          renderOrders(); buildFetchXml();
+        $('btn-clear-all').addEventListener('click', () => { S.criteria.items = []; S.selectedIds.clear(); renderAll(); switchTab('query'); });
+        $('btn-rib-dlxml')?.addEventListener('click', downloadXml);
+        $('btn-sort-rib')?.addEventListener('click', () => openEditColumnsModal('', 'sort'));
+        document.addEventListener?.('click', e => {
+          const rm = $('af-row-menu');
+          if (rm?.classList?.contains?.('open') && !e.target?.closest?.('#af-row-menu, .af-row-menu-btn')) rm.classList.remove('open');
         });
 
         $('btn-toggle-adv').addEventListener('click', () => {
@@ -2405,13 +2739,44 @@
         $('btn-to-bulk').addEventListener('click', () => DV.openTool('bulk-ops', { fetchXml: $('xml-output').value }));
         $('btn-to-pv').addEventListener('click', () => DV.openTool('personal-views', {}));
 
-        $('btn-edit-cols').addEventListener('click', () => openEditColumnsModal(''));
+        $('btn-edit-cols').addEventListener('click', () => openEditColumnsModal('', 'design'));
         $('sel-col-source').addEventListener('change', renderEditColumnsLists);
         $('inp-col-search').addEventListener('input', renderEditColumnsLists);
+        $('btn-col-left')?.addEventListener('click', () => {
+          const i = S.selColIdx;
+          if (i > 0) { [S.draftCols[i - 1], S.draftCols[i]] = [S.draftCols[i], S.draftCols[i - 1]]; S.selColIdx = i - 1; renderEditColumnsLists(); }
+        });
+        $('btn-col-right')?.addEventListener('click', () => {
+          const i = S.selColIdx;
+          if (i >= 0 && i < S.draftCols.length - 1) { [S.draftCols[i], S.draftCols[i + 1]] = [S.draftCols[i + 1], S.draftCols[i]]; S.selColIdx = i + 1; renderEditColumnsLists(); }
+        });
+        $('sel-col-width')?.addEventListener('change', () => {
+          if (S.selColIdx >= 0 && S.draftCols[S.selColIdx]) {
+            S.draftCols[S.selColIdx].width = parseInt($('sel-col-width').value, 10) || 150;
+            renderEditColumnsLists();
+          }
+        });
+        $('btn-col-remove')?.addEventListener('click', () => {
+          if (S.selColIdx >= 0 && S.draftCols[S.selColIdx]) {
+            S.draftCols.splice(S.selColIdx, 1);
+            S.selColIdx = Math.min(S.selColIdx, S.draftCols.length - 1);
+            renderEditColumnsLists();
+          }
+        });
+        $('btn-open-sort')?.addEventListener('click', () => setColumnsModalPane('sort'));
+        $('btn-back-cols')?.addEventListener('click', () => setColumnsModalPane('design'));
+        $('btn-add-sort-lvl')?.addEventListener('click', () => {
+          const attrs = S.attrsByEntity.get(String($('sel-entity').value).toLowerCase()) || [];
+          const picked = S.draftCols.find(c => !c.alias && !S.draftOrders.some(o => o.attr === c.attr))?.attr || attrs[0]?.name || 'createdon';
+          S.draftOrders.push({ attr: picked, desc: false });
+          renderSortConfigPane();
+        });
+        $('btn-clear-sort')?.addEventListener('click', () => { S.draftOrders = []; renderSortConfigPane(); });
         $('btn-close-cols').addEventListener('click', () => $('modal-columns').classList.remove('open'));
         $('btn-cancel-cols').addEventListener('click', () => $('modal-columns').classList.remove('open'));
         $('btn-apply-cols').addEventListener('click', () => {
           S.columns = S.draftCols.map(c => ({ ...c }));
+          S.orders = S.draftOrders.filter(o => o.attr).map(o => ({ ...o }));
           $('modal-columns').classList.remove('open');
           renderAll();
         });
