@@ -2128,6 +2128,21 @@
             const info = (url || headers) ? { url, headers } : S.tabLastResponse[tabId];
             openSharedHeadersModal(tab?.name || 'Tool', info);
           },
+          getLastResponse() {
+            return S.tabLastResponse[tabId] || null;
+          },
+          appUrl() {
+            const ctx = S.ctx;
+            if (ctx?.dataverseUrl && /^https?:\/\//i.test(ctx.dataverseUrl)) return ctx.dataverseUrl.replace(/\/+$/, '');
+            const envUrl = ctx?.environmentUrl || '';
+            return /^https:\/\/[a-z0-9.-]+\.(dynamics\.com|dynamics\.cn|microsoftdynamics\.de|microsoftdynamics\.us|appsplatform\.us)$/i.test(envUrl)
+              ? envUrl.replace(/\/+$/, '') : '';
+          },
+          recordUrl(entity, id) {
+            const base = dvApi.appUrl();
+            if (!base || !entity || !id) return '';
+            return `${base}/main.aspx?etn=${encodeURIComponent(entity)}&pagetype=entityrecord&id=${encodeURIComponent(String(id).replace(/[{}]/g, ''))}`;
+          },
           async fetch(path, opts = {}, telOpts = {}) {
             const ctx = S.ctx || { environmentUrl: location.origin, apiVersion: S.cfg.apiVersion };
             const url = path.startsWith('http') ? path : `${ctx.environmentUrl}/api/data/v${ctx.apiVersion}${path.startsWith('/') ? path : '/' + path}`;
@@ -3102,55 +3117,101 @@
       e.target.value = '';
     });
 
-    async function gunzipBase64Text(b64) {
-      if (typeof DecompressionStream === 'undefined') {
-        throw new Error('This browser does not support DecompressionStream("gzip") to unpack compressed bundles.');
+    const _B91_DEC = (() => {
+      const t = new Int8Array(128).fill(-1);
+      for (let c = 33, i = 0; c <= 126; c++) if (c !== 38 && c !== 60 && c !== 62) t[c] = i++;
+      return t;
+    })();
+
+    function decodeBase91(str) {
+      const s = String(str || ''), out = [];
+      let v = -1, b = 0, n = 0;
+      for (let i = 0; i < s.length; i++) {
+        const k = s.charCodeAt(i), c = k < 128 ? _B91_DEC[k] : -1;
+        if (c < 0) continue;
+        if (v < 0) v = c;
+        else {
+          v += c * 91; b |= v << n; n += (v & 8191) > 88 ? 13 : 14;
+          do { out.push(b & 255); b >>= 8; n -= 8; } while (n > 7);
+          v = -1;
+        }
       }
+      if (v >= 0) out.push((b | (v << n)) & 255);
+      return new Uint8Array(out);
+    }
+
+    async function decompressBytesToText(bytes, algo) {
+      if (typeof DecompressionStream === 'undefined') {
+        throw new Error(`This browser does not support DecompressionStream("${algo}") to unpack compressed bundles.`);
+      }
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(algo));
+      return await new Response(stream).text();
+    }
+
+    async function gunzipBase64Text(b64) {
       const clean = String(b64 || '').replace(/\s+/g, '');
       const bin = atob(clean);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const ds = new DecompressionStream('gzip');
-      const stream = new Blob([bytes]).stream().pipeThrough(ds);
-      return await new Response(stream).text();
+      return await decompressBytesToText(bytes, 'gzip');
     }
 
     async function decodeBundlePayloadObject(payload) {
       if (!payload) return null;
-      if (!Array.isArray(payload) && payload.compression === 'gzip' && typeof payload.data === 'string') {
-        if (payload.encoding && payload.encoding !== 'base64') {
-          toast?.(`Unsupported bundle encoding "${payload.encoding}".`, 'error', 7000);
+      if (!Array.isArray(payload) && (payload.compression === 'gzip' || payload.compression === 'deflate-raw') && typeof payload.data === 'string') {
+        const enc = payload.encoding || 'base64';
+        if (enc !== 'base64' && enc !== 'base91') {
+          toast?.(`Unsupported bundle encoding "${enc}".`, 'error', 7000);
           return null;
         }
         try {
-          const unzipped = await gunzipBase64Text(payload.data);
-          payload = JSON.parse(unzipped);
+          let bytes;
+          if (enc === 'base91') bytes = decodeBase91(payload.data);
+          else {
+            const bin = atob(String(payload.data).replace(/\s+/g, ''));
+            bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          }
+          payload = JSON.parse(await decompressBytesToText(bytes, payload.compression));
         } catch (err) {
-          console.error('[dvopentools] Failed to decompress gzip bundle:', err);
-          toast?.(`Failed to decompress gzip bundle: ${err.message}`, 'error', 7000);
+          console.error('[dvopentools] Failed to decompress bundle:', err);
+          toast?.(`Failed to decompress bundle: ${err.message}`, 'error', 7000);
           return null;
         }
       }
-      const arr = Array.isArray(payload) ? payload : (Array.isArray(payload?.tools) ? payload.tools : null);
+      const arr = Array.isArray(payload) ? payload : (Array.isArray(payload?.tools) ? payload.tools : (Array.isArray(payload?.t) ? payload.t : null));
       if (!arr) return null;
       return arr.filter(t => t && typeof t.html === 'string' && t.html.length > 0);
     }
 
     async function parseBundlePayload(rawText) {
       if (!rawText) return null;
-      const trimmed = rawText.trim();
-      let payload = null;
-      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-        try { payload = JSON.parse(trimmed); } catch { payload = null; }
+      let inner = rawText.trim();
+      if (!inner.startsWith('{') && !inner.startsWith('[') && !inner.startsWith('DVOT3\t') && !inner.startsWith('DVOTAIO1')) {
+        const rx = rawText.match(/<script\b[^>]*id=["']dvopentools-bundle["'][^>]*>([\s\S]*?)<\/script>/i);
+        if (rx) {
+          inner = rx[1].trim();
+        } else {
+          try {
+            const el = new DOMParser().parseFromString(rawText, 'text/html').getElementById('dvopentools-bundle');
+            inner = el ? el.textContent.trim() : '';
+          } catch { inner = ''; }
+        }
       }
-      if (!payload) {
+      if (!inner) return null;
+      if (inner.startsWith('DVOT3\t') || inner.startsWith('DVOTAIO1')) {
         try {
-          const doc = new DOMParser().parseFromString(rawText, 'text/html');
-          const el  = doc.getElementById('dvopentools-bundle');
-          if (el) payload = JSON.parse(el.textContent.trim());
-        } catch { payload = null; }
+          const nl = inner.indexOf('\n');
+          const body = nl >= 0 ? inner.slice(nl + 1) : '';
+          const parsed = JSON.parse(await decompressBytesToText(decodeBase91(body), 'deflate-raw'));
+          return decodeBundlePayloadObject(parsed);
+        } catch (err) {
+          console.error('[dvopentools] Failed to unpack DVOT3 bundle:', err);
+          toast?.(`Failed to unpack compressed bundle: ${err.message}`, 'error', 7000);
+          return null;
+        }
       }
-      return decodeBundlePayloadObject(payload);
+      try { return decodeBundlePayloadObject(JSON.parse(inner)); } catch { return null; }
     }
 
     function parseManifest(html) {

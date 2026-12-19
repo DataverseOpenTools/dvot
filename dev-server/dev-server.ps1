@@ -470,47 +470,53 @@ function Build-ToolsBundle([string]$OutPath = '', [string]$Prefix = 'dvot_', [bo
         [void]$rows.AppendLine("      <tr><td>$escIcon $escName</td><td><code>$escWr</code></td><td>$escCat</td><td>v$escVer</td><td>$kb KB</td></tr>")
     }
     $createdAt = [DateTimeOffset]::UtcNow.ToString('O')
+    $bundleTitle = if ($IncludeHost) { 'Dataverse Open Tools All-in-One' } else { 'Dataverse Open Tools Complete Bundle' }
     if ($Compress) {
         try { Add-Type -AssemblyName System.IO.Compression -ErrorAction SilentlyContinue } catch {}
-        $innerJson = (@{ tools = @($bundleTools) } | ConvertTo-Json -Depth 10 -Compress)
-        $rawBytes = [System.Text.Encoding]::UTF8.GetBytes($innerJson)
-        $ms = New-Object System.IO.MemoryStream
-        $gzip = New-Object System.IO.Compression.GZipStream($ms, [System.IO.Compression.CompressionLevel]::Optimal, $true)
-        $gzip.Write($rawBytes, 0, $rawBytes.Length)
-        $gzip.Dispose()
-        $gzB64 = [Convert]::ToBase64String($ms.ToArray())
-        $ms.Dispose()
-        $payload = [ordered]@{
-            bundleVersion = 2
-            compression   = 'gzip'
-            encoding      = 'base64'
-            name          = if ($IncludeHost) { 'Dataverse Open Tools All-in-One' } else { 'Dataverse Open Tools Complete Bundle' }
-            createdAt     = $createdAt
-            toolCount     = $bundleTools.Count
-            data          = $gzB64
+        # v3 uses DeflateStream + Base91 (smaller than v2 gzip + Base64)
+        $b91Chars = New-Object System.Collections.Generic.List[char]
+        for ($ci = 33; $ci -le 126; $ci++) { if ($ci -ne 38 -and $ci -ne 60 -and $ci -ne 62) { [void]$b91Chars.Add([char]$ci) } }
+        $b91Alpha = $b91Chars.ToArray()
+        function Compress-AndEncodeBase91([string]$Text) {
+            $rawBytes = [System.Text.Encoding]::UTF8.GetBytes($Text)
+            $ms = New-Object System.IO.MemoryStream
+            $def = New-Object System.IO.Compression.DeflateStream($ms, [System.IO.Compression.CompressionLevel]::Optimal, $true)
+            $def.Write($rawBytes, 0, $rawBytes.Length)
+            $def.Dispose()
+            $inBytes = $ms.ToArray()
+            $ms.Dispose()
+            $sb = New-Object System.Text.StringBuilder ([int]($inBytes.Length * 1.25) + 4)
+            [int]$b = 0; [int]$n = 0
+            for ($i = 0; $i -lt $inBytes.Length; $i++) {
+                $b = $b -bor ([int]$inBytes[$i] -shl $n)
+                $n += 8
+                if ($n -gt 13) {
+                    $v = $b -band 8191
+                    if ($v -gt 88) { $b = $b -shr 13; $n -= 13 }
+                    else { $v = $b -band 16383; $b = $b -shr 14; $n -= 14 }
+                    [void]$sb.Append($b91Alpha[$v % 91])
+                    [void]$sb.Append($b91Alpha[[Math]::Floor($v / 91)])
+                }
+            }
+            if ($n -gt 0) {
+                [void]$sb.Append($b91Alpha[$b % 91])
+                if ($n -gt 7 -or $b -gt 90) { [void]$sb.Append($b91Alpha[[Math]::Floor($b / 91)]) }
+            }
+            return $sb.ToString()
         }
-    } else {
-        $payload = [ordered]@{
-            bundleVersion = 1
-            name          = if ($IncludeHost) { 'Dataverse Open Tools All-in-One' } else { 'Dataverse Open Tools Complete Bundle' }
-            createdAt     = $createdAt
-            tools         = $bundleTools
-        }
-    }
-    $safeJson = ($payload | ConvertTo-Json -Depth 10 -Compress).Replace('<', '\u003c')
-    $scriptTag = "<script type=`"application/json`" id=`"dvopentools-bundle`">$safeJson</script>"
-    if ($IncludeHost) {
-        $hostRaw = [System.IO.File]::ReadAllText((Join-Path $RootDir 'dvot_host.html'), [System.Text.Encoding]::UTF8)
-        $slotMarker = '<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->'
-        if ($hostRaw.Contains($slotMarker)) {
-            $html = $hostRaw.Replace($slotMarker, $scriptTag)
+        if ($IncludeHost) {
+            $hostRaw = [System.IO.File]::ReadAllText((Join-Path $RootDir 'dvot_host.html'), [System.Text.Encoding]::UTF8)
+            $solidJson = (@{ h = $hostRaw; t = @($bundleTools) } | ConvertTo-Json -Depth 10 -Compress)
+            $encoded = Compress-AndEncodeBase91 $solidJson
+            $endSc = '</' + 'script>'
+            $bootHead = '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Dataverse Open Tools</title><style>body{margin:0;font-family:Segoe UI,system-ui,sans-serif;background:#1e1e1e;color:#d4d4d4;display:grid;place-items:center;height:100vh;font-size:13px}</style></head><body><div>Loading Dataverse Open Tools...</div><script type="text/plain" id="dvopentools-bundle">DVOTAIO1' + "`n" + $encoded + $endSc
+            $bootJs = '<script>(async()=>{let B='''';for(let c=33;c<=126;c++)if(c!==38&&c!==60&&c!==62)B+=String.fromCharCode(c);const D=new Int8Array(128).fill(-1);for(let i=0;i<91;i++)D[B.charCodeAt(i)]=i;const s=document.getElementById(''dvopentools-bundle'').textContent,r=s.slice(s.indexOf(''\n'')+1),o=[];let v=-1,b=0,n=0;for(let i=0;i<r.length;i++){const k=r.charCodeAt(i),c=k<128?D[k]:-1;if(c<0)continue;if(v<0)v=c;else{v+=c*91;b|=v<<n;n+=(v&8191)>88?13:14;do{o.push(b&255);b>>=8;n-=8}while(n>7);v=-1}}if(v>=0)o.push((b|(v<<n))&255);const j=JSON.parse(await new Response(new Blob([new Uint8Array(o)]).stream().pipeThrough(new DecompressionStream(''deflate-raw''))).text()),t=''<script type="application/json" id="dvopentools-bundle">''+JSON.stringify({bundleVersion:1,tools:j.t}).replace(/</g,''\\u003c'')+''' + $endSc + ''',x=j.h.includes(''<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->'')?j.h.replace(''<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->'',()=>t):j.h.replace(/<\/body>/i,()=>t+''</body>'');document.open();document.write(x);document.close()})().catch(e=>{document.body.textContent=''Failed to load Dataverse Open Tools: ''+(e?.message||e)})' + $endSc + '</body></html>' + "`n"
+            $html = $bootHead + $bootJs
         } else {
-            $idx = $hostRaw.LastIndexOf('</body>', [System.StringComparison]::OrdinalIgnoreCase)
-            $html = if ($idx -ge 0) { $hostRaw.Substring(0, $idx) + "  $scriptTag`n" + $hostRaw.Substring($idx) } else { "$hostRaw`n$scriptTag`n" }
-        }
-    } else {
-        $compNote = if ($Compress) { ' <strong>Gzip-compressed payload</strong> (unpacked automatically by <code>dvot_host.html</code> v2025.11.1+).' } else { '' }
-        $html = @"
+            $innerJson = (@{ tools = @($bundleTools) } | ConvertTo-Json -Depth 10 -Compress)
+            $encoded = Compress-AndEncodeBase91 $innerJson
+            $scriptTag = "<script type=`"text/plain`" id=`"dvopentools-bundle`">DVOT3`t$bundleTitle`t$createdAt`t$($bundleTools.Count)`n$encoded</script>"
+            $html = @"
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -520,7 +526,7 @@ function Build-ToolsBundle([string]$OutPath = '', [string]$Prefix = 'dvot_', [bo
 </head>
 <body>
   <h1>&#128230; Dataverse Open Tools &mdash; Bundled Tool Pack ($($bundleTools.Count) tools)</h1>
-  <p>Upload this single HTML Web Resource alongside <code>dvot_host.html</code> (name starting with <code>dvot_</code>), or import it in the Host via <strong>Load Tool from File</strong>.$compNote</p>
+  <p>Upload this single HTML Web Resource alongside <code>dvot_host.html</code> (name starting with <code>dvot_</code>), or import it in the Host via <strong>Load Tool from File</strong>. <strong>Deflate+Base91 compressed payload</strong> (unpacked automatically by <code>dvot_host.html</code>).</p>
   <table>
     <thead><tr><th>Tool</th><th>Source File</th><th>Category</th><th>Version</th><th>Size</th></tr></thead>
     <tbody>
@@ -530,6 +536,47 @@ $($rows.ToString())    </tbody>
 </body>
 </html>
 "@
+        }
+    } else {
+        $payload = [ordered]@{
+            bundleVersion = 1
+            name          = $bundleTitle
+            createdAt     = $createdAt
+            tools         = $bundleTools
+        }
+        $safeJson = ($payload | ConvertTo-Json -Depth 10 -Compress).Replace('<', '\u003c')
+        $scriptTag = "<script type=`"application/json`" id=`"dvopentools-bundle`">$safeJson</script>"
+        if ($IncludeHost) {
+            $hostRaw = [System.IO.File]::ReadAllText((Join-Path $RootDir 'dvot_host.html'), [System.Text.Encoding]::UTF8)
+            $slotMarker = '<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->'
+            if ($hostRaw.Contains($slotMarker)) {
+                $html = $hostRaw.Replace($slotMarker, $scriptTag)
+            } else {
+                $idx = $hostRaw.LastIndexOf('</body>', [System.StringComparison]::OrdinalIgnoreCase)
+                $html = if ($idx -ge 0) { $hostRaw.Substring(0, $idx) + "  $scriptTag`n" + $hostRaw.Substring($idx) } else { "$hostRaw`n$scriptTag`n" }
+            }
+        } else {
+            $html = @"
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Dataverse Open Tools &mdash; Bundled Tool Pack ($($bundleTools.Count) tools)</title>
+  <style>body{font-family:Segoe UI,system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 16px;color:#1e293b}table{width:100%;border-collapse:collapse;margin-top:16px;font-size:13px}th,td{border:1px solid #cbd5e1;padding:8px 10px;text-align:left}th{background:#f1f5f9}</style>
+</head>
+<body>
+  <h1>&#128230; Dataverse Open Tools &mdash; Bundled Tool Pack ($($bundleTools.Count) tools)</h1>
+  <p>Upload this single HTML Web Resource alongside <code>dvot_host.html</code> (name starting with <code>dvot_</code>), or import it in the Host via <strong>Load Tool from File</strong>.</p>
+  <table>
+    <thead><tr><th>Tool</th><th>Source File</th><th>Category</th><th>Version</th><th>Size</th></tr></thead>
+    <tbody>
+$($rows.ToString())    </tbody>
+  </table>
+  $scriptTag
+</body>
+</html>
+"@
+        }
     }
     $defaultName = if ($IncludeHost) { 'dvot_all_in_one.html' } else { 'dvot_bundle_all.html' }
     $resolvedOut = if ($OutPath) { [System.IO.Path]::GetFullPath((Join-Path $RootDir $OutPath)) } else { Join-Path (Join-Path $RootDir 'dist') $defaultName }

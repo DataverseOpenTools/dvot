@@ -12,7 +12,7 @@
   {
     "id":             "env-timeline",
     "name":           "Environment Timeline",
-    "version":        "1.0.1",
+    "version":        "1.0.2",
     "description":    "Unified chronological event timeline across Dataverse & Power Automate: Audits, Plugin Traces, Flow Runs (+ opt-in live Running flows via api.powerplatform.com), System Jobs, Solution Operations, and Sync Logs.",
     "icon":           "🕒",
     "category":       "Diagnostics",
@@ -2098,27 +2098,10 @@
       }
 
       if (ev.category === 'workflow' || ev.category === 'action') {
-        const baseUrl = getDataverseAppUrl();
-        if (flowId && baseUrl) {
-          return `${baseUrl}/main.aspx?etn=workflow&pagetype=entityrecord&id=${encodeURIComponent(flowId)}`;
-        }
-        if (ev.id && baseUrl) {
-          return `${baseUrl}/main.aspx?etn=asyncoperation&pagetype=entityrecord&id=${encodeURIComponent(ev.id)}`;
-        }
+        return DV.recordUrl(flowId ? 'workflow' : 'asyncoperation', flowId || ev.id) || null;
       }
 
       return null;
-    }
-
-    function getDataverseAppUrl() {
-      if (context?.dataverseUrl && /^https?:\/\//i.test(context.dataverseUrl)) {
-        return context.dataverseUrl.replace(/\/+$/, '');
-      }
-      const envUrl = context?.environmentUrl || '';
-      if (/^https:\/\/[a-z0-9.-]+\.(dynamics\.com|dynamics\.cn|microsoftdynamics\.de|microsoftdynamics\.us|appsplatform\.us)$/i.test(envUrl)) {
-        return envUrl.replace(/\/+$/, '');
-      }
-      return '';
     }
 
     function getAuditRecordTarget(ev) {
@@ -2135,10 +2118,7 @@
 
     function getAuditRecordUrl(ev) {
       const target = getAuditRecordTarget(ev);
-      if (!target) return null;
-      const baseUrl = getDataverseAppUrl();
-      if (!baseUrl) return null;
-      return `${baseUrl}/main.aspx?etn=${encodeURIComponent(target.entity)}&pagetype=entityrecord&id=${encodeURIComponent(target.recordId)}`;
+      return target ? (DV.recordUrl(target.entity, target.recordId) || null) : null;
     }
 
     const getFlowRunUrl = getProcessUrl;

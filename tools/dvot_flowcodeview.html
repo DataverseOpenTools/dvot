@@ -9,7 +9,7 @@
   {
     "id":             "flow-codeview",
     "name":           "Flow CodeView Reader",
-    "version":        "1.0.0",
+    "version":        "1.0.1",
     "description":    "Decode Cloud Flow clientdata or Peek-Code JSON into a readable action tree by resolving OptionSet integer codes to labels and GUIDs to actual Dataverse record names.",
     "icon":           "🧬",
     "category":       "Flow",
@@ -244,22 +244,7 @@
       return all;
     }
 
-    function getDataverseAppUrl() {
-      if (context?.dataverseUrl && /^https?:\/\//i.test(context.dataverseUrl)) {
-        return context.dataverseUrl.replace(/\/+$/, '');
-      }
-      const env = context?.environmentUrl || '';
-      if (/^https:\/\/[a-z0-9.-]+\.(dynamics\.com|dynamics\.cn|microsoftdynamics\.de|microsoftdynamics\.us|appsplatform\.us)$/i.test(env)) {
-        return env.replace(/\/+$/, '');
-      }
-      return '';
-    }
-
-    function buildRecordUrl(logicalName, guid) {
-      const base = getDataverseAppUrl();
-      if (!base || !logicalName || !guid) return '';
-      return `${base}/main.aspx?etn=${encodeURIComponent(logicalName)}&pagetype=entityrecord&id=${encodeURIComponent(guid)}`;
-    }
+    const buildRecordUrl = (logicalName, guid) => DV.recordUrl(logicalName, guid);
 
     async function initMetadataAndFlows() {
       try {

@@ -13,7 +13,7 @@
   {
     "id":             "row-counter",
     "name":           "Row Counter",
-    "version":        "1.0.0",
+    "version":        "1.0.1",
     "description":    "Count records across Dataverse tables (Total, Active, Inactive, Custom Filter) with HTTP headers inspection & CSV export.",
     "icon":           "📊",
     "category":       "Data",
@@ -24,18 +24,14 @@
 
   <style>
     :root {
-      --badge-custom-bg: #e8f4fd; --badge-custom-color: #0078d4;
-      --badge-std-bg: #f3f2f1; --badge-std-color: #605e5c;
+      --badge-custom-bg: var(--primary-subtle); --badge-custom-color: var(--primary);
+      --badge-std-bg: var(--border-subtle); --badge-std-color: var(--text-sec);
       --method-totalrec-bg: rgba(135, 100, 184, 0.15); --method-totalrec-color: #724b9f;
-      --method-fetchxml-bg: rgba(16, 124, 16, 0.15); --method-fetchxml-color: #107c10;
-      --method-fallback-bg: rgba(217, 119, 6, 0.15); --method-fallback-color: #b45309;
+      --method-fetchxml-bg: var(--ok-bg); --method-fetchxml-color: var(--ok-color);
+      --method-fallback-bg: var(--warn-bg); --method-fallback-color: var(--warn-color);
     }
     body.dark {
-      --badge-custom-bg: #14324f; --badge-custom-color: #60b4ff;
-      --badge-std-bg: #383838; --badge-std-color: #a6a6a6;
       --method-totalrec-bg: rgba(180, 140, 240, 0.2); --method-totalrec-color: #c49eff;
-      --method-fetchxml-bg: rgba(87, 179, 94, 0.2); --method-fetchxml-color: #79d780;
-      --method-fallback-bg: rgba(251, 191, 36, 0.2); --method-fallback-color: #fbbf24;
     }
     .rc-stat-label { color: var(--text-sec); }
     .rc-stat-val { font-weight: 700; color: var(--text); }
@@ -164,272 +160,64 @@
     </table>
   </main>
 
-  <!-- ══════════════ HTTP HEADERS & TELEMETRY DRAWER ══════════════ -->
-  <aside class="dv-inspector" id="inspector-panel">
-    <div class="dv-inspector-hdr">
-      <strong>🌐 Dataverse HTTP Telemetry &amp; Response Headers</strong>
-      <div class="dv-spacer"></div>
-      <span id="inspector-summary" style="color:var(--text-sec);font-family:monospace;font-size:11px;">
-        GET /EntityDefinitions
-      </span>
-      <button class="dv-btn dv-btn-icon" id="inspector-close-btn" title="Close drawer">✕</button>
-    </div>
-    <div class="dv-inspector-body">
-      <!-- Col 1: HTTP Response Headers -->
-      <div class="dv-inspector-col">
-        <div class="dv-inspector-col-title">
-          <span>HTTP Response Headers</span>
-          <button class="dv-btn dv-btn-icon" id="btn-copy-headers" title="Copy all headers">📋</button>
-        </div>
-        <table class="dv-headers-table">
-          <tbody id="headers-table-body">
-            <!-- Headers injected here -->
-          </tbody>
-        </table>
-      </div>
-
-      <!-- Col 2: Telemetry & Rate Limits -->
-      <div class="dv-inspector-col">
-        <div class="dv-inspector-col-title">
-          <span>OData Telemetry &amp; Rate Limits</span>
-        </div>
-        <div class="dv-detail-grid" style="margin-bottom:8px;">
-          <div class="dv-detail-lbl">Status:</div>
-          <div class="dv-detail-val" id="tel-status">200 OK</div>
-
-          <div class="dv-detail-lbl">Latency:</div>
-          <div class="dv-detail-val" id="tel-latency">85 ms</div>
-
-          <div class="dv-detail-lbl">Endpoint:</div>
-          <div class="dv-detail-val" id="tel-endpoint">/EntityDefinitions</div>
-
-          <div class="dv-detail-lbl">Rate Remaining:</div>
-          <div class="dv-detail-val" id="tel-rate">—</div>
-        </div>
-        <div class="dv-inspector-col-title" style="margin-top:6px;">
-          <span>Last Raw Request URL</span>
-        </div>
-        <pre class="dv-code" style="max-height:140px;" id="tel-url-box">—</pre>
-      </div>
-    </div>
-  </aside>
-
-  <!-- ════════════════════════════════════════════════════════════
-       TOOL SCRIPT
-  ════════════════════════════════════════════════════════════ -->
   <script>
     'use strict';
 
     /* ─── 1. Constants & State ──────────────────────────────── */
     const MANIFEST_ID = 'row-counter';
     const HOST_ORIGIN = window.location.origin;
-    const TOOL_STORE = `dvopentools::tool::${MANIFEST_ID}::`;
 
     let context = null;
-    let entities = [];         // all discovered entities [{displayName, logicalName, entitySetName, isCustom, totalCount, activeCount, inactiveCount, state}]
-    let activeScope = 'all';   // 'all' | 'custom' | 'standard' | 'counted'
+    let store = null;
+    let entities = [];
+    let activeScope = 'all';
     let searchQuery = '';
     let sortColumn = 'displayName';
     let sortAsc = true;
     let isBatching = false;
     let cancelBatch = false;
 
-    // Telemetry state
-    let lastTelemetry = {
-      url: '',
-      status: 200,
-      statusText: 'OK',
-      latency: 0,
-      headers: {}
-    };
-
-    /* ─── 2. Host Communication ─────────────────────────────── */
-    function toHost(type, payload = {}) {
-      window.parent.postMessage({ source: 'dvopentools-tool', type, payload }, HOST_ORIGIN);
-    }
-    function notify(message, level = 'info', duration = 3500) {
-      toHost('NOTIFY', { message, level, duration });
-    }
-    function setTitle(title) {
-      toHost('SET_TITLE', { title });
-    }
-
-    // Step A: Signal readiness immediately
-    toHost('TOOL_READY');
-
-    // Step B: Listen for host messages
-    window.addEventListener('message', e => {
-      if (e.origin !== HOST_ORIGIN) return;
-      if (e.data?.source !== 'dvopentools-host') return;
-
-      const { type, payload } = e.data;
-      if (type === 'CONTEXT_INIT') {
-        context = payload;
-        onContextReady();
-      }
-      if (type === 'THEME_CHANGE') {
-        applyTheme(payload.theme);
-      }
-      if (type === 'TOOL_FOCUS') {
-        // Tab focused
-      }
-    });
-
-    function applyTheme(theme) {
-      document.body.classList.toggle('dark', theme === 'dark');
-    }
-
-    /* ─── 3. Tiered Storage Helper ──────────────────────────── */
-    const _store = (() => {
-      function canUse(s) {
-        try { const k = '__dvot__'; s.setItem(k, '1'); s.removeItem(k); return true; } catch { return false; }
-      }
-      const _ls = typeof localStorage !== 'undefined' && canUse(localStorage) ? localStorage : null;
-      const _ss = typeof sessionStorage !== 'undefined' && canUse(sessionStorage) ? sessionStorage : null;
-      const _mem = Object.create(null);
-      const _b = _ls || _ss;
-      return {
-        type: _ls ? 'localStorage' : _ss ? 'sessionStorage' : 'memory',
-        get(k) { if (_b) try { return JSON.parse(_b.getItem(k)); } catch { } return _mem[k] ?? null; },
-        set(k, v) { if (_b) try { _b.setItem(k, JSON.stringify(v)); return; } catch { } _mem[k] = v; },
-        del(k) { if (_b) try { _b.removeItem(k); } catch { } delete _mem[k]; }
-      };
-    })();
-
+    /* ─── 2. Host SDK Wrappers & Handshake ─────────────────── */
+    const notify = (msg, level = 'info', duration = 3500) => typeof DV !== 'undefined' && DV.notify(msg, level, duration);
+    const esc = s => (typeof DV !== 'undefined' && DV.esc)
+      ? DV.esc(s)
+      : String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     function toolStore(key, value) {
-      const k = TOOL_STORE + key;
-      if (value === undefined) return _store.get(k);
-      _store.set(k, value);
+      store ||= DV.store(MANIFEST_ID);
+      return value === undefined ? store.get(key) : store.set(key, value);
     }
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      const { type, payload } = e.data;
+      if (type === 'CONTEXT_INIT') { context = payload; onContextReady(); }
+      if (type === 'THEME_CHANGE') document.body.classList.toggle('dark', payload?.theme === 'dark');
+    });
 
     /* ─── 4. Context Ready ──────────────────────────────────── */
     async function onContextReady() {
-      applyTheme(context.theme);
-
-      // Restore saved scope
+      document.body.classList.toggle('dark', context?.theme === 'dark');
       const savedScope = toolStore('scope');
       if (savedScope) {
         activeScope = savedScope;
         document.querySelectorAll('.dv-seg-btn').forEach(b => b.classList.toggle('active', b.dataset.scope === activeScope));
       }
-
       await loadEntityMetadata();
     }
 
-    /* ─── 5. Dataverse Fetch with HTTP Headers Capture ──────── */
+    /* ─── 5. Dataverse Fetch via Host SDK ──────────────────── */
     async function dvFetchWithHeaders(path, opts = {}) {
-      const url = `${context.environmentUrl}/api/data/v${context.apiVersion}${path}`;
-      const t0 = performance.now();
-
-      const defaultHeaders = {
-        'OData-MaxVersion': '4.0',
-        'OData-Version': '4.0',
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        'Prefer': 'odata.include-annotations="*"',
-      };
-
-      const res = await fetch(url, {
-        ...opts,
-        headers: { ...defaultHeaders, ...opts.headers }
-      });
-
-      const t1 = performance.now();
-      const latency = Math.round(t1 - t0);
-
-      const capturedHeaders = {};
-      res.headers.forEach((val, key) => {
-        capturedHeaders[key.toLowerCase()] = val;
-      });
-
-      // Handle raw text return (e.g. from /$count)
-      const isCount = path.includes('/$count');
-      let result = null;
-      if (isCount) {
-        const text = await res.text();
-        result = parseInt(text.trim(), 10);
-      } else {
-        try {
-          result = await res.json();
-        } catch {
-          result = {};
-        }
-      }
-
-      // Update telemetry
-      lastTelemetry = {
-        url,
-        status: res.status,
-        statusText: res.statusText || 'OK',
-        latency,
-        headers: capturedHeaders
-      };
-      updateTelemetryUI();
-
-      // Log to host Central Network Console & Security Gateway
-      toHost('API_LOG', {
-        method: opts.method || 'GET',
-        path,
-        url,
-        status: res.status,
-        statusText: res.statusText || 'OK',
-        latency,
-        headers: capturedHeaders,
-        body: opts.body || null
-      });
-
-      if (!res.ok) {
-        const msg = result?.error?.message || `${res.status} ${res.statusText}`;
-        throw new Error(msg);
-      }
-
-      return result;
-    }
-
-    function updateTelemetryUI() {
-      const pill = document.getElementById('http-status-pill');
-      pill.textContent = `${lastTelemetry.status} ${lastTelemetry.statusText} (${lastTelemetry.latency}ms)`;
-      pill.style.background = lastTelemetry.status >= 200 && lastTelemetry.status < 300
-        ? 'var(--status-success)' : 'var(--status-error)';
-
-      document.getElementById('tel-status').textContent = `${lastTelemetry.status} ${lastTelemetry.statusText}`;
-      document.getElementById('tel-latency').textContent = `${lastTelemetry.latency} ms`;
-      document.getElementById('tel-endpoint').textContent = lastTelemetry.url.replace(context?.environmentUrl || '', '');
-      document.getElementById('tel-url-box').textContent = lastTelemetry.url;
-
-      const rateLimit = lastTelemetry.headers['x-ms-ratelimit-time-remaining-xrm-requests'];
+      const res = await DV.fetch(path, opts, { pillId: 'http-status-pill' });
+      const rateLimit = DV.getLastResponse?.()?.headers?.['x-ms-ratelimit-time-remaining-xrm-requests'];
       if (rateLimit) {
-        document.getElementById('tel-rate').textContent = rateLimit;
         document.getElementById('stat-rate-limit').style.display = 'flex';
         document.getElementById('stat-rate-val').textContent = rateLimit;
       }
-
-      document.getElementById('inspector-summary').textContent =
-        `Status ${lastTelemetry.status} | Latency: ${lastTelemetry.latency}ms | Headers: ${Object.keys(lastTelemetry.headers).length}`;
-
-      const tbody = document.getElementById('headers-table-body');
-      tbody.innerHTML = '';
-
-      const priorityHeaders = [
-        'preference-applied', 'odata-version', 'etag', 'x-ms-request-id',
-        'x-ms-ratelimit-time-remaining-xrm-requests', 'retry-after', 'content-type', 'date'
-      ];
-
-      const sortedKeys = Object.keys(lastTelemetry.headers).sort((a, b) => {
-        const ia = priorityHeaders.indexOf(a);
-        const ib = priorityHeaders.indexOf(b);
-        if (ia !== -1 && ib !== -1) return ia - ib;
-        if (ia !== -1) return -1;
-        if (ib !== -1) return 1;
-        return a.localeCompare(b);
-      });
-
-      for (const k of sortedKeys) {
-        const tr = document.createElement('tr');
-        if (priorityHeaders.includes(k)) tr.className = 'hi';
-        tr.innerHTML = `<td class="hk">${esc(k)}</td><td>${esc(lastTelemetry.headers[k])}</td>`;
-        tbody.appendChild(tr);
+      if (path.includes('/$count') && typeof res === 'object' && res?.raw !== undefined) {
+        return parseInt(String(res.raw).replace(/^\uFEFF/, '').trim(), 10);
       }
+      return res;
     }
 
     /* ─── 6. Metadata Loading ───────────────────────────────── */
@@ -810,39 +598,16 @@
     /* ─── 10. CSV Export ────────────────────────────────────── */
     function exportToCsv() {
       const counted = entities.filter(e => e.totalCount !== null);
-      if (counted.length === 0) {
+      if (!counted.length) {
         notify('No counted tables to export. Run some counts first!', 'warning');
         return;
       }
-
       const headers = ['Display Name', 'Logical Name', 'Entity Set Name', 'Is Custom', 'Total Rows', 'Active Rows', 'Inactive Rows', 'Count Method'];
       const rows = counted.map(e => [
-        `"${e.displayName.replace(/"/g, '""')}"`,
-        e.logicalName,
-        e.entitySetName,
-        e.isCustom ? 'Yes' : 'No',
-        e.totalCount ?? '',
-        e.activeCount ?? '',
-        e.inactiveCount ?? '',
-        e.method || ''
+        e.displayName, e.logicalName, e.entitySetName,
+        e.isCustom ? 'Yes' : 'No', e.totalCount ?? '', e.activeCount ?? '', e.inactiveCount ?? '', e.method || ''
       ]);
-
-      const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `dataverse_row_counts_${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      notify(`Exported ${counted.length} tables to CSV`, 'success');
-    }
-
-    function esc(s) {
-      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      DV.exportCsv(`dataverse_row_counts_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
     }
 
     /* ─── 11. Event Listeners ───────────────────────────────── */
@@ -901,23 +666,7 @@
       });
     });
 
-    // HTTP Inspector
-    const inspector = document.getElementById('inspector-panel');
-    document.getElementById('btn-toggle-inspector').addEventListener('click', () => {
-      inspector.classList.toggle('open');
-    });
-    document.getElementById('inspector-close-btn').addEventListener('click', () => {
-      inspector.classList.remove('open');
-    });
-
-    document.getElementById('btn-copy-headers').addEventListener('click', () => {
-      const text = Object.entries(lastTelemetry.headers).map(([k, v]) => `${k}: ${v}`).join('\n');
-      navigator.clipboard?.writeText(text).then(() => notify('Copied all headers to clipboard', 'success'));
-    });
-
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') inspector.classList.remove('open');
-    });
+    document.getElementById('btn-toggle-inspector').addEventListener('click', () => DV.showHeaders());
   </script>
 </body>
 

@@ -154,7 +154,7 @@ const recentTools = [
       XMLSerializer: class { serializeToString() { return '<fetch/>'; } },
       document: {
         getElementById: id => (els.has(id) ? els.get(id) : (els.set(id, new FakeEl(id)), els.get(id))),
-        createElement: () => new FakeEl(),
+        createElement: () => { const el = new FakeEl(); el.querySelector = () => new FakeEl(); return el; },
         querySelectorAll: () => [],
         addEventListener() {}
       },
@@ -375,61 +375,78 @@ const recentTools = [
   assert.strictEqual(norm.flows[0].statecode, 1);
   console.log('PASS: Flow State Diff 3-pass semantic diff (On->Off, Renamed, Replaced Same-Name, Added, Removed)');
 
-  // 10. Bundle gzip (v2) vs uncompressed (v1) roundtrip via host parseBundlePayload()
+  // 10. Base91 roundtrip, Deflate+Base91 bundle (v3), gzip (v2) compat, & raw (v1) roundtrip via host parseBundlePayload()
   const tmpGz = path.join(os.tmpdir(), `dvot_test_gz_${process.pid}.html`);
+  const tmpV2 = path.join(os.tmpdir(), `dvot_test_v2_${process.pid}.html`);
   const tmpRaw = path.join(os.tmpdir(), `dvot_test_raw_${process.pid}.html`);
   try {
+    // Base91 arbitrary byte length roundtrip (including 0..16 edge boundaries)
+    for (const len of [0, 1, 2, 3, 7, 13, 14, 15, 255, 2048]) {
+      const buf = Buffer.alloc(len);
+      for (let i = 0; i < len; i++) buf[i] = (i * 73 + 19) & 255;
+      const enc = ds.encodeBase91(buf);
+      assert(!/[<>&\s]/.test(enc), `Base91 must exclude < > & whitespace (len=${len})`);
+      assert.deepStrictEqual(ds.decodeBase91(enc), buf, `Base91 roundtrip failed at len=${len}`);
+    }
+
     const gzMeta = ds.buildToolsBundle(tmpGz, 'dvot_', { compress: true });
+    const v2Meta = ds.buildToolsBundle(tmpV2, 'dvot_', { compress: true, legacyV2: true });
     const rawMeta = ds.buildToolsBundle(tmpRaw, 'dvot_', { compress: false, minify: false });
     assert.strictEqual(gzMeta.count, manifest.length);
     assert.strictEqual(rawMeta.count, manifest.length);
-    assert(gzMeta.bytes < rawMeta.bytes * 0.35, `Expected minified gzip bundle < 35% of raw (${gzMeta.bytes} vs ${rawMeta.bytes})`);
+    assert(gzMeta.bytes < rawMeta.bytes * 0.30, `Expected v3 Deflate+Base91 bundle < 30% of raw (${gzMeta.bytes} vs ${rawMeta.bytes})`);
+    assert(gzMeta.bytes < v2Meta.bytes, `Expected v3 Deflate+Base91 (${gzMeta.bytes}) < v2 gzip+Base64 (${v2Meta.bytes})`);
 
     const gzHtml = fs.readFileSync(tmpGz, 'utf8');
+    const v2Html = fs.readFileSync(tmpV2, 'utf8');
     const rawHtml = fs.readFileSync(tmpRaw, 'utf8');
-    const gzJsonMatch = gzHtml.match(/<script[^>]+id="dvopentools-bundle"[^>]*>([\s\S]*?)<\/script>/);
-    assert(gzJsonMatch, 'Missing dvopentools-bundle script in gzip bundle');
-    const gzEnvelope = JSON.parse(gzJsonMatch[1]);
-    assert.strictEqual(gzEnvelope.bundleVersion, 2);
-    assert.strictEqual(gzEnvelope.compression, 'gzip');
-    assert.strictEqual(gzEnvelope.encoding, 'base64');
+    const v3TagMatch = gzHtml.match(/<script\s+type="text\/plain"\s+id="dvopentools-bundle">([\s\S]*?)<\/script>/);
+    assert(v3TagMatch && v3TagMatch[1].startsWith('DVOT3\t'), 'Missing DVOT3 Deflate+Base91 payload');
+    const v2JsonMatch = v2Html.match(/<script[^>]+id="dvopentools-bundle"[^>]*>([\s\S]*?)<\/script>/);
+    assert(v2JsonMatch && JSON.parse(v2JsonMatch[1]).bundleVersion === 2, 'Expected legacy v2 gzip envelope');
 
-    hostCtx.__testGzHtml = gzHtml;
+    hostCtx.__testV3Html = gzHtml;
+    hostCtx.__testV2Html = v2Html;
     hostCtx.__testRawHtml = rawHtml;
-    hostCtx.__testGzJson = gzJsonMatch[1];
+    hostCtx.__testV3Inner = v3TagMatch[1];
+    hostCtx.__testV2Json = v2JsonMatch[1];
     hostCtx.__expectedRcRawHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_rowcounter.html'), 'utf8');
     hostCtx.__expectedRcHtml = ds.minifyHtml(hostCtx.__expectedRcRawHtml);
     hostCtx.__expectedEtHtml = ds.minifyHtml(fs.readFileSync(path.join(TOOLS_DIR, 'dvot_envtimeline.html'), 'utf8'));
 
     const gzItems = await vm.runInContext(`(async () => {
-      const gzItems = await parseBundlePayload(__testGzHtml);
+      const gzItems = await parseBundlePayload(__testV3Html);
+      const v2Items = await parseBundlePayload(__testV2Html);
       const rawItems = await parseBundlePayload(__testRawHtml);
-      const jsonItems = await parseBundlePayload(__testGzJson);
-      assert(Array.isArray(gzItems) && gzItems.length === ${manifest.length}, 'gzItems count mismatch');
-      assert(Array.isArray(rawItems) && rawItems.length === ${manifest.length}, 'rawItems count mismatch');
-      assert(Array.isArray(jsonItems) && jsonItems.length === ${manifest.length}, 'jsonItems count mismatch');
+      const innerItems = await parseBundlePayload(__testV3Inner);
+      const jsonItems = await parseBundlePayload(__testV2Json);
+      assert(Array.isArray(gzItems) && gzItems.length === ${manifest.length}, 'v3 items count mismatch');
+      assert(Array.isArray(v2Items) && v2Items.length === ${manifest.length}, 'v2 items count mismatch');
+      assert(Array.isArray(rawItems) && rawItems.length === ${manifest.length}, 'v1 raw items count mismatch');
+      assert(Array.isArray(innerItems) && innerItems.length === ${manifest.length}, 'v3 raw header count mismatch');
+      assert(Array.isArray(jsonItems) && jsonItems.length === ${manifest.length}, 'v2 JSON count mismatch');
 
       const gzRc = gzItems.find(t => t.id === 'row-counter');
+      const v2Rc = v2Items.find(t => t.id === 'row-counter');
       const rawRc = rawItems.find(t => t.id === 'row-counter');
       const gzEt = gzItems.find(t => t.id === 'env-timeline');
       assert(!('description' in gzRc) && !('name' in gzRc), 'Minified bundle payload should omit duplicated manifest fields');
       const rcDesc = bundleEntryToToolDesc(gzRc);
       assert.strictEqual(rcDesc.name, 'Row Counter', 'Host must hydrate name from embedded manifest');
       assert.strictEqual(rcDesc.category, 'Data', 'Host must hydrate category from embedded manifest');
-      assert.strictEqual(gzRc.html, __expectedRcHtml, 'row-counter minified HTML gzip roundtrip mismatch');
+      assert.strictEqual(gzRc.html, __expectedRcHtml, 'row-counter minified HTML v3 roundtrip mismatch');
+      assert.strictEqual(v2Rc.html, __expectedRcHtml, 'row-counter minified HTML v2 compat mismatch');
       assert.strictEqual(rawRc.html, __expectedRcRawHtml, 'row-counter raw HTML roundtrip mismatch');
-      assert.strictEqual(gzEt.html, __expectedEtHtml, 'env-timeline minified HTML gzip roundtrip mismatch');
+      assert.strictEqual(gzEt.html, __expectedEtHtml, 'env-timeline minified HTML v3 roundtrip mismatch');
 
-      // Browser CompressionStream -> Host parseBundlePayload interop
-      const cs = new CompressionStream('gzip');
+      // Browser CompressionStream('deflate-raw') & ('gzip') -> Host parseBundlePayload interop
+      const cs = new CompressionStream('deflate-raw');
       const stream = new Blob([new TextEncoder().encode(JSON.stringify({ tools: [rawRc] }))]).stream().pipeThrough(cs);
       const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
-      let bin = '';
-      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      const csEnvelope = JSON.stringify({ bundleVersion: 2, compression: 'gzip', encoding: 'base64', data: btoa(bin) });
-      const csItems = await parseBundlePayload(csEnvelope);
+      const v3Env = JSON.stringify({ bundleVersion: 3, compression: 'deflate-raw', encoding: 'base64', data: (() => { let s = ''; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s); })() });
+      const csItems = await parseBundlePayload(v3Env);
       assert.strictEqual(csItems.length, 1);
-      assert.strictEqual(csItems[0].html, __expectedRcRawHtml, 'CompressionStream -> DecompressionStream mismatch');
+      assert.strictEqual(csItems[0].html, __expectedRcRawHtml, 'CompressionStream deflate-raw -> DecompressionStream mismatch');
       return gzItems;
     })()`, hostCtx);
 
@@ -439,9 +456,10 @@ const recentTools = [
       }
     }
 
-    console.log(`PASS: Gzip bundle (v2: ${(gzMeta.bytes / 1024).toFixed(1)} KB) & raw bundle (v1: ${(rawMeta.bytes / 1024).toFixed(1)} KB) exact roundtrip via host parseBundlePayload()`);
+    console.log(`PASS: Deflate+Base91 bundle (v3: ${(gzMeta.bytes / 1024).toFixed(1)} KB vs v2: ${(v2Meta.bytes / 1024).toFixed(1)} KB, raw: ${(rawMeta.bytes / 1024).toFixed(1)} KB) exact roundtrip verified`);
   } finally {
     try { fs.unlinkSync(tmpGz); } catch {}
+    try { fs.unlinkSync(tmpV2); } catch {}
     try { fs.unlinkSync(tmpRaw); } catch {}
   }
 
@@ -632,13 +650,38 @@ const recentTools = [
     const aioMeta = ds.buildToolsBundle(tmpAio, 'dvot_', { compress: true, includeHost: true });
     assert.strictEqual(aioMeta.count, manifest.length);
     assert.strictEqual(aioMeta.includeHost, true);
-    assert(aioMeta.bytes < 750 * 1024, `Expected All-in-One HTML < 750 KB, got ${aioMeta.bytes}`);
+    assert(aioMeta.bytes < 420 * 1024, `Expected self-extracting All-in-One HTML < 420 KB, got ${aioMeta.bytes}`);
 
     const aioHtml = fs.readFileSync(tmpAio, 'utf8');
-    const aioTagMatch = aioHtml.match(/<script\s+type="application\/json"\s+id="dvopentools-bundle">([\s\S]*?)<\/script>/);
-    assert(aioTagMatch, 'All-in-One output missing embedded dvopentools-bundle payload');
-    const aioScriptMatch = aioHtml.match(/<script>([\s\S]*?)<\/script>\s*<\/body>/);
-    assert(aioScriptMatch, 'All-in-One output broke host main <script> extraction');
+    const aioTagMatch = aioHtml.match(/<script\s+type="text\/plain"\s+id="dvopentools-bundle">([\s\S]*?)<\/script>/);
+    assert(aioTagMatch && aioTagMatch[1].startsWith('DVOTAIO1\n'), 'All-in-One output missing DVOTAIO1 payload');
+    const aioBootMatch = aioHtml.match(/<script>([\s\S]*?)<\/script>\s*<\/body>/);
+    assert(aioBootMatch, 'All-in-One output missing self-extract boot script');
+
+    // Execute self-extracting boot loader inside VM and capture reconstructed Host HTML
+    let unpackedHostHtml = '';
+    const bootCtx = vm.createContext({
+      Uint8Array, Int8Array, Blob, Response, DecompressionStream, JSON, String, RegExp, console,
+      document: {
+        body: { textContent: '' },
+        getElementById: id => (id === 'dvopentools-bundle' ? { textContent: aioTagMatch[1] } : null),
+        open() { unpackedHostHtml = ''; },
+        write(s) { unpackedHostHtml += s; },
+        close() {}
+      }
+    });
+    await vm.runInContext(aioBootMatch[1], bootCtx);
+    const aioUnpackedTagMatch = unpackedHostHtml.match(/<script\s+type="application\/json"\s+id="dvopentools-bundle">([\s\S]*?)<\/script>/);
+    assert(aioUnpackedTagMatch, 'Unpacked All-in-One missing reconstructed bundle JSON');
+    const aioScriptMatch = unpackedHostHtml.match(/<script>([\s\S]*?)<\/script>\s*<\/body>/);
+    assert(aioScriptMatch, 'Unpacked All-in-One missing host main <script>');
+
+    // Verify self-extracting All-in-One file can also be imported directly via Load Tool from File
+    hostCtx.__testAioDropFile = aioHtml;
+    await vm.runInContext(`(async () => {
+      const items = await parseBundlePayload(__testAioDropFile);
+      assert(Array.isArray(items) && items.length === ${manifest.length}, 'DVOTAIO1 direct bundle import failed');
+    })()`, hostCtx);
 
     const mkHostVm = (mode, fetchImpl) => {
       const els = new Map();
@@ -691,7 +734,7 @@ const recentTools = [
       throw new Error(`Unexpected fetch during embedded All-in-One boot: ${url}`);
     });
     aioEls.set('dvopentools-bundle', new HostEl('dvopentools-bundle'));
-    aioEls.get('dvopentools-bundle').textContent = aioTagMatch[1];
+    aioEls.get('dvopentools-bundle').textContent = aioUnpackedTagMatch[1];
     vm.runInContext(aioScriptMatch[1].replace(/\binit\(\);\s*$/, ''), aioVm);
     aioVm.__expectedRc = ds.minifyHtml(fs.readFileSync(path.join(TOOLS_DIR, 'dvot_rowcounter.html'), 'utf8'));
     await vm.runInContext(`(async () => {
@@ -798,7 +841,9 @@ const recentTools = [
       DV: {
         esc: s => String(s ?? ''),
         ui: { empty: s => s, error: s => s },
-        notify() {}, copyText: async () => {}, exportCsv() {}, openTool() {}, setTitle() {},
+        notify() {}, copyText: async () => {}, exportCsv() {}, openTool() {}, setTitle() {}, getLastResponse: () => null,
+        appUrl: () => 'https://org.crm.dynamics.com',
+        recordUrl: (e, id) => `https://org.crm.dynamics.com/main.aspx?etn=${e}&pagetype=entityrecord&id=${id}`,
         async fetch(p) {
           tcFetches.push(p);
           if (p.startsWith('/solutions?')) {
@@ -1082,7 +1127,7 @@ const recentTools = [
       document: {
         body: new FakeEl('body'),
         getElementById: id => (etEls.has(id) ? etEls.get(id) : (etEls.set(id, mkEtEl(id)), etEls.get(id))),
-        createElement: () => new FakeEl(),
+        createElement: () => { const el = new FakeEl(); el.querySelector = () => new FakeEl(); return el; },
         querySelectorAll: () => [],
         addEventListener() {}
       },
@@ -1093,6 +1138,9 @@ const recentTools = [
         showHeaders() {},
         openTool() {},
         copyText: async () => {},
+        getLastResponse: () => null,
+        appUrl: () => 'https://org.crm.dynamics.com',
+        recordUrl: (e, id) => `https://org.crm.dynamics.com/main.aspx?etn=${e}&pagetype=entityrecord&id=${id}`,
         exportCsv(file, headers, rows) { exportedCsv = { file, headers, rows }; },
         store: ns => ({
           get: k => (etStoreLs.has(`${ns}::${k}`) ? JSON.parse(etStoreLs.get(`${ns}::${k}`)) : null),
@@ -1234,7 +1282,9 @@ const recentTools = [
       DV: {
         esc: s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
         ui: { empty: s => s, error: s => s },
-        notify() {}, copyText: async () => {}, exportCsv() {}, openTool() {}, setTitle() {},
+        notify() {}, copyText: async () => {}, exportCsv() {}, openTool() {}, setTitle() {}, getLastResponse: () => null,
+        appUrl: () => 'https://org.crm.dynamics.com',
+        recordUrl: (e, id) => `https://org.crm.dynamics.com/main.aspx?etn=${e}&pagetype=entityrecord&id=${id}`,
         store: () => ({ type: 'memory', get: (k, d = null) => (afStoreMem.has(k) ? afStoreMem.get(k) : d), set: (k, v) => afStoreMem.set(k, v) }),
         async getEntityMap() {
           return new Map([
@@ -1515,6 +1565,98 @@ const recentTools = [
     assert(opened && opened.u === updatesUrl && opened.target === '_blank' && opened.feat === 'noopener,noreferrer', 'openCheckForUpdates should open generated URL safely in new tab');
   })()`, hostCtx);
   console.log('PASS: Host Check for Updates URL builder and deploy mode detection verified');
+
+  // 19. Migrated Row Counter & Flow Calendar DV SDK parity checks
+  {
+    // Row Counter
+    const rcHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_rowcounter.html'), 'utf8');
+    const rcScript = rcHtml.match(/<script(?![^>]*type="application\/json")[^>]*>([\s\S]*?)<\/script>/i)[1];
+    const rcEls = new Map(), rcHandlers = [];
+    let rcExport = null, rcRateCalls = 0;
+    const rcCtx = vm.createContext({
+      console, Math, Date, Map, Set, Promise, encodeURIComponent,
+      location: { origin: 'https://org.crm.dynamics.com' },
+      document: {
+        body: new FakeEl('body'),
+        getElementById: id => (rcEls.has(id) ? rcEls.get(id) : (rcEls.set(id, new FakeEl(id)), rcEls.get(id))),
+        createElement: () => { const el = new FakeEl(); el.querySelector = () => new FakeEl(); return el; },
+        querySelectorAll: () => [],
+        addEventListener() {}
+      },
+      DV: {
+        esc: s => String(s ?? ''),
+        notify() {},
+        showHeaders() {},
+        exportCsv(f, h, r) { rcExport = { f, h, r }; },
+        store: () => ({ get: () => null, set() {} }),
+        getLastResponse: () => ({ headers: { 'x-ms-ratelimit-time-remaining-xrm-requests': '4999' } }),
+        async fetch(p) {
+          rcCtx.document.getElementById('stat-rate-val');
+      rcRateCalls++;
+          if (p.includes('/EntityDefinitions?')) return { value: [{ LogicalName: 'account', DisplayName: { UserLocalizedLabel: { Label: 'Account' } }, EntitySetName: 'accounts', PrimaryIdAttribute: 'accountid', IsCustomEntity: false }] };
+          if (p.includes('RetrieveTotalRecordCount')) return { EntityRecordCountCollection: { Keys: ['account'], Values: [42] } };
+          if (p.includes('/$count')) return { raw: '\uFEFF17' };
+          return { value: [] };
+        }
+      }
+    });
+    rcCtx.window = rcCtx;
+    rcCtx.parent = { postMessage() {} };
+    rcCtx.addEventListener = (ev, fn) => { if (ev === 'message') rcHandlers.push(fn); };
+    vm.runInContext(rcScript, rcCtx);
+    for (const fn of rcHandlers) await fn({ origin: 'https://org.crm.dynamics.com', data: { source: 'dvopentools-host', type: 'CONTEXT_INIT', payload: { environmentUrl: 'https://org.crm.dynamics.com', apiVersion: '9.2' } } });
+    await rcCtx.loadEntityMetadata();
+    assert.strictEqual(vm.runInContext('entities.length', rcCtx), 1);
+    assert.strictEqual(rcEls.get('stat-rate-val').textContent, '4999');
+    assert.strictEqual(await rcCtx.dvFetchWithHeaders('/accounts/$count'), 17, '$count BOM integer fallback must parse cleanly');
+    rcCtx.useSampleData();
+    rcCtx.exportToCsv();
+    assert(rcExport && rcExport.r.length === 10 && rcRateCalls >= 1, 'Row Counter sample + CSV export via DV must succeed');
+
+    // Flow Calendar
+    const fcHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_flowcalendar.html'), 'utf8');
+    const fcScript = fcHtml.match(/<script(?![^>]*type="application\/json")[^>]*>([\s\S]*?)<\/script>/i)[1];
+    const fcEls = new Map(), fcHandlers = [];
+    let fcCopied = '';
+    const fcCtx = vm.createContext({
+      console, Math, Date, Map, Set, Promise, encodeURIComponent,
+      location: { origin: 'https://org.crm.dynamics.com' },
+      document: {
+        body: new FakeEl('body'),
+        getElementById: id => (fcEls.has(id) ? fcEls.get(id) : (fcEls.set(id, new FakeEl(id)), fcEls.get(id))),
+        createElement: () => { const el = new FakeEl(); el.querySelector = () => new FakeEl(); return el; },
+        querySelectorAll: () => [],
+        querySelector: () => null,
+        addEventListener() {}
+      },
+      DV: {
+        esc: s => String(s ?? ''),
+        notify() {},
+        setTitle() {},
+        showHeaders() {},
+        copyText: async txt => { fcCopied = txt; },
+        store: () => ({ get: () => null, set() {} }),
+        async fetch(p) {
+          if (p.includes('/workflows?')) return { value: [{ workflowid: 'wf-1', name: 'Test Flow', category: 5 }] };
+          if (p.includes('/flowruns?')) return { value: [{ flowrunid: 'r-1', name: 'run-1', workflowid: 'wf-1', starttime: new Date().toISOString(), status: 'Succeeded' }] };
+          return { value: [] };
+        }
+      }
+    });
+    fcCtx.window = fcCtx;
+    fcCtx.parent = { postMessage() {} };
+    fcCtx.addEventListener = (ev, fn) => { if (ev === 'message') fcHandlers.push(fn); };
+    vm.runInContext(fcScript, fcCtx);
+    for (const fn of fcHandlers) await fn({ origin: 'https://org.crm.dynamics.com', data: { source: 'dvopentools-host', type: 'CONTEXT_INIT', payload: { environmentUrl: 'https://org.crm.dynamics.com', apiVersion: '9.2', environmentId: 'env-fc-1' } } });
+    await fcCtx.loadFlowsAndRuns();
+    assert.strictEqual(vm.runInContext('flowRuns.length', fcCtx), 1);
+    fcCtx.document.getElementById('modal-run-id').textContent = 'run-1';
+    fcCtx.document.getElementById('modal-copy-id').listeners.click?.[0]?.();
+    assert.strictEqual(fcCopied, 'run-1');
+    fcCtx.useSampleData();
+    assert(vm.runInContext('flowRuns.length', fcCtx) > 10, 'Flow Calendar sample runs should populate');
+    console.log('PASS: Migrated Row Counter & Flow Calendar DV SDK, $count BOM handling, headers, and sample modes verified');
+  }
 
   function reqHttpOn(port, method, p, hdrs = {}) {
     return new Promise((resolve, reject) => {

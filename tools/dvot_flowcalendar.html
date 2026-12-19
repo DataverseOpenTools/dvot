@@ -12,7 +12,7 @@
   {
     "id":             "flow-calendar",
     "name":           "Flow Calendar",
-    "version":        "1.0.0",
+    "version":        "1.0.1",
     "description":    "Visualise Power Automate cloud flow run history across a 7-day hourly timeline with response headers inspection.",
     "icon":           "📅",
     "category":       "Flow",
@@ -26,57 +26,32 @@
   ═══════════════════════════════════════════════════════════ -->
   <style>
     :root {
-      --status-succeeded: #107c10;
-      --status-succeeded-bg: #dff6dd;
+      --status-succeeded: var(--ok-color);
+      --status-succeeded-bg: var(--ok-bg);
       --status-succeeded-border: #a1e29c;
-
-      --status-failed:    #d13438;
-      --status-failed-bg: #fde7e9;
+      --status-failed: var(--err-color);
+      --status-failed-bg: var(--err-bg);
       --status-failed-border: #f69fa4;
-
-      --status-running:   #0078d4;
-      --status-running-bg: #eff6fc;
+      --status-running: var(--primary);
+      --status-running-bg: var(--primary-subtle);
       --status-running-border: #99c7f1;
-
-      --status-cancelled: #797775;
-      --status-cancelled-bg: #f3f2f1;
-      --status-cancelled-border: #c8c6c4;
-
-      --status-timedout:  #d97706;
-      --status-timedout-bg: #fef3c7;
+      --status-cancelled: var(--text-sec);
+      --status-cancelled-bg: var(--border-subtle);
+      --status-cancelled-border: var(--border);
+      --status-timedout: var(--warn-color);
+      --status-timedout-bg: var(--warn-bg);
       --status-timedout-border: #fcd34d;
-
-      --grid-line:      #edebe9;
-      --hour-label:     #8a8886;
-      --today-bg:       rgba(0, 120, 212, 0.04);
-      --today-highlight: #0078d4;
+      --grid-line: var(--border-subtle);
+      --hour-label: var(--text-muted);
+      --today-bg: rgba(0, 120, 212, 0.04);
+      --today-highlight: var(--primary);
     }
-
     body.dark {
-      --status-succeeded: #57b35e;
-      --status-succeeded-bg: #1c361e;
       --status-succeeded-border: #28542c;
-
-      --status-failed:    #f1707b;
-      --status-failed-bg: #431c20;
       --status-failed-border: #6d2830;
-
-      --status-running:   #4da3ff;
-      --status-running-bg: #102d4d;
       --status-running-border: #1b497a;
-
-      --status-cancelled: #9e9d9b;
-      --status-cancelled-bg: #303030;
-      --status-cancelled-border: #4d4d4d;
-
-      --status-timedout:  #fbbf24;
-      --status-timedout-bg: #422d05;
       --status-timedout-border: #714f09;
-
-      --grid-line:      #2d2d30;
-      --hour-label:     #767676;
-      --today-bg:       rgba(40, 134, 222, 0.08);
-      --today-highlight: #4da3ff;
+      --today-bg: rgba(40, 134, 222, 0.08);
     }
 
     body.dv-app { user-select: none; }
@@ -530,70 +505,15 @@
     </div>
   </div>
 
-  <!-- ══════════════ HTTP HEADERS & TELEMETRY DRAWER ══════════════ -->
-  <aside class="dv-inspector" id="inspector-panel" style="height:290px;">
-    <div class="dv-inspector-hdr">
-      <div style="font-weight:700;display:flex;align-items:center;gap:6px;">
-        <span>🌐</span> Dataverse HTTP Telemetry &amp; Response Headers
-      </div>
-      <div class="dv-spacer"></div>
-      <span id="inspector-summary" style="color:var(--text-sec);font-family:monospace;font-size:11px;">
-        GET /api/data/v.../workflows
-      </span>
-      <button class="dv-btn dv-btn-icon" id="inspector-close-btn" title="Close drawer">✕</button>
-    </div>
-    <div class="dv-inspector-body">
-      <!-- Col 1: HTTP Response Headers -->
-      <div class="dv-inspector-col">
-        <div class="dv-inspector-col-title">
-          <span>HTTP Response Headers</span>
-          <button class="dv-btn dv-btn-icon" id="btn-copy-headers" title="Copy all headers">📋</button>
-        </div>
-        <table class="dv-headers-table">
-          <tbody id="headers-table-body">
-            <!-- Headers injected here -->
-          </tbody>
-        </table>
-      </div>
-
-      <!-- Col 2: Request Telemetry & Annotations -->
-      <div class="dv-inspector-col">
-        <div class="dv-inspector-col-title">
-          <span>OData Annotations &amp; Performance</span>
-        </div>
-        <div class="dv-detail-grid" style="margin-bottom:6px;">
-          <div class="dv-detail-lbl">Status:</div>
-          <div class="dv-detail-val" id="tel-status">200 OK</div>
-
-          <div class="dv-detail-lbl">Latency:</div>
-          <div class="dv-detail-val" id="tel-latency">120 ms</div>
-
-          <div class="dv-detail-lbl">Endpoint:</div>
-          <div class="dv-detail-val" id="tel-endpoint">/workflows</div>
-
-          <div class="dv-detail-lbl">Prefer:</div>
-          <div class="dv-detail-val" id="tel-prefer">odata.include-annotations="*"</div>
-        </div>
-        <div class="dv-inspector-col-title" style="margin-top:4px;">
-          <span>Formatted Annotations Sample</span>
-        </div>
-        <pre class="dv-code" style="max-height:180px;" id="annotations-sample">Annotations will appear here after API request...</pre>
-      </div>
-    </div>
-  </aside>
-
-  <!-- ════════════════════════════════════════════════════════════
-       TOOL SCRIPT
-  ════════════════════════════════════════════════════════════ -->
   <script>
     'use strict';
 
     /* ─── 1. Constants & State ──────────────────────────────── */
     const MANIFEST_ID = 'flow-calendar';
     const HOST_ORIGIN = window.location.origin;
-    const TOOL_STORE  = `dvopentools::tool::${MANIFEST_ID}::`;
 
     let context = null;
+    let store = null;
     let flowsList = [];
     let flowRuns = [];
     let isSampleData = false;
@@ -610,74 +530,25 @@
       TimedOut:  true
     };
 
-    // Last telemetry record
-    let lastTelemetry = {
-      url: '',
-      status: 200,
-      statusText: 'OK',
-      latency: 0,
-      headers: {},
-      annotations: {}
-    };
-
-    /* ─── 2. Host Communication ─────────────────────────────── */
-    function toHost(type, payload = {}) {
-      window.parent.postMessage({ source: 'dvopentools-tool', type, payload }, HOST_ORIGIN);
-    }
-    function notify(message, level = 'info', duration = 3500) {
-      toHost('NOTIFY', { message, level, duration });
-    }
-    function setTitle(title) {
-      toHost('SET_TITLE', { title });
-    }
-
-    // Step A: Signal readiness immediately
-    toHost('TOOL_READY');
-
-    // Step B: Listen for messages from host
-    window.addEventListener('message', e => {
-      if (e.origin !== HOST_ORIGIN) return;
-      if (e.data?.source !== 'dvopentools-host') return;
-
-      const { type, payload } = e.data;
-      if (type === 'CONTEXT_INIT') {
-        context = payload;
-        onContextReady();
-      }
-      if (type === 'THEME_CHANGE') {
-        applyTheme(payload.theme);
-      }
-      if (type === 'TOOL_FOCUS') {
-        renderCurrentTimeIndicator();
-      }
-    });
-
-    function applyTheme(theme) {
-      document.body.classList.toggle('dark', theme === 'dark');
-    }
-
-    /* ─── 3. Tiered Storage Helper ──────────────────────────── */
-    const _store = (() => {
-      function canUse(s) {
-        try { const k = '__dvot__'; s.setItem(k, '1'); s.removeItem(k); return true; } catch { return false; }
-      }
-      const _ls  = typeof localStorage  !== 'undefined' && canUse(localStorage)  ? localStorage  : null;
-      const _ss  = typeof sessionStorage !== 'undefined' && canUse(sessionStorage) ? sessionStorage : null;
-      const _mem = Object.create(null);
-      const _b   = _ls || _ss;
-      return {
-        type: _ls ? 'localStorage' : _ss ? 'sessionStorage' : 'memory',
-        get(k)   { if (_b) try { return JSON.parse(_b.getItem(k)); } catch {} return _mem[k] ?? null; },
-        set(k,v) { if (_b) try { _b.setItem(k, JSON.stringify(v)); return; } catch {} _mem[k] = v; },
-        del(k)   { if (_b) try { _b.removeItem(k); } catch {} delete _mem[k]; }
-      };
-    })();
-
+    /* ─── 2. Host SDK Wrappers & Handshake ─────────────────── */
+    const notify = (msg, level = 'info', duration = 3500) => typeof DV !== 'undefined' && DV.notify(msg, level, duration);
+    const setTitle = title => typeof DV !== 'undefined' && DV.setTitle(title);
+    const esc = s => (typeof DV !== 'undefined' && DV.esc)
+      ? DV.esc(s)
+      : String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     function toolStore(key, value) {
-      const k = TOOL_STORE + key;
-      if (value === undefined) return _store.get(k);
-      _store.set(k, value);
+      store ||= DV.store(MANIFEST_ID);
+      return value === undefined ? store.get(key) : store.set(key, value);
     }
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      const { type, payload } = e.data;
+      if (type === 'CONTEXT_INIT') { context = payload; onContextReady(); }
+      if (type === 'THEME_CHANGE') document.body.classList.toggle('dark', payload?.theme === 'dark');
+      if (type === 'TOOL_FOCUS') renderCurrentTimeIndicator();
+    });
 
     /* ─── 4. Context Ready ──────────────────────────────────── */
     let discoveredEnvId = null;
@@ -750,7 +621,7 @@
     }
 
     async function onContextReady() {
-      applyTheme(context.theme);
+      document.body.classList.toggle('dark', context?.theme === 'dark');
 
       // Restore saved filters
       const savedFilters = toolStore('statusFilters');
@@ -770,129 +641,7 @@
       await loadFlowsAndRuns();
     }
 
-    /* ─── 5. Dataverse Fetch with HTTP Headers Capture ──────── */
-    async function dvFetchWithHeaders(path, opts = {}) {
-      const url = `${context.environmentUrl}/api/data/v${context.apiVersion}${path}`;
-      const t0  = performance.now();
-
-      const defaultHeaders = {
-        'OData-MaxVersion': '4.0',
-        'OData-Version':    '4.0',
-        'Accept':           'application/json',
-        'Content-Type':     'application/json',
-        'Prefer':           'odata.include-annotations="*"',
-      };
-
-      const res = await fetch(url, {
-        ...opts,
-        headers: { ...defaultHeaders, ...opts.headers }
-      });
-
-      const t1 = performance.now();
-      const latency = Math.round(t1 - t0);
-
-      // Extract all HTTP Response Headers
-      const capturedHeaders = {};
-      res.headers.forEach((val, key) => {
-        capturedHeaders[key.toLowerCase()] = val;
-      });
-
-      let json = null;
-      try {
-        json = await res.json();
-      } catch (err) {
-        json = {};
-      }
-
-      // Collect annotations from first item if present
-      const annotations = {};
-      const sampleItem = json.value?.[0] || json;
-      if (sampleItem && typeof sampleItem === 'object') {
-        for (const [k, v] of Object.entries(sampleItem)) {
-          if (k.includes('@OData.') || k.includes('@Microsoft.')) {
-            annotations[k] = v;
-          }
-        }
-      }
-
-      // Update telemetry state
-      lastTelemetry = {
-        url,
-        status: res.status,
-        statusText: res.statusText || 'OK',
-        latency,
-        headers: capturedHeaders,
-        annotations
-      };
-      updateTelemetryUI();
-
-      // Log to host Central Network Console & Security Gateway
-      toHost('API_LOG', {
-        method: opts.method || 'GET',
-        path,
-        url,
-        status: res.status,
-        statusText: res.statusText || 'OK',
-        latency,
-        headers: capturedHeaders,
-        body: opts.body || null
-      });
-
-      if (!res.ok) {
-        const msg = json?.error?.message || `${res.status} ${res.statusText}`;
-        throw new Error(msg);
-      }
-
-      return json;
-    }
-
-    function updateTelemetryUI() {
-      const pill = document.getElementById('http-status-pill');
-      pill.textContent = `${lastTelemetry.status} ${lastTelemetry.statusText} (${lastTelemetry.latency}ms)`;
-      pill.style.background = lastTelemetry.status >= 200 && lastTelemetry.status < 300
-        ? 'var(--status-succeeded)' : 'var(--status-failed)';
-
-      document.getElementById('tel-status').textContent = `${lastTelemetry.status} ${lastTelemetry.statusText}`;
-      document.getElementById('tel-latency').textContent = `${lastTelemetry.latency} ms`;
-      document.getElementById('tel-endpoint').textContent = lastTelemetry.url.replace(context?.environmentUrl || '', '');
-
-      document.getElementById('inspector-summary').textContent =
-        `Status ${lastTelemetry.status} | Latency: ${lastTelemetry.latency}ms | Headers: ${Object.keys(lastTelemetry.headers).length}`;
-
-      // Populate headers table
-      const tbody = document.getElementById('headers-table-body');
-      tbody.innerHTML = '';
-
-      const priorityHeaders = [
-        'preference-applied', 'odata-version', 'etag', 'x-ms-request-id',
-        'x-ms-ratelimit-time-remaining-xrm-requests', 'retry-after', 'content-type', 'date'
-      ];
-
-      // Sort priority first, then alphabetical
-      const sortedKeys = Object.keys(lastTelemetry.headers).sort((a, b) => {
-        const ia = priorityHeaders.indexOf(a);
-        const ib = priorityHeaders.indexOf(b);
-        if (ia !== -1 && ib !== -1) return ia - ib;
-        if (ia !== -1) return -1;
-        if (ib !== -1) return 1;
-        return a.localeCompare(b);
-      });
-
-      for (const k of sortedKeys) {
-        const tr = document.createElement('tr');
-        if (priorityHeaders.includes(k)) tr.className = 'hi';
-        tr.innerHTML = `<td class="hk">${esc(k)}</td><td>${esc(lastTelemetry.headers[k])}</td>`;
-        tbody.appendChild(tr);
-      }
-
-      // Annotations sample
-      const annCode = document.getElementById('annotations-sample');
-      if (Object.keys(lastTelemetry.annotations).length) {
-        annCode.textContent = JSON.stringify(lastTelemetry.annotations, null, 2);
-      } else {
-        annCode.textContent = 'No OData annotations returned on this endpoint.';
-      }
-    }
+    const dvFetchWithHeaders = (path, opts = {}) => DV.fetch(path, opts, { pillId: 'http-status-pill' });
 
     /* ─── 6. Data Loading Logic ─────────────────────────────── */
     async function loadFlowsAndRuns() {
@@ -1438,11 +1187,7 @@
       const copyBtn = document.getElementById('modal-copy-url');
       if (copyBtn) {
         copyBtn.onclick = () => {
-          if (flowRunUrl) {
-            navigator.clipboard?.writeText(flowRunUrl).then(() => {
-              notify('Copied Cloud Flow Run URL to clipboard', 'success');
-            });
-          }
+          if (flowRunUrl) DV.copyText(flowRunUrl, 'Copied Cloud Flow Run URL to clipboard');
         };
       }
 
@@ -1483,9 +1228,6 @@
       return `${hr}h ${min % 60}m`;
     }
 
-    function esc(s) {
-      return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-    }
     function uid() {
       return 'R' + Math.random().toString(36).slice(2, 9);
     }
@@ -1538,19 +1280,7 @@
       });
     });
 
-    // Inspector Drawer
-    const inspector = document.getElementById('inspector-panel');
-    document.getElementById('btn-toggle-inspector').addEventListener('click', () => {
-      inspector.classList.toggle('open');
-    });
-    document.getElementById('inspector-close-btn').addEventListener('click', () => {
-      inspector.classList.remove('open');
-    });
-
-    document.getElementById('btn-copy-headers').addEventListener('click', () => {
-      const text = Object.entries(lastTelemetry.headers).map(([k, v]) => `${k}: ${v}`).join('\n');
-      navigator.clipboard?.writeText(text).then(() => notify('Copied all headers to clipboard', 'success'));
-    });
+    document.getElementById('btn-toggle-inspector').addEventListener('click', () => DV.showHeaders());
 
     // Modal
     document.getElementById('modal-close-btn').addEventListener('click', closeRunModal);
@@ -1559,16 +1289,11 @@
       if (e.target === document.getElementById('detail-modal')) closeRunModal();
     });
     document.getElementById('modal-copy-id').addEventListener('click', () => {
-      const id = document.getElementById('modal-run-id').textContent;
-      navigator.clipboard?.writeText(id).then(() => notify('Copied Run ID to clipboard', 'success'));
+      DV.copyText(document.getElementById('modal-run-id').textContent, 'Copied Run ID to clipboard');
     });
 
-    // Escape key closes modals/drawer
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') {
-        closeRunModal();
-        inspector.classList.remove('open');
-      }
+      if (e.key === 'Escape') closeRunModal();
     });
 
     // Initial render before context arrives

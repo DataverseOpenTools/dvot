@@ -792,7 +792,7 @@ function minifyHtml(html) {
       if (/application\/json/i.test(attrs)) {
         try { body = JSON.stringify(JSON.parse(inner)); } catch { body = inner.trim(); }
       } else {
-        body = minifyJs(inner);
+        body = minifyJs(inner).replace(/(const\s+SHARED_TOOL_CSS\s*=\s*`)([\s\S]*?)(`;)/, (_, p1, cssText, p3) => `${p1}${minifyCss(cssText)}${p3}`);
       }
       parts.push(`<script${attrs}>${body}</script>`);
     } else {
@@ -804,10 +804,63 @@ function minifyHtml(html) {
   return parts.join('').trim();
 }
 
+const B91_ALPHA = (() => {
+  let s = '';
+  for (let c = 33; c <= 126; c++) if (c !== 38 && c !== 60 && c !== 62) s += String.fromCharCode(c);
+  return s;
+})();
+const B91_DEC = (() => {
+  const t = new Int8Array(128).fill(-1);
+  for (let i = 0; i < B91_ALPHA.length; i++) t[B91_ALPHA.charCodeAt(i)] = i;
+  return t;
+})();
+
+function encodeBase91(bytes) {
+  const out = [];
+  let b = 0, n = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    b |= bytes[i] << n;
+    n += 8;
+    if (n > 13) {
+      let v = b & 8191;
+      if (v > 88) { b >>= 13; n -= 13; }
+      else { v = b & 16383; b >>= 14; n -= 14; }
+      out.push(B91_ALPHA[v % 91], B91_ALPHA[(v / 91) | 0]);
+    }
+  }
+  if (n) {
+    out.push(B91_ALPHA[b % 91]);
+    if (n > 7 || b > 90) out.push(B91_ALPHA[(b / 91) | 0]);
+  }
+  return out.join('');
+}
+
+function decodeBase91(str) {
+  const s = String(str || ''), out = [];
+  let v = -1, b = 0, n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const k = s.charCodeAt(i), c = k < 128 ? B91_DEC[k] : -1;
+    if (c < 0) continue;
+    if (v < 0) v = c;
+    else {
+      v += c * 91; b |= v << n; n += (v & 8191) > 88 ? 13 : 14;
+      do { out.push(b & 255); b >>= 8; n -= 8; } while (n > 7);
+      v = -1;
+    }
+  }
+  if (v >= 0) out.push((b | (v << n)) & 255);
+  return Buffer.from(out);
+}
+
+function buildSelfExtractingAioHtml(encodedBody) {
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Dataverse Open Tools</title><style>body{margin:0;font-family:Segoe UI,system-ui,sans-serif;background:#1e1e1e;color:#d4d4d4;display:grid;place-items:center;height:100vh;font-size:13px}</style></head><body><div>Loading Dataverse Open Tools...</div><script type="text/plain" id="dvopentools-bundle">DVOTAIO1\n${encodedBody}</` + `script><script>(async()=>{let B='';for(let c=33;c<=126;c++)if(c!==38&&c!==60&&c!==62)B+=String.fromCharCode(c);const D=new Int8Array(128).fill(-1);for(let i=0;i<91;i++)D[B.charCodeAt(i)]=i;const s=document.getElementById('dvopentools-bundle').textContent,r=s.slice(s.indexOf('\\n')+1),o=[];let v=-1,b=0,n=0;for(let i=0;i<r.length;i++){const k=r.charCodeAt(i),c=k<128?D[k]:-1;if(c<0)continue;if(v<0)v=c;else{v+=c*91;b|=v<<n;n+=(v&8191)>88?13:14;do{o.push(b&255);b>>=8;n-=8}while(n>7);v=-1}}if(v>=0)o.push((b|(v<<n))&255);const j=JSON.parse(await new Response(new Blob([new Uint8Array(o)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()),t='<script type="application/json" id="dvopentools-bundle">'+JSON.stringify({bundleVersion:1,tools:j.t}).replace(/</g,'\\\\u003c')+'</'+'script>',x=j.h.includes('<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->')?j.h.replace('<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->',()=>t):j.h.replace(/<\\/body>/i,()=>t+'</body>');document.open();document.write(x);document.close()})().catch(e=>{document.body.textContent='Failed to load Dataverse Open Tools: '+(e?.message||e)})</` + `script></body></html>\n`;
+}
+
 function buildToolsBundle(outPath = '', prefix = 'dvot_', options = {}) {
   const compress = options.compress !== false;
   const includeHost = Boolean(options.includeHost);
   const minify = options.minify !== false;
+  const legacyV2 = Boolean(options.legacyV2);
   const manifest = buildToolsManifest(prefix);
   const tableRowsMeta = [];
   const bundledTools = [];
@@ -823,48 +876,82 @@ function buildToolsBundle(outPath = '', prefix = 'dvot_', options = {}) {
     tableRowsMeta.push(item);
   }
   const createdAt = new Date().toISOString();
-  let payload;
-  if (compress) {
-    const innerJson = JSON.stringify({ tools: bundledTools });
-    const gzB64 = zlib.gzipSync(Buffer.from(innerJson, 'utf8'), { level: 9 }).toString('base64');
-    payload = {
-      bundleVersion: 2,
-      compression: 'gzip',
-      encoding: 'base64',
-      name: includeHost ? 'Dataverse Open Tools All-in-One' : 'Dataverse Open Tools Complete Bundle',
-      createdAt,
-      toolCount: bundledTools.length,
-      data: gzB64
-    };
-  } else {
-    payload = {
-      bundleVersion: 1,
-      name: includeHost ? 'Dataverse Open Tools All-in-One' : 'Dataverse Open Tools Complete Bundle',
-      createdAt,
-      tools: bundledTools
-    };
-  }
-  const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
-  const scriptTag = `<script type="application/json" id="dvopentools-bundle">${safeJson}</script>`;
+  const bundleTitle = includeHost ? 'Dataverse Open Tools All-in-One' : 'Dataverse Open Tools Complete Bundle';
   let html;
-  if (includeHost) {
-    const hostPath = path.join(ROOT_DIR, 'dvot_host.html');
-    const hostSource = fs.readFileSync(hostPath, 'utf8');
-    const hostRaw = minify ? minifyHtml(hostSource) : hostSource;
-    if (hostRaw.includes('<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->')) {
-      html = hostRaw.replace('<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->', () => scriptTag);
+
+  if (compress && !legacyV2) {
+    if (includeHost) {
+      const hostSource = fs.readFileSync(path.join(ROOT_DIR, 'dvot_host.html'), 'utf8');
+      const hostRaw = minify ? minifyHtml(hostSource) : hostSource;
+      const solidDeflate = zlib.deflateRawSync(Buffer.from(JSON.stringify({ h: hostRaw, t: bundledTools }), 'utf8'), { level: 9 });
+      html = buildSelfExtractingAioHtml(encodeBase91(solidDeflate));
     } else {
-      const idx = hostRaw.lastIndexOf('</body>');
-      html = idx >= 0 ? `${hostRaw.slice(0, idx)}  ${scriptTag}\n${hostRaw.slice(idx)}` : `${hostRaw}\n${scriptTag}\n`;
+      const def = zlib.deflateRawSync(Buffer.from(JSON.stringify({ tools: bundledTools }), 'utf8'), { level: 9 });
+      const scriptTag = `<script type="text/plain" id="dvopentools-bundle">DVOT3\t${bundleTitle}\t${createdAt}\t${bundledTools.length}\n${encodeBase91(def)}</script>`;
+      const rowsHtml = tableRowsMeta.map(t =>
+        `<tr><td>${escapeHtmlText(t.icon)} ${escapeHtmlText(t.name)}</td><td><code>${escapeHtmlText(t.wrName)}</code></td><td>${escapeHtmlText(t.category)}</td><td>v${escapeHtmlText(t.version)}</td><td>${(t.sizeBytes / 1024).toFixed(1)} KB</td></tr>`
+      ).join('\n      ');
+      html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Dataverse Open Tools — Bundled Tool Pack (${bundledTools.length} tools)</title>
+  <style>body{font-family:Segoe UI,system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 16px;color:#1e293b}table{width:100%;border-collapse:collapse;margin-top:16px;font-size:13px}th,td{border:1px solid #cbd5e1;padding:8px 10px;text-align:left}th{background:#f1f5f9}</style>
+</head>
+<body>
+  <h1>📦 Dataverse Open Tools — Bundled Tool Pack (${bundledTools.length} tools)</h1>
+  <p>Upload this single HTML Web Resource alongside <code>dvot_host.html</code> (name starting with <code>dvot_</code>), or import it in the Host via <strong>Load Tool from File</strong>. <strong>Deflate+Base91 compressed payload</strong> (unpacked automatically by <code>dvot_host.html</code>).</p>
+  <table>
+    <thead><tr><th>Tool</th><th>Source File</th><th>Category</th><th>Version</th><th>Size</th></tr></thead>
+    <tbody>
+      ${rowsHtml}
+    </tbody>
+  </table>
+  ${scriptTag}
+</body>
+</html>\n`;
     }
   } else {
-    const rowsHtml = tableRowsMeta.map(t =>
-      `<tr><td>${escapeHtmlText(t.icon)} ${escapeHtmlText(t.name)}</td><td><code>${escapeHtmlText(t.wrName)}</code></td><td>${escapeHtmlText(t.category)}</td><td>v${escapeHtmlText(t.version)}</td><td>${(t.sizeBytes / 1024).toFixed(1)} KB</td></tr>`
-    ).join('\n      ');
-    const compNote = compress
-      ? ' <strong>Gzip-compressed payload</strong> (unpacked automatically by <code>dvot_host.html</code> v2025.11.1+).'
-      : '';
-    html = `<!DOCTYPE html>
+    let payload;
+    if (compress) {
+      const innerJson = JSON.stringify({ tools: bundledTools });
+      const gzB64 = zlib.gzipSync(Buffer.from(innerJson, 'utf8'), { level: 9 }).toString('base64');
+      payload = {
+        bundleVersion: 2,
+        compression: 'gzip',
+        encoding: 'base64',
+        name: bundleTitle,
+        createdAt,
+        toolCount: bundledTools.length,
+        data: gzB64
+      };
+    } else {
+      payload = {
+        bundleVersion: 1,
+        name: bundleTitle,
+        createdAt,
+        tools: bundledTools
+      };
+    }
+    const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
+    const scriptTag = `<script type="application/json" id="dvopentools-bundle">${safeJson}</script>`;
+    if (includeHost) {
+      const hostSource = fs.readFileSync(path.join(ROOT_DIR, 'dvot_host.html'), 'utf8');
+      const hostRaw = minify ? minifyHtml(hostSource) : hostSource;
+      if (hostRaw.includes('<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->')) {
+        html = hostRaw.replace('<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->', () => scriptTag);
+      } else {
+        const idx = hostRaw.lastIndexOf('</body>');
+        html = idx >= 0 ? `${hostRaw.slice(0, idx)}  ${scriptTag}\n${hostRaw.slice(idx)}` : `${hostRaw}\n${scriptTag}\n`;
+      }
+    } else {
+      const rowsHtml = tableRowsMeta.map(t =>
+        `<tr><td>${escapeHtmlText(t.icon)} ${escapeHtmlText(t.name)}</td><td><code>${escapeHtmlText(t.wrName)}</code></td><td>${escapeHtmlText(t.category)}</td><td>v${escapeHtmlText(t.version)}</td><td>${(t.sizeBytes / 1024).toFixed(1)} KB</td></tr>`
+      ).join('\n      ');
+      const compNote = compress
+        ? ' <strong>Gzip-compressed payload</strong> (unpacked automatically by <code>dvot_host.html</code> v2025.11.1+).'
+        : '';
+      html = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -883,6 +970,7 @@ function buildToolsBundle(outPath = '', prefix = 'dvot_', options = {}) {
   ${scriptTag}
 </body>
 </html>\n`;
+    }
   }
 
   const defaultName = includeHost ? 'dvot_all_in_one.html' : 'dvot_bundle_all.html';
@@ -1269,6 +1357,8 @@ module.exports = {
   buildToolsManifest,
   buildToolsBundle,
   minifyHtml,
+  encodeBase91,
+  decodeBase91,
   extractJwtFromOutput,
   decodeJwtPayload,
   validateJwtForDataverse,
