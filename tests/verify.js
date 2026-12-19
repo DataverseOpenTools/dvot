@@ -1541,9 +1541,9 @@ const recentTools = [
     assert(uxRes.gridHtml.includes('af-bracket or') && uxRes.gridHtml.includes('af-bracket-rail'), 'Grouped OR rules must render left vertical bracket rail');
     assert(!uxRes.gridHtml.includes('Match All (AND)'), 'Default root AND should stay visually clean without Match All banner');
     assert.strictEqual(uxRes.modalPane, 'sort');
-    assert(uxRes.colsHtml.includes('af-col-hdr-card'), 'Edit Columns must render horizontal column preview cards');
+    assert(uxRes.colsHtml.includes('af-col-hdr-card') && uxRes.colsHtml.includes('af-col-resizer'), 'Edit Columns must render horizontal column preview cards with drag resize handle');
     assert(uxRes.sortHtml.includes('Sort By:'), 'Configure Sorting must render Classic Sort By row');
-    assert(uxRes.tblHtml.includes('af-rec-link') && uxRes.tblHtml.includes('Tailspin Toys'), 'Results primary column must render clickable record link');
+    assert(uxRes.tblHtml.includes('af-rec-link') && uxRes.tblHtml.includes('Tailspin Toys') && uxRes.tblHtml.includes('<colgroup>') && uxRes.tblHtml.includes('af-th-resizer'), 'Results primary column must render clickable link + colgroup widths + header resize handles');
 
     console.log('PASS: Advanced Find (Classic ribbon/grid/brackets/Edit Columns+Sort/Results links, FetchXML/SQL, ops, @me, CRUD, paging, snippets, Recent & Bulk Ops) verified');
   }

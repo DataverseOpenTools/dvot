@@ -346,10 +346,10 @@
     "name": "Advanced Find",
     "icon": "🔎",
     "category": "Query",
-    "version": "3.2.0",
+    "version": "3.2.1",
     "minHostVersion": "2025.11.1",
     "description": "Classic OOTB-style Advanced Find for Dataverse: grouped command ribbon, tabular filter grid with inline Select row, vertical AND/OR brackets, horizontal Edit Columns + Configure Sorting designer, System/Personal Views, clickable Results grid, and toggleable FetchXML/SQL drawer.",
-    "sizeBytes": 161558
+    "sizeBytes": 167764
   },
   {
     "wrName": "dvot_fetchxml.html",
