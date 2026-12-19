@@ -940,15 +940,15 @@
     <div class="modal" style="width:580px;">
       <h2 id="proxy-modal-title">🔌 Connect to Dataverse</h2>
       <div class="warn-box" id="proxy-mode-banner" style="margin-bottom:12px;">
-        Connect directly from HTTPS using an in-memory Bearer token, or route through a Local Proxy server.
+        Connect directly online using an in-memory Bearer token, or route through a local proxy (pro-code / dev).
       </div>
       <div class="conn-tabs" role="tablist">
-        <button type="button" class="conn-tab active" id="conn-tab-direct" role="tab">🌐 Direct Token (Online HTTPS)</button>
-        <button type="button" class="conn-tab" id="conn-tab-proxy" role="tab">🔌 Local Proxy (127.0.0.1)</button>
+        <button type="button" class="conn-tab active" id="conn-tab-direct" role="tab">🌐 Direct Token (Online)</button>
+        <button type="button" class="conn-tab" id="conn-tab-proxy" role="tab">🔌 Local Proxy (Pro-Code)</button>
       </div>
       <div id="conn-pane-direct">
         <div class="proxy-err-box" id="direct-file-warn" style="margin-top:0;margin-bottom:12px;">
-          <strong>Unavailable on <code>file://</code>:</strong> Browsers send <code>Origin: null</code> from local files, which Dataverse CORS rejects. Open the hosted HTTPS page (<a href="https://dataverseopentools.github.io/dvot/dvot_host.html" target="_blank" rel="noopener noreferrer">dataverseopentools.github.io/dvot/</a>) or switch to the <strong>Local Proxy</strong> tab.
+          <strong>Unavailable on <code>file://</code>:</strong> Browsers send <code>Origin: null</code> from local files, which Dataverse CORS rejects. Open the hosted HTTPS page (<a href="https://dataverseopentools.github.io/dvot/dvot_host.html" target="_blank" rel="noopener noreferrer">dataverseopentools.github.io/dvot/</a>) or switch to <strong>Local Proxy (Pro-Code)</strong>.
         </div>
         <div class="form-row" style="margin-bottom:10px;">
           <label>Bearer Token (In-Memory Only)</label>
@@ -965,7 +965,7 @@
           <div class="form-hint">Automatically populated from your token's <code>aud</code> claim (only override if your token uses a GUID audience).</div>
         </div>
         <div class="resolve-steps">
-          <strong>1. Get an org-scoped token</strong> <em>(Azure CLI or Az PowerShell)</em>:
+          <strong>1. Get an org-scoped token</strong> <em>(<a href="https://shell.azure.com" target="_blank" rel="noopener noreferrer">Azure Cloud Shell</a> in browser, Azure CLI, or Az PowerShell)</em>:
           <div class="cli-copy-row">
             <code id="direct-az-cmd">az account get-access-token --resource https://yourorg.crm.dynamics.com --query accessToken -o tsv</code>
             <button type="button" class="btn-mini" id="direct-az-copy">Copy</button>
@@ -974,9 +974,9 @@
             <code id="direct-ps-cmd">(Get-AzAccessToken -ResourceUrl https://yourorg.crm.dynamics.com).Token</code>
             <button type="button" class="btn-mini" id="direct-ps-copy">Copy</button>
           </div>
-          <strong>2. Direct CORS notes:</strong> Standard Web API calls (<code>/api/data/vX.Y/*</code>) work directly over HTTPS (~60m token lifetime). Cross-user <code>MSCRMCallerID</code> impersonation, custom <code>/WebResources</code> scans, or Conditional Access/IP blocks may require the <strong>Local Proxy</strong> tab.
+          <strong>2. Notes:</strong> Standard Web API calls work directly over HTTPS (~60m token lifetime). Cross-user <code>MSCRMCallerID</code> impersonation or Conditional Access blocks require the <strong>Local Proxy (Pro-Code)</strong> tab.
           <div class="modal-doc-links">
-            <a href="https://dataverseopentools.github.io/setup/#hosted-direct" target="_blank" rel="noopener noreferrer">Direct Token Guide &rarr;</a>
+            <a href="https://dataverseopentools.github.io/setup/#hosted-direct" target="_blank" rel="noopener noreferrer">How to grab a Bearer Token &rarr;</a>
             <a href="https://dataverseopentools.github.io/setup/#troubleshooting" target="_blank" rel="noopener noreferrer">CORS &amp; 401 Troubleshooting &rarr;</a>
           </div>
         </div>
