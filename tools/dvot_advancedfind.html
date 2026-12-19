@@ -8,7 +8,7 @@
   {
     "id":             "advanced-find",
     "name":           "Advanced Find",
-    "version":        "3.2.1",
+    "version":        "3.2.2",
     "description":    "Classic OOTB-style Advanced Find for Dataverse: grouped command ribbon, tabular filter grid with inline Select row, vertical AND/OR brackets, horizontal Edit Columns + Configure Sorting designer, System/Personal Views, clickable Results grid, and toggleable FetchXML/SQL drawer.",
     "icon":           "🔎",
     "category":       "Query",
@@ -117,7 +117,6 @@
     .af-col-resizer { position: absolute; right: 0; top: 0; bottom: 0; width: 8px; cursor: col-resize; display: flex; align-items: center; justify-content: center; border-radius: 0 4px 4px 0; }
     .af-col-resizer::after { content: ''; width: 2px; height: 18px; border-radius: 1px; background: var(--border); transition: background .12s; }
     .af-col-resizer:hover::after { background: var(--primary); }
-    body.af-resizing, body.af-resizing * { cursor: col-resize !important; user-select: none !important; }
     .af-col-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; }
     .af-avail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 5px; max-height: 250px; overflow: auto; padding: 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface-2); }
     .af-sort-card { border: 1px solid var(--border); border-radius: 5px; background: var(--surface-2); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
@@ -126,14 +125,8 @@
     /* Classic Results & Bottom Footer */
     .af-results-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
     .af-results-scroll { flex: 1; min-width: 0; min-height: 0; overflow: auto; background: var(--surface); padding-bottom: 16px; }
-    .af-results-scroll table.af-res-table { table-layout: fixed; min-width: 100%; }
-    .af-results-scroll table th { position: sticky; top: 0; z-index: 2; cursor: pointer; user-select: none; white-space: nowrap; background: var(--surface-2); padding-right: 14px; overflow: hidden; text-overflow: ellipsis; }
-    .af-results-scroll table th:hover { color: var(--primary); }
+    .af-results-scroll table th { cursor: pointer; user-select: none; }
     .af-results-scroll table th.no-sort { cursor: default; padding-right: 6px; }
-    .af-results-scroll table td { overflow-wrap: anywhere; }
-    .af-th-resizer { position: absolute; right: 0; top: 0; bottom: 0; width: 9px; cursor: col-resize; display: flex; align-items: center; justify-content: center; }
-    .af-th-resizer::after { content: ''; width: 2px; height: 14px; border-radius: 1px; background: var(--border); transition: background .12s; }
-    .af-th-resizer:hover::after { background: var(--primary); }
     .af-results-scroll tbody tr { cursor: default; }
     .af-act-cell { white-space: nowrap; width: 42px; text-align: center; }
     .af-rec-link { color: var(--primary); font-weight: 600; text-decoration: none; cursor: pointer; }
@@ -1902,35 +1895,6 @@
       $('pane-results').style.display = tab === 'results' ? 'flex' : 'none';
     }
 
-    function attachColDragResize(handleEl, { getStartWidth, onResize, onEnd, min = 65, max = 520 }) {
-      if (!handleEl || typeof document.addEventListener !== 'function') return;
-      handleEl.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
-      handleEl.addEventListener('mousedown', e => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const startX = e.clientX;
-        const startW = Math.round(Math.max(min, Math.min(max, Number(getStartWidth()) || 150)));
-        let curW = startW;
-        let moved = false;
-        document.body?.classList?.add('af-resizing');
-        const onMove = ev => {
-          const dx = ev.clientX - startX;
-          if (Math.abs(dx) >= 2) moved = true;
-          curW = Math.round(Math.max(min, Math.min(max, startW + dx)));
-          onResize(curW, ev);
-        };
-        const onUp = () => {
-          document.removeEventListener('mousemove', onMove);
-          document.removeEventListener('mouseup', onUp);
-          document.body?.classList?.remove('af-resizing');
-          onEnd?.(curW, moved);
-        };
-        document.addEventListener('mousemove', onMove);
-        document.addEventListener('mouseup', onUp);
-      });
-    }
-
     function syncColWidthSelect(widthVal) {
       const sel = $('sel-col-width');
       if (!sel) return;
@@ -2042,10 +2006,11 @@
         else DV.openTool('record-inspector', { entity, id: r[pk] });
       };
 
-      const totalTableW = 42 + cols.reduce((sum, c) => sum + (Number(c.width) || 150), 0);
-      $('results-body').innerHTML = `<table class="dv-table af-res-table" style="width:${totalTableW}px;"><colgroup><col style="width:42px;">${cols.map(c => `<col style="width:${Number(c.width) || 150}px;">`).join('')}</colgroup><thead><tr><th class="no-sort af-act-cell" title="Record Inspector">🔎</th>${cols.map((c, ci) => {
+      const colWidths = [42, ...cols.map(c => Number(c.width) || 150)];
+      const totalTableW = colWidths.reduce((sum, w) => sum + w, 0);
+      $('results-body').innerHTML = `<table class="dv-table dv-res-table" style="width:${totalTableW}px;"><colgroup>${colWidths.map(w => `<col style="width:${w}px;">`).join('')}</colgroup><thead><tr><th class="no-sort af-act-cell" title="Record Inspector">🔎</th>${cols.map((c, ci) => {
         const arrow = (!c.alias && activeSort?.attr === c.attr) ? (activeSort.desc ? ' ↓' : ' ↑') : '';
-        return `<th class="${c.alias ? 'no-sort' : 'af-sort-th'}" data-attr="${DV.esc(c.attr)}" data-ci="${ci}">${DV.esc(c.label)}${arrow}<span class="af-th-resizer" data-ci="${ci}" title="Drag to resize column width"></span></th>`;
+        return `<th class="${c.alias ? 'no-sort' : 'af-sort-th'}" data-attr="${DV.esc(c.attr)}" data-ci="${ci}">${DV.esc(c.label)}${arrow}</th>`;
       }).join('')}</tr></thead><tbody>` +
         rows.map((r, ri) => {
           const rid = r[pk] || '';
@@ -2068,43 +2033,20 @@
         }).join('') +
         '</tbody></table>';
 
-      let lastResizeAt = 0;
       const resTbl = $('results-body').querySelector?.('table');
-      const colEls = resTbl ? Array.from(resTbl.querySelectorAll('colgroup col')) : [];
-      const thEls = resTbl ? Array.from(resTbl.querySelectorAll('thead th')) : [];
-      $('results-body').querySelectorAll('.af-th-resizer').forEach(rz => {
-        const ci = Number(rz.dataset.ci);
-        const colEl = colEls[ci + 1];
-        const thEl = thEls[ci + 1];
-        const colSpec = cols[ci];
-        if (!colEl || !colSpec) return;
-        let lockedWidths = null;
-        attachColDragResize(rz, {
-          min: 60,
-          max: 1200,
-          getStartWidth: () => {
-            // Snapshot rendered column widths first so dragging one column never jumps or squishes neighbors
-            lockedWidths = thEls.map((th, idx) => Math.max(42, Math.round(th.getBoundingClientRect().width || (idx === 0 ? 42 : 150))));
-            colEls.forEach((cel, idx) => { cel.style.width = `${lockedWidths[idx]}px`; });
-            return lockedWidths[ci + 1];
-          },
-          onResize: newW => {
-            colEl.style.width = `${newW}px`;
-            if (lockedWidths && resTbl) {
-              lockedWidths[ci + 1] = newW;
-              resTbl.style.width = `${lockedWidths.reduce((s, w) => s + w, 0)}px`;
-            }
-            const sc = S.columns.find(c => c.alias === colSpec.alias && c.attr === colSpec.attr);
-            if (sc) sc.width = newW;
-          },
-          onEnd: (_w, moved) => {
-            if (moved) {
-              lastResizeAt = Date.now();
-              const sc = S.columns.find(c => c.alias === colSpec.alias && c.attr === colSpec.attr);
-              if (sc) $('tel-msg').textContent = `${colSpec.label}: ${sc.width}px`;
-            }
-          }
-        });
+      DV.ui?.enableColumnResize?.(resTbl, {
+        min: 60,
+        max: 1200,
+        skipIndices: [0],
+        colWidths,
+        onResize: (ci, newW) => {
+          const colSpec = cols[ci - 1];
+          const sc = colSpec && S.columns.find(c => c.alias === colSpec.alias && c.attr === colSpec.attr);
+          if (sc) sc.width = newW;
+        },
+        onEnd: (ci, finalW, moved) => {
+          if (moved && cols[ci - 1]) $('tel-msg').textContent = `${cols[ci - 1].label}: ${finalW}px`;
+        }
       });
 
       $('results-body').querySelectorAll('.af-row-insp').forEach(btn => btn.addEventListener('click', e => {
@@ -2117,7 +2059,7 @@
         openRowRecord(rows[Number(tr.dataset.ri)]);
       }));
       $('results-body').querySelectorAll('.af-sort-th').forEach(th => th.addEventListener('click', () => {
-        if (Date.now() - lastResizeAt < 250) return;
+        if (Date.now() - (document._dvLastResizeAt || 0) < 280) return;
         const attr = th.dataset.attr;
         if (S.orders[0]?.attr === attr) S.orders[0].desc = !S.orders[0].desc;
         else S.orders = [{ attr, desc: false }];
@@ -2237,7 +2179,7 @@
         const rz = card.querySelector?.('.af-col-resizer');
         const i = Number(card.dataset.i);
         if (rz) {
-          attachColDragResize(rz, {
+          DV.ui?.bindDragResize?.(rz, {
             min: 65,
             max: 650,
             getStartWidth: () => S.draftCols[i]?.width || card.getBoundingClientRect().width || 150,
@@ -2249,10 +2191,9 @@
               if (lblEl) lblEl.textContent = `${S.draftCols[i].alias ? `${S.draftCols[i].alias} · ` : ''}${newW}px`;
               if (S.selColIdx === i) syncColWidthSelect(newW);
             },
-            onEnd: (_w, moved) => {
+            onEnd: () => {
               S.selColIdx = i;
-              if (!moved) renderEditColumnsLists();
-              else renderEditColumnsLists();
+              renderEditColumnsLists();
             }
           });
         }

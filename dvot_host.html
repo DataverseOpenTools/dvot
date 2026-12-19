@@ -1190,13 +1190,29 @@
       .dv-card-body { padding: 12px 14px; }
       .dv-table, body.dv-app table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
       .dv-table th, body.dv-app table th {
-        position: sticky; top: 0; background: var(--bg-alt); padding: 7px 10px;
+        position: sticky; top: 0; background: var(--bg-alt); padding: 7px 14px 7px 10px;
         border-bottom: 1px solid var(--border); color: var(--text-sec); font-weight: 600; z-index: 2; white-space: nowrap;
       }
       .dv-table td, body.dv-app table td {
         padding: 7px 10px; border-bottom: 1px solid var(--border-subtle); vertical-align: top; user-select: text;
       }
       .dv-table tr:hover td, body.dv-app table tr:hover td { background: var(--primary-subtle); }
+      .dv-res-table { table-layout: fixed; min-width: 100%; }
+      .dv-res-table th { overflow: hidden; text-overflow: ellipsis; }
+      .dv-res-table td { overflow-wrap: anywhere; }
+      .dv-th-resizer {
+        position: absolute; right: 0; top: 0; bottom: 0; width: 9px; cursor: col-resize; z-index: 4;
+        display: flex; align-items: center; justify-content: center; user-select: none;
+      }
+      .dv-th-resizer::after {
+        content: ''; width: 2px; height: 14px; border-radius: 1px; background: transparent; transition: background .12s;
+      }
+      th:hover > .dv-th-resizer::after { background: var(--border); }
+      .dv-th-resizer:hover::after { background: var(--primary); }
+      body.dv-resizing, body.dv-resizing * { cursor: col-resize !important; user-select: none !important; }
+      .dv-th-sort { cursor: pointer; user-select: none; }
+      .dv-th-sort:hover { color: var(--primary); }
+      .dv-raw-sub { display: block; font-size: 10px; color: var(--text-muted); font-family: monospace; }
       .dv-badge { padding: 1px 7px; border-radius: 10px; font-size: 10px; font-weight: 700; display: inline-block; }
       .dv-b-ok, .dv-badge-success { background: var(--ok-bg); color: var(--ok-color); }
       .dv-b-warn, .dv-badge-warning { background: var(--warn-bg); color: var(--warn-color); }
@@ -2559,11 +2575,240 @@
           ui: {
             empty(msg) { return `<div class="dv-empty">${msg}</div>`; },
             error(msg) { return `<div class="dv-err-banner">❌ ${esc(msg)}</div>`; },
-            badge(text, kind = 'info') { return `<span class="dv-badge dv-b-${esc(kind)}">${esc(text)}</span>`; }
+            badge(text, kind = 'info') { return `<span class="dv-badge dv-b-${esc(kind)}">${esc(text)}</span>`; },
+            bindDragResize(handleEl, opts = {}) {
+              const ownerDoc = handleEl?.ownerDocument || doc;
+              if (!handleEl || typeof ownerDoc?.addEventListener !== 'function') return;
+              const min = Number(opts.min) || 44;
+              const max = Number(opts.max) || 1200;
+              handleEl.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
+              handleEl.addEventListener('mousedown', e => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const startX = e.clientX;
+                const startW = Math.round(Math.max(min, Math.min(max, Number(opts.getStartWidth?.()) || 150)));
+                let curW = startW;
+                let moved = false;
+                ownerDoc.body?.classList?.add('dv-resizing');
+                const onMove = ev => {
+                  const dx = ev.clientX - startX;
+                  if (Math.abs(dx) >= 2) moved = true;
+                  curW = Math.round(Math.max(min, Math.min(max, startW + dx)));
+                  opts.onResize?.(curW, ev);
+                };
+                const onUp = () => {
+                  ownerDoc.removeEventListener('mousemove', onMove);
+                  ownerDoc.removeEventListener('mouseup', onUp);
+                  ownerDoc.body?.classList?.remove('dv-resizing');
+                  if (moved) ownerDoc._dvLastResizeAt = Date.now();
+                  opts.onEnd?.(curW, moved);
+                };
+                ownerDoc.addEventListener('mousemove', onMove);
+                ownerDoc.addEventListener('mouseup', onUp);
+              });
+            },
+            enableColumnResize(target, opts = {}) {
+              const tbl = target?.tagName === 'TABLE' ? target : target?.querySelector?.('table');
+              if (!tbl || tbl.hasAttribute?.('data-no-col-resize')) return tbl;
+              const ownerDoc = tbl.ownerDocument || doc;
+              const ownerWin = ownerDoc.defaultView || win;
+              if (!ownerDoc._dvClickGuard && typeof ownerDoc.addEventListener === 'function') {
+                ownerDoc._dvClickGuard = true;
+                ownerDoc.addEventListener('click', ev => {
+                  if (Date.now() - (ownerDoc._dvLastResizeAt || 0) < 280) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    ev.stopImmediatePropagation?.();
+                  }
+                }, true);
+              }
+              const hdrRow = tbl.tHead?.rows?.[tbl.tHead.rows.length - 1];
+              const ths = hdrRow ? Array.from(hdrRow.cells || []).filter(c => c.tagName === 'TH') : [];
+              if (ths.length < 2 || ths.some(th => (th.colSpan || 1) > 1)) return tbl;
+              tbl.dataset.dvRzInit = '1';
+              tbl._dvRzOpts = opts;
+
+              const skipSet = new Set(Array.isArray(opts.skipIndices) ? opts.skipIndices : []);
+              const ensureColgroup = widths => {
+                let cg = tbl.querySelector(':scope > colgroup') || tbl.querySelector('colgroup');
+                if (!cg) {
+                  cg = ownerDoc.createElement('colgroup');
+                  tbl.prepend(cg);
+                }
+                while (cg.children.length < ths.length) cg.appendChild(ownerDoc.createElement('col'));
+                if (Array.isArray(widths)) {
+                  widths.forEach((w, idx) => {
+                    if (cg.children[idx] && w) cg.children[idx].style.width = `${w}px`;
+                  });
+                  tbl.classList.add('dv-res-table');
+                  const sum = widths.reduce((a, b) => a + (Number(b) || 120), 0);
+                  if (sum > 0) tbl.style.width = `${sum}px`;
+                }
+                return Array.from(cg.children);
+              };
+
+              if (Array.isArray(opts.colWidths) && opts.colWidths.length === ths.length) {
+                ensureColgroup(opts.colWidths);
+              }
+
+              const min = Number(opts.min) || 44;
+              const max = Number(opts.max) || 1200;
+              ths.forEach((th, idx) => {
+                if (skipSet.has(idx) || th.querySelector?.('.dv-th-resizer, .af-th-resizer')) return;
+                try {
+                  if (ownerWin?.getComputedStyle?.(th)?.position === 'static') th.style.position = 'relative';
+                } catch {}
+                const rz = ownerDoc.createElement('span');
+                rz.className = 'dv-th-resizer';
+                rz.dataset.ci = String(idx);
+                rz.title = 'Drag to resize column';
+                th.appendChild(rz);
+
+                let lockedWidths = null;
+                let colEls = [];
+                dvApi.ui.bindDragResize(rz, {
+                  min, max,
+                  getStartWidth: () => {
+                    const fallbackW = Array.isArray(opts.colWidths) ? opts.colWidths[idx] : 150;
+                    lockedWidths = ths.map((h, i) => Math.max(34, Math.round(h.getBoundingClientRect?.().width || (Array.isArray(opts.colWidths) ? opts.colWidths[i] : 150) || 150)));
+                    colEls = ensureColgroup(lockedWidths);
+                    return lockedWidths[idx] || fallbackW;
+                  },
+                  onResize: newW => {
+                    if (colEls[idx]) colEls[idx].style.width = `${newW}px`;
+                    if (lockedWidths) {
+                      lockedWidths[idx] = newW;
+                      tbl.style.width = `${lockedWidths.reduce((a, b) => a + b, 0)}px`;
+                    }
+                    tbl._dvRzOpts?.onResize?.(idx, newW, th, lockedWidths);
+                  },
+                  onEnd: (finalW, moved) => {
+                    if (moved) tbl._dvRzOpts?.onEnd?.(idx, finalW, moved, lockedWidths);
+                  }
+                });
+              });
+              return tbl;
+            },
+            renderGrid(container, rows, opts = {}) {
+              if (!container) return null;
+              const list = Array.isArray(rows) ? rows : [];
+              if (!list.length) {
+                container.innerHTML = dvApi.ui.empty(opts.emptyMessage || 'No matching rows.');
+                return null;
+              }
+              const rowNumbers = opts.rowNumbers !== false;
+              const sortable = opts.sortable !== false;
+              const resizable = opts.resizable !== false;
+              const cols = Array.isArray(opts.columns) && opts.columns.length
+                ? opts.columns
+                : [...new Set(list.flatMap(r => Object.keys(r || {}).filter(k => !k.startsWith('@odata.') && !k.includes('@OData.Community.') && !k.includes('@Microsoft.Dynamics.CRM.'))))];
+              if (!cols.length) {
+                if (opts.rawFallback !== undefined) {
+                  container.innerHTML = `<pre class="dv-code" style="border:none;padding:12px 14px;">${esc(JSON.stringify(opts.rawFallback, null, 2))}</pre>`;
+                } else {
+                  container.innerHTML = dvApi.ui.empty(opts.emptyMessage || 'No displayable columns.');
+                }
+                return null;
+              }
+              const ownerDoc = container.ownerDocument || doc;
+              const state = (container._dvGridState && !opts.resetState)
+                ? container._dvGridState
+                : (container._dvGridState = { sortCol: '', sortDesc: false, colWidths: {} });
+
+              const viewRows = [...list];
+              if (sortable && state.sortCol && cols.includes(state.sortCol)) {
+                const sc = state.sortCol;
+                const dir = state.sortDesc ? -1 : 1;
+                viewRows.sort((a, b) => {
+                  const va = a?.[`${sc}@OData.Community.Display.V1.FormattedValue`] ?? a?.[sc];
+                  const vb = b?.[`${sc}@OData.Community.Display.V1.FormattedValue`] ?? b?.[sc];
+                  if (va == null && vb == null) return 0;
+                  if (va == null) return 1;
+                  if (vb == null) return -1;
+                  if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
+                  return String(va).localeCompare(String(vb), undefined, { numeric: true, sensitivity: 'base' }) * dir;
+                });
+              }
+
+              const nullHtml = opts.nullHtml ?? '<span style="color:var(--text-muted)">null</span>';
+              const headCells = (rowNumbers ? '<th style="width:46px;">#</th>' : '') + cols.map(c => {
+                const arrow = (sortable && state.sortCol === c) ? (state.sortDesc ? ' ↓' : ' ↑') : '';
+                return `<th class="${sortable ? 'dv-th-sort' : ''}" data-col="${esc(c)}">${esc(c)}${arrow}</th>`;
+              }).join('');
+              const hasSavedW = Object.keys(state.colWidths).length > 0;
+              const colGroup = hasSavedW
+                ? `<colgroup>${rowNumbers ? `<col style="width:${state.colWidths.__rowNum || 46}px;">` : ''}${cols.map(c => `<col style="width:${state.colWidths[c] || 160}px;">`).join('')}</colgroup>`
+                : '';
+
+              let html = `<table class="dv-table${hasSavedW ? ' dv-res-table' : ''}">${colGroup}<thead><tr>${headCells}</tr></thead><tbody>`;
+              viewRows.forEach((row, idx) => {
+                html += `<tr>${rowNumbers ? `<td style="color:var(--text-muted);">${idx + 1}</td>` : ''}`;
+                for (const c of cols) {
+                  const raw = row?.[c], fmt = row?.[`${c}@OData.Community.Display.V1.FormattedValue`];
+                  const rawStr = raw === null || raw === undefined ? '' : typeof raw === 'object' ? JSON.stringify(raw) : String(raw);
+                  html += (fmt !== undefined && String(fmt) !== rawStr)
+                    ? `<td title="${esc(fmt)} (${esc(rawStr)})">${esc(fmt)}<span class="dv-raw-sub">${esc(rawStr)}</span></td>`
+                    : `<td title="${esc(rawStr)}">${raw === null || raw === undefined ? nullHtml : esc(rawStr)}</td>`;
+                }
+                html += '</tr>';
+              });
+              container.innerHTML = html + '</tbody></table>';
+
+              const tbl = container.querySelector?.('table');
+              if (sortable && tbl) {
+                tbl.querySelectorAll('th.dv-th-sort').forEach(th => th.addEventListener('click', () => {
+                  if (Date.now() - (ownerDoc._dvLastResizeAt || 0) < 280) return;
+                  const c = th.dataset.col;
+                  if (state.sortCol === c) state.sortDesc = !state.sortDesc;
+                  else { state.sortCol = c; state.sortDesc = false; }
+                  dvApi.ui.renderGrid(container, list, { ...opts, resetState: false });
+                }));
+              }
+              if (resizable && tbl) {
+                const colWidthsArr = hasSavedW
+                  ? [...(rowNumbers ? [state.colWidths.__rowNum || 46] : []), ...cols.map(c => state.colWidths[c] || 160)]
+                  : null;
+                dvApi.ui.enableColumnResize(tbl, {
+                  colWidths: colWidthsArr,
+                  onResize: (ci, newW, _th, allW) => {
+                    if (allW) {
+                      if (rowNumbers) state.colWidths.__rowNum = allW[0];
+                      cols.forEach((cname, i) => {
+                        const w = allW[i + (rowNumbers ? 1 : 0)];
+                        if (w) state.colWidths[cname] = w;
+                      });
+                    } else {
+                      const key = (rowNumbers && ci === 0) ? '__rowNum' : cols[ci - (rowNumbers ? 1 : 0)];
+                      if (key) state.colWidths[key] = newW;
+                    }
+                  }
+                });
+              }
+              return tbl;
+            }
           }
         };
 
         win.DV = dvApi;
+
+        // Auto-enable drag-to-resize columns across all tool tables inside the iframe
+        const scanTables = () => {
+          if (!doc.body) return;
+          doc.querySelectorAll?.('table')?.forEach?.(t => {
+            if (!t.dataset?.dvRzInit) dvApi.ui.enableColumnResize(t);
+          });
+        };
+        scanTables();
+        if (typeof win.MutationObserver === 'function' && doc.documentElement) {
+          let scheduled = false;
+          const mo = new win.MutationObserver(() => {
+            if (scheduled) return;
+            scheduled = true;
+            Promise.resolve().then(() => { scheduled = false; scanTables(); });
+          });
+          mo.observe(doc.documentElement, { childList: true, subtree: true });
+        }
       } catch (e) {
         console.warn('[dvopentools] Could not inject tool runtime:', e);
       }

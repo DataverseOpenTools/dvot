@@ -9,8 +9,8 @@
   {
     "id":             "sql-playground",
     "name":           "SQL Query",
-    "version":        "1.0.0",
-    "description":    "Execute read-only T-SQL SELECT queries via Dataverse Web API (?sql=), auto-resolve FROM tables, expand SELECT * from metadata, follow @odata.nextLink paging, generate snippets, and export CSV/JSON.",
+    "version":        "1.1.0",
+    "description":    "Execute read-only T-SQL SELECT queries via Dataverse Web API (?sql=), auto-resolve FROM tables, expand SELECT * from metadata, sortable/resizable grid, follow @odata.nextLink paging, generate snippets, and export CSV/JSON.",
     "icon":           "🗄️",
     "category":       "Query",
     "author":         "Ashish Vishwakarma",
@@ -34,7 +34,6 @@
       border: 1px solid var(--border); background: var(--surface); cursor: pointer;
     }
     .sql-col-chip:hover { border-color: var(--brand); color: var(--brand); }
-    .sql-raw-sub { display: block; font-size: 10px; color: var(--text-muted); font-family: monospace; }
   </style>
 </head>
 <body class="dv-app">
@@ -360,10 +359,10 @@
       document.getElementById('btn-copy-json').disabled = !lastRawJson;
       document.getElementById('btn-export-csv').disabled = !lastRows.length;
       DV.setTitle(`SQL — ${lastRows.length} rows (${label})`);
-      renderActiveView();
+      renderActiveView(true);
     }
 
-    function renderActiveView() {
+    function renderActiveView(resetGridState = false) {
       const container = document.getElementById('results-body');
       const filter = document.getElementById('res-filter').value.trim().toLowerCase();
       if (activeView === 'code') { renderCodeSnippets(container); return; }
@@ -376,27 +375,11 @@
 
       const filteredRows = !filter ? lastRows : lastRows.filter(r => JSON.stringify(r).toLowerCase().includes(filter));
       document.getElementById('res-count-badge').textContent = `${filteredRows.length} rows${nextPageInfo ? ' (more)' : ''}`;
-      if (!filteredRows.length) { container.innerHTML = DV.ui.empty('Query succeeded with 0 matching rows.'); return; }
-
-      const cols = [...new Set(filteredRows.flatMap(r => Object.keys(r).filter(k => !k.startsWith('@odata.') && !k.includes('@OData.Community.') && !k.includes('@Microsoft.Dynamics.CRM.'))))];
-      if (!cols.length) {
-        container.innerHTML = `<pre class="dv-code" style="border:none;padding:12px 14px;">${DV.esc(JSON.stringify(lastRawJson, null, 2))}</pre>`;
-        return;
-      }
-
-      let html = '<table class="dv-table"><thead><tr><th>#</th>' + cols.map(c => `<th>${DV.esc(c)}</th>`).join('') + '</tr></thead><tbody>';
-      filteredRows.forEach((row, idx) => {
-        html += `<tr><td style="color:var(--text-muted);">${idx + 1}</td>`;
-        for (const c of cols) {
-          const raw = row[c], fmt = row[`${c}@OData.Community.Display.V1.FormattedValue`];
-          const rawStr = raw === null || raw === undefined ? '' : typeof raw === 'object' ? JSON.stringify(raw) : String(raw);
-          html += (fmt !== undefined && String(fmt) !== rawStr)
-            ? `<td title="${DV.esc(fmt)} (${DV.esc(rawStr)})">${DV.esc(fmt)}<span class="sql-raw-sub">${DV.esc(rawStr)}</span></td>`
-            : `<td title="${DV.esc(rawStr)}">${raw === null || raw === undefined ? '<span style="color:var(--text-muted)">null</span>' : DV.esc(rawStr)}</td>`;
-        }
-        html += '</tr>';
+      DV.ui.renderGrid(container, filteredRows, {
+        emptyMessage: 'Query succeeded with 0 matching rows.',
+        rawFallback: lastRawJson,
+        resetState: resetGridState
       });
-      container.innerHTML = html + '</tbody></table>';
     }
 
     function renderCodeSnippets(container) {

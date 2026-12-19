@@ -346,10 +346,10 @@
     "name": "Advanced Find",
     "icon": "🔎",
     "category": "Query",
-    "version": "3.2.1",
+    "version": "3.2.2",
     "minHostVersion": "2025.11.1",
     "description": "Classic OOTB-style Advanced Find for Dataverse: grouped command ribbon, tabular filter grid with inline Select row, vertical AND/OR brackets, horizontal Edit Columns + Configure Sorting designer, System/Personal Views, clickable Results grid, and toggleable FetchXML/SQL drawer.",
-    "sizeBytes": 167764
+    "sizeBytes": 164314
   },
   {
     "wrName": "dvot_fetchxml.html",
@@ -357,10 +357,10 @@
     "name": "FetchXML Runner",
     "icon": "🔍",
     "category": "Query",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "minHostVersion": "2025.11.1",
-    "description": "Execute FetchXML queries (with paging-cookie pagination, aggregates, $batch fallback, XML formatting, JS/Xrm snippets, and CSV/JSON export).",
-    "sizeBytes": 20257
+    "description": "Execute FetchXML queries (with paging-cookie pagination, aggregates, $batch fallback, sortable/resizable grid, XML formatting, JS/Xrm snippets, and CSV/JSON export).",
+    "sizeBytes": 18919
   },
   {
     "wrName": "dvot_webapi.html",
@@ -390,10 +390,10 @@
     "name": "SQL Query",
     "icon": "🗄️",
     "category": "Query",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "minHostVersion": "2025.11.1",
-    "description": "Execute read-only T-SQL SELECT queries via Dataverse Web API (?sql=), auto-resolve FROM tables, expand SELECT * from metadata, follow @odata.nextLink paging, generate snippets, and export CSV/JSON.",
-    "sizeBytes": 27708
+    "description": "Execute read-only T-SQL SELECT queries via Dataverse Web API (?sql=), auto-resolve FROM tables, expand SELECT * from metadata, sortable/resizable grid, follow @odata.nextLink paging, generate snippets, and export CSV/JSON.",
+    "sizeBytes": 26368
   },
   {
     "wrName": "dvot_accesschecker.html",

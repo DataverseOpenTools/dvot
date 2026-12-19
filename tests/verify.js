@@ -1268,6 +1268,7 @@ const recentTools = [
       return `<${node.tagName}${attrs}>${node.textContent || ''}${node.children.map(serializeXmlNode).join('')}</${node.tagName}>`;
     }
 
+    let enableResizeCalls = 0;
     const afCtx = vm.createContext({
       console, Math, Date, Map, Set, Promise, URL, Blob: function() {},
       DOMParser: class { parseFromString(x) { return parseXmlNode(x); } },
@@ -1281,7 +1282,7 @@ const recentTools = [
       },
       DV: {
         esc: s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
-        ui: { empty: s => s, error: s => s },
+        ui: { empty: s => s, error: s => s, enableColumnResize: () => { enableResizeCalls++; } },
         notify() {}, copyText: async () => {}, exportCsv() {}, openTool() {}, setTitle() {}, getLastResponse: () => null,
         appUrl: () => 'https://org.crm.dynamics.com',
         recordUrl: (e, id) => `https://org.crm.dynamics.com/main.aspx?etn=${e}&pagetype=entityrecord&id=${id}`,
@@ -1543,7 +1544,7 @@ const recentTools = [
     assert.strictEqual(uxRes.modalPane, 'sort');
     assert(uxRes.colsHtml.includes('af-col-hdr-card') && uxRes.colsHtml.includes('af-col-resizer'), 'Edit Columns must render horizontal column preview cards with drag resize handle');
     assert(uxRes.sortHtml.includes('Sort By:'), 'Configure Sorting must render Classic Sort By row');
-    assert(uxRes.tblHtml.includes('af-rec-link') && uxRes.tblHtml.includes('Tailspin Toys') && uxRes.tblHtml.includes('<colgroup>') && uxRes.tblHtml.includes('af-th-resizer'), 'Results primary column must render clickable link + colgroup widths + header resize handles');
+    assert(uxRes.tblHtml.includes('af-rec-link') && uxRes.tblHtml.includes('Tailspin Toys') && uxRes.tblHtml.includes('<colgroup>') && uxRes.tblHtml.includes('dv-res-table') && enableResizeCalls >= 1, 'Results primary column must render clickable link + colgroup widths + call DV.ui.enableColumnResize');
 
     console.log('PASS: Advanced Find (Classic ribbon/grid/brackets/Edit Columns+Sort/Results links, FetchXML/SQL, ops, @me, CRUD, paging, snippets, Recent & Bulk Ops) verified');
   }
@@ -1924,6 +1925,176 @@ const recentTools = [
     } finally {
       await new Promise(resolve => corsMockSrv.close(resolve));
     }
+  }
+
+  // 21. Shared Host Grid & Universal Column Resize SDK checks (DV.ui.bindDragResize, enableColumnResize, renderGrid) + FetchXML/SQL adoption
+  {
+    const hostHtml = fs.readFileSync(path.join(ROOT, 'dvot_host.html'), 'utf8');
+    const hostScript = hostHtml.match(/<script>([\s\S]*?)<\/script>\s*<\/body>/)[1];
+
+    class MiniNode {
+      constructor(tag = 'div', ownerDoc = null) {
+        this.tagName = String(tag).toUpperCase();
+        this.ownerDocument = ownerDoc;
+        this.className = '';
+        this.children = [];
+        this.attributes = {};
+        this.dataset = {};
+        this.style = {};
+        this.listeners = {};
+        this._innerHTML = '';
+        this.title = '';
+        this.colSpan = 1;
+        this.classList = {
+          _s: new Set(),
+          add: (...cs) => cs.forEach(c => this.classList._s.add(c)),
+          remove: (...cs) => cs.forEach(c => this.classList._s.delete(c)),
+          contains: c => this.classList._s.has(c),
+          toggle: (c, f) => (f === undefined ? (this.classList._s.has(c) ? this.classList._s.delete(c) : this.classList._s.add(c)) : (f ? this.classList._s.add(c) : this.classList._s.delete(c)))
+        };
+      }
+      get innerHTML() { return this._innerHTML; }
+      set innerHTML(v) { this._innerHTML = String(v || ''); }
+      get cells() { return this.children; }
+      setAttribute(k, v) { this.attributes[k] = String(v); }
+      hasAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attributes, k); }
+      appendChild(ch) { ch.ownerDocument = this.ownerDocument; this.children.push(ch); return ch; }
+      prepend(ch) { ch.ownerDocument = this.ownerDocument; this.children.unshift(ch); return ch; }
+      addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); }
+      removeEventListener() {}
+      querySelectorAll(sel) {
+        const out = [];
+        const walk = n => {
+          for (const ch of (n.children || [])) {
+            if ((sel === '.dv-th-resizer, .af-th-resizer' && ch.className === 'dv-th-resizer') ||
+                (sel === 'th.dv-th-sort' && ch.tagName === 'TH' && String(ch.className).includes('dv-th-sort'))) out.push(ch);
+            walk(ch);
+          }
+        };
+        walk(this);
+        return out;
+      }
+      querySelector(sel) {
+        if (sel === 'colgroup' || sel === ':scope > colgroup') return this.children.find(c => c.tagName === 'COLGROUP') || null;
+        return this.querySelectorAll(sel)[0] || null;
+      }
+    }
+
+    const hostDoc = new MiniNode('document');
+    const hostEls = new Map();
+    const vmDoc = {
+      documentElement: new MiniNode('html'),
+      getElementById: id => (hostEls.has(id) ? hostEls.get(id) : (hostEls.set(id, new MiniNode('div', hostDoc)), hostEls.get(id))),
+      createElement: t => new MiniNode(t, hostDoc),
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      addEventListener() {}
+    };
+    const hostVm = vm.createContext({
+      console, Math, Date, Map, Set, Promise, URLSearchParams, Blob, Response, URL: globalThis.URL,
+      DecompressionStream, CompressionStream, TextEncoder, Uint8Array,
+      setTimeout: () => 1, clearTimeout() {},
+      fetch: async () => ({ ok: false, json: async () => ({}) }),
+      location: { origin: 'https://org.crm.dynamics.com', protocol: 'https:', hostname: 'org.crm.dynamics.com', pathname: '/WebResources/dvot_host.html', search: '' },
+      document: vmDoc,
+      navigator: { clipboard: { writeText: async () => {} } },
+      addEventListener() {}
+    });
+    hostVm.window = hostVm;
+    hostVm.parent = hostVm;
+    vm.runInContext(hostScript.replace(/\binit\(\);\s*$/, ''), hostVm);
+
+    const fDocListeners = {};
+    const fHead = new MiniNode('head');
+    const fBody = new MiniNode('body');
+    const fDoc = {
+      documentElement: new MiniNode('html'),
+      head: fHead,
+      body: fBody,
+      createElement: t => new MiniNode(t, fDoc),
+      getElementById: () => null,
+      querySelectorAll: () => [],
+      addEventListener: (ev, fn) => { (fDocListeners[ev] ||= []).push(fn); },
+      removeEventListener: (ev, fn) => { fDocListeners[ev] = (fDocListeners[ev] || []).filter(x => x !== fn); }
+    };
+    fDoc.documentElement.ownerDocument = fDoc;
+    fBody.ownerDocument = fDoc;
+    const fWin = { document: fDoc, getComputedStyle: () => ({ position: 'sticky' }) };
+    fDoc.defaultView = fWin;
+    hostVm.__testFrame = { dataset: {}, contentWindow: fWin, contentDocument: fDoc };
+
+    const gridCheck = vm.runInContext(`(() => {
+      S.tabs = [{ tabId: 't-grid', toolId: 'fetchxml-playground', name: 'FetchXML', icon: '🔍', type: 'wr' }];
+      injectToolRuntime(__testFrame, 't-grid');
+      const dv = __testFrame.contentWindow.DV;
+
+      const fCreate = t => __testFrame.contentDocument.createElement(t);
+      const mkTbl = (thsSpec, noRz = false) => {
+        const tbl = fCreate('table');
+        if (noRz) tbl.setAttribute('data-no-col-resize', '1');
+        const thead = fCreate('thead');
+        const tr = fCreate('tr');
+        thsSpec.forEach(s => {
+          const th = fCreate('th');
+          if (s.span) th.colSpan = s.span;
+          tr.appendChild(th);
+        });
+        thead.appendChild(tr);
+        tbl.tHead = { rows: [tr] };
+        tbl.appendChild(thead);
+        return tbl;
+      };
+
+      const goodTbl = mkTbl([{}, {}, {}]);
+      dv.ui.enableColumnResize(goodTbl);
+      const handlesGood = goodTbl.querySelectorAll('.dv-th-resizer, .af-th-resizer').length;
+
+      const spanTbl = mkTbl([{ span: 2 }, {}]);
+      dv.ui.enableColumnResize(spanTbl);
+      const handlesSpan = spanTbl.querySelectorAll('.dv-th-resizer, .af-th-resizer').length;
+
+      const skipTbl = mkTbl([{}, {}], true);
+      dv.ui.enableColumnResize(skipTbl);
+      const handlesSkip = skipTbl.querySelectorAll('.dv-th-resizer, .af-th-resizer').length;
+
+      const ctn = fCreate('div');
+      const sampleRows = [
+        { '@odata.etag': 'W/"1"', name: 'Beta Corp', statecode: 0, 'statecode@OData.Community.Display.V1.FormattedValue': 'Active', revenue: null },
+        { name: 'Alpha Inc', statecode: 1, 'statecode@OData.Community.Display.V1.FormattedValue': 'Inactive', revenue: 500 }
+      ];
+      dv.ui.renderGrid(ctn, sampleRows);
+      const html1 = ctn.innerHTML;
+      ctn._dvGridState.sortCol = 'name';
+      ctn._dvGridState.sortDesc = false;
+      ctn._dvGridState.colWidths.name = 260;
+      dv.ui.renderGrid(ctn, sampleRows);
+      const htmlSorted = ctn.innerHTML;
+      dv.ui.renderGrid(ctn, sampleRows, { resetState: true });
+      const htmlReset = ctn.innerHTML;
+
+      return {
+        hasSharedCss: __testFrame.contentDocument.head.children.some(c => c.id === 'dvopentools-shared-css' && c.textContent.includes('.dv-th-resizer')),
+        hasHelpers: typeof dv.ui.bindDragResize === 'function' && typeof dv.ui.enableColumnResize === 'function' && typeof dv.ui.renderGrid === 'function',
+        handlesGood, handlesSpan, handlesSkip,
+        html1, htmlSorted, htmlReset
+      };
+    })()`, hostVm);
+
+    assert(gridCheck.hasSharedCss && gridCheck.hasHelpers, 'Host must inject .dv-th-resizer CSS and expose DV.ui grid/resize helpers');
+    assert.strictEqual(gridCheck.handlesGood, 3, 'Expected resize handles on all 3 table headers');
+    assert.strictEqual(gridCheck.handlesSpan, 0, 'Merged colspan header tables must be skipped safely');
+    assert.strictEqual(gridCheck.handlesSkip, 0, 'data-no-col-resize tables must be skipped safely');
+    assert(gridCheck.html1.includes('dv-raw-sub') && !gridCheck.html1.includes('@odata.etag'), 'renderGrid must strip @odata annotations and render .dv-raw-sub');
+    assert(gridCheck.htmlSorted.indexOf('Alpha Inc') < gridCheck.htmlSorted.indexOf('Beta Corp'), 'renderGrid sorting should place Alpha Inc before Beta Corp');
+    assert(gridCheck.htmlSorted.includes('<col style="width:260px;">'), 'renderGrid must preserve saved colWidths across re-renders');
+    assert(gridCheck.htmlReset.indexOf('Beta Corp') < gridCheck.htmlReset.indexOf('Alpha Inc') && !gridCheck.htmlReset.includes('<col style="width:260px;">'), 'resetState: true must reset sort and widths on new queries');
+
+    const fxHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_fetchxml.html'), 'utf8');
+    const sqlHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_sql.html'), 'utf8');
+    assert(fxHtml.includes('DV.ui.renderGrid(') && !fxHtml.includes('.fx-raw-sub'), 'FetchXML Runner should delegate grid rendering to DV.ui.renderGrid');
+    assert(sqlHtml.includes('DV.ui.renderGrid(') && !sqlHtml.includes('.sql-raw-sub'), 'SQL Query should delegate grid rendering to DV.ui.renderGrid');
+
+    console.log('PASS: Shared Host grid & universal column resize SDK + FetchXML/SQL adoption verified');
   }
 
   function reqHttpOn(port, method, p, hdrs = {}) {
