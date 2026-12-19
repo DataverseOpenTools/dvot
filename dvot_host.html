@@ -2627,6 +2627,7 @@
               const ths = hdrRow ? Array.from(hdrRow.cells || []).filter(c => c.tagName === 'TH') : [];
               if (ths.length < 2 || ths.some(th => (th.colSpan || 1) > 1)) return tbl;
               tbl.dataset.dvRzInit = '1';
+              if (Array.isArray(opts.skipIndices) || opts.onResize) tbl.dataset.dvRzCustom = '1';
               tbl._dvRzOpts = opts;
 
               const skipSet = new Set(Array.isArray(opts.skipIndices) ? opts.skipIndices : []);
@@ -2637,6 +2638,7 @@
                   tbl.prepend(cg);
                 }
                 while (cg.children.length < ths.length) cg.appendChild(ownerDoc.createElement('col'));
+                while (cg.children.length > ths.length && cg.lastChild) cg.lastChild.remove();
                 if (Array.isArray(widths)) {
                   widths.forEach((w, idx) => {
                     if (cg.children[idx] && w) cg.children[idx].style.width = `${w}px`;
@@ -2732,6 +2734,7 @@
               }
 
               const nullHtml = opts.nullHtml ?? '<span style="color:var(--text-muted)">null</span>';
+              const maxChars = Number(opts.maxCellChars) || 0;
               const headCells = (rowNumbers ? '<th style="width:46px;">#</th>' : '') + cols.map(c => {
                 const arrow = (sortable && state.sortCol === c) ? (state.sortDesc ? ' ↓' : ' ↑') : '';
                 return `<th class="${sortable ? 'dv-th-sort' : ''}" data-col="${esc(c)}">${esc(c)}${arrow}</th>`;
@@ -2747,9 +2750,10 @@
                 for (const c of cols) {
                   const raw = row?.[c], fmt = row?.[`${c}@OData.Community.Display.V1.FormattedValue`];
                   const rawStr = raw === null || raw === undefined ? '' : typeof raw === 'object' ? JSON.stringify(raw) : String(raw);
+                  const dispStr = (maxChars > 0 && rawStr.length > maxChars) ? `${rawStr.slice(0, maxChars - 1)}…` : rawStr;
                   html += (fmt !== undefined && String(fmt) !== rawStr)
-                    ? `<td title="${esc(fmt)} (${esc(rawStr)})">${esc(fmt)}<span class="dv-raw-sub">${esc(rawStr)}</span></td>`
-                    : `<td title="${esc(rawStr)}">${raw === null || raw === undefined ? nullHtml : esc(rawStr)}</td>`;
+                    ? `<td title="${esc(fmt)} (${esc(rawStr)})">${esc(fmt)}<span class="dv-raw-sub">${esc(dispStr)}</span></td>`
+                    : `<td title="${esc(rawStr)}">${raw === null || raw === undefined ? nullHtml : esc(dispStr)}</td>`;
                 }
                 html += '</tr>';
               });
@@ -2792,11 +2796,16 @@
 
         win.DV = dvApi;
 
-        // Auto-enable drag-to-resize columns across all tool tables inside the iframe
+        // Auto-enable drag-to-resize columns across all tool tables inside the iframe (even when <thead> is replaced dynamically)
         const scanTables = () => {
           if (!doc.body) return;
           doc.querySelectorAll?.('table')?.forEach?.(t => {
-            if (!t.dataset?.dvRzInit) dvApi.ui.enableColumnResize(t);
+            if (t.hasAttribute?.('data-no-col-resize') || t.dataset?.dvRzCustom) return;
+            const hdrRow = t.tHead?.rows?.[t.tHead.rows.length - 1];
+            const ths = hdrRow ? Array.from(hdrRow.cells || hdrRow.children || []).filter(c => c.tagName === 'TH') : [];
+            if (ths.length >= 2 && !ths.some(th => (th.colSpan || 1) > 1) && ths.some(th => !th.querySelector?.('.dv-th-resizer, .af-th-resizer'))) {
+              dvApi.ui.enableColumnResize(t);
+            }
           });
         };
         scanTables();

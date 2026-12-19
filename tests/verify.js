@@ -840,7 +840,17 @@ const recentTools = [
       },
       DV: {
         esc: s => String(s ?? ''),
-        ui: { empty: s => s, error: s => s },
+        ui: {
+          empty: s => s,
+          error: s => s,
+          renderGrid(box, rows, opts = {}) {
+            if (!rows?.length) { box.innerHTML = opts.emptyMessage || ''; return; }
+            const cols = [...new Set(rows.flatMap(r => Object.keys(r)))];
+            box.innerHTML = `<table class="dv-table"><thead><tr><th>#</th>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>` +
+              rows.map((r, i) => `<tr><td>${i + 1}</td>${cols.map(c => `<td>${r[c] ?? ''}</td>`).join('')}</tr>`).join('') +
+              '</tbody></table>';
+          }
+        },
         notify() {}, copyText: async () => {}, exportCsv() {}, openTool() {}, setTitle() {}, getLastResponse: () => null,
         appUrl: () => 'https://org.crm.dynamics.com',
         recordUrl: (e, id) => `https://org.crm.dynamics.com/main.aspx?etn=${e}&pagetype=entityrecord&id=${id}`,
@@ -983,7 +993,17 @@ const recentTools = [
       },
       DV: {
         esc: s => String(s ?? ''),
-        ui: { empty: s => s, error: s => s },
+        ui: {
+          empty: s => s,
+          error: s => s,
+          renderGrid(box, rows, opts = {}) {
+            if (!rows?.length) { box.innerHTML = opts.emptyMessage || ''; return; }
+            const cols = [...new Set(rows.flatMap(r => Object.keys(r)))];
+            box.innerHTML = `<table class="dv-table"><thead><tr><th>#</th>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>` +
+              rows.map((r, i) => `<tr><td>${i + 1}</td>${cols.map(c => `<td>${r[c] ?? ''}</td>`).join('')}</tr>`).join('') +
+              '</tbody></table>';
+          }
+        },
         notify() {}, copyText: async () => {}, exportCsv() {}, showHeaders() {}, setTitle() {},
         store: () => ({ type: 'memory', get: (k, d = null) => (ppStoreMem.has(k) ? ppStoreMem.get(k) : d), set: (k, v) => ppStoreMem.set(k, v) })
       }
@@ -2059,10 +2079,10 @@ const recentTools = [
 
       const ctn = fCreate('div');
       const sampleRows = [
-        { '@odata.etag': 'W/"1"', name: 'Beta Corp', statecode: 0, 'statecode@OData.Community.Display.V1.FormattedValue': 'Active', revenue: null },
-        { name: 'Alpha Inc', statecode: 1, 'statecode@OData.Community.Display.V1.FormattedValue': 'Inactive', revenue: 500 }
+        { '@odata.etag': 'W/"1"', name: 'Beta Corp', statecode: 0, 'statecode@OData.Community.Display.V1.FormattedValue': 'Active', revenue: null, note: 'A'.repeat(200) },
+        { name: 'Alpha Inc', statecode: 1, 'statecode@OData.Community.Display.V1.FormattedValue': 'Inactive', revenue: 500, note: 'Short' }
       ];
-      dv.ui.renderGrid(ctn, sampleRows);
+      dv.ui.renderGrid(ctn, sampleRows, { maxCellChars: 50 });
       const html1 = ctn.innerHTML;
       ctn._dvGridState.sortCol = 'name';
       ctn._dvGridState.sortDesc = false;
@@ -2085,16 +2105,23 @@ const recentTools = [
     assert.strictEqual(gridCheck.handlesSpan, 0, 'Merged colspan header tables must be skipped safely');
     assert.strictEqual(gridCheck.handlesSkip, 0, 'data-no-col-resize tables must be skipped safely');
     assert(gridCheck.html1.includes('dv-raw-sub') && !gridCheck.html1.includes('@odata.etag'), 'renderGrid must strip @odata annotations and render .dv-raw-sub');
+    assert(gridCheck.html1.includes('A'.repeat(49) + '…') && gridCheck.html1.includes('title="' + 'A'.repeat(200) + '"'), 'maxCellChars must truncate displayed cell text while preserving full title tooltip');
     assert(gridCheck.htmlSorted.indexOf('Alpha Inc') < gridCheck.htmlSorted.indexOf('Beta Corp'), 'renderGrid sorting should place Alpha Inc before Beta Corp');
     assert(gridCheck.htmlSorted.includes('<col style="width:260px;">'), 'renderGrid must preserve saved colWidths across re-renders');
     assert(gridCheck.htmlReset.indexOf('Beta Corp') < gridCheck.htmlReset.indexOf('Alpha Inc') && !gridCheck.htmlReset.includes('<col style="width:260px;">'), 'resetState: true must reset sort and widths on new queries');
 
     const fxHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_fetchxml.html'), 'utf8');
     const sqlHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_sql.html'), 'utf8');
+    const waHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_webapi.html'), 'utf8');
+    const ppHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_powerplatformapi.html'), 'utf8');
+    const pvHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_personalviews.html'), 'utf8');
     assert(fxHtml.includes('DV.ui.renderGrid(') && !fxHtml.includes('.fx-raw-sub'), 'FetchXML Runner should delegate grid rendering to DV.ui.renderGrid');
     assert(sqlHtml.includes('DV.ui.renderGrid(') && !sqlHtml.includes('.sql-raw-sub'), 'SQL Query should delegate grid rendering to DV.ui.renderGrid');
+    assert(waHtml.includes('DV.ui.renderGrid(') && !waHtml.includes('.oa-raw-sub'), 'Web API Explorer should delegate grid rendering to DV.ui.renderGrid');
+    assert(ppHtml.includes('DV.ui.renderGrid(') && ppHtml.includes('maxCellChars: 160'), 'Power Platform API should delegate grid rendering with maxCellChars to DV.ui.renderGrid');
+    assert(pvHtml.includes('DV.ui?.enableColumnResize?.($(\'tbl-results\')'), 'Personal Views Runner should persist resized widths via DV.ui.enableColumnResize');
 
-    console.log('PASS: Shared Host grid & universal column resize SDK + FetchXML/SQL adoption verified');
+    console.log('PASS: Shared Host grid & universal column resize SDK + FetchXML/SQL/WebAPI/PP/PV adoption verified');
   }
 
   function reqHttpOn(port, method, p, hdrs = {}) {

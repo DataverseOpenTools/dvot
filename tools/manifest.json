@@ -27,10 +27,10 @@
     "name": "Personal Views",
     "icon": "🔭",
     "category": "Configuration",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "minHostVersion": "2025.11.1",
     "description": "Discover, run FetchXML + LayoutXML, edit XML, manage sharing (GrantAccess/RevokeAccess), reassign, clone to users, or promote personal views, charts, and dashboards to System Views across all enabled users.",
-    "sizeBytes": 103810
+    "sizeBytes": 104355
   },
   {
     "wrName": "dvot_usersettings.html",
@@ -368,10 +368,10 @@
     "name": "OData Web API",
     "icon": "🌐",
     "category": "Query",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "minHostVersion": "2025.11.1",
-    "description": "Execute GET, POST, PATCH, PUT, and DELETE Dataverse OData Web API requests with custom headers, JSON body editor, @odata.nextLink paging, JS/C# code snippets, and CSV/JSON export.",
-    "sizeBytes": 18664
+    "description": "Execute GET, POST, PATCH, PUT, and DELETE Dataverse OData Web API requests with custom headers, JSON body editor, @odata.nextLink paging, sortable/resizable grid, JS/C# code snippets, and CSV/JSON export.",
+    "sizeBytes": 17326
   },
   {
     "wrName": "dvot_powerplatformapi.html",
@@ -379,10 +379,10 @@
     "name": "Power Platform API",
     "icon": "☁️",
     "category": "Query",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "minHostVersion": "2025.11.1",
-    "description": "Test modern Microsoft Power Platform REST API endpoints (api.powerplatform.com) using a pasted Bearer token (e.g. pac auth token): cloudFlows, flowRuns, flowActions, Environments, Connections, Governance, AppManagement, and Licensing.",
-    "sizeBytes": 47606
+    "description": "Test modern Microsoft Power Platform REST API endpoints (api.powerplatform.com) using a pasted Bearer token (e.g. pac auth token): cloudFlows, flowRuns, flowActions, Environments, Connections, Governance, AppManagement, sortable/resizable grid, and Licensing.",
+    "sizeBytes": 46856
   },
   {
     "wrName": "dvot_sql.html",

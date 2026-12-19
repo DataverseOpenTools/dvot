@@ -9,8 +9,8 @@
   {
     "id":             "powerplatform-api",
     "name":           "Power Platform API",
-    "version":        "1.0.0",
-    "description":    "Test modern Microsoft Power Platform REST API endpoints (api.powerplatform.com) using a pasted Bearer token (e.g. pac auth token): cloudFlows, flowRuns, flowActions, Environments, Connections, Governance, AppManagement, and Licensing.",
+    "version":        "1.1.0",
+    "description":    "Test modern Microsoft Power Platform REST API endpoints (api.powerplatform.com) using a pasted Bearer token (e.g. pac auth token): cloudFlows, flowRuns, flowActions, Environments, Connections, Governance, AppManagement, sortable/resizable grid, and Licensing.",
     "icon":           "☁️",
     "category":       "Query",
     "author":         "Ashish Vishwakarma",
@@ -712,7 +712,7 @@
         $('tel-pill').style.background = 'var(--ok-color)';
         $('tel-msg').textContent = `Probed flowRuns across ${sample.length}/${flows.length} flows (${errors.length} errored/denied)`;
         DV.setTitle(`PP API — ${runs.length} runs (${sample.length} flows)`);
-        renderResults();
+        renderResults(true);
       } catch (err) {
         $('results-body').innerHTML = DV.ui.error(err.message);
         DV.notify(err.message, 'error');
@@ -773,7 +773,7 @@
         DV.setTitle(`PP API — ${res.status} (${S.rows.length})`);
 
         if (!res.ok) S.activeView = 'json';
-        renderResults();
+        renderResults(true);
       } catch (err) {
         $('results-body').innerHTML = DV.ui.error(err.message);
         $('res-badge').className = 'dv-badge dv-b-err';
@@ -785,7 +785,7 @@
       }
     }
 
-    function renderResults() {
+    function renderResults(resetGridState = false) {
       $('view-btns').querySelectorAll('.dv-seg-btn').forEach(b => b.classList.toggle('active', b.dataset.view === S.activeView));
       const box = $('results-body');
 
@@ -813,25 +813,11 @@
 
       const q = $('res-filter').value.trim().toLowerCase();
       const flat = S.rows.map(flattenRow).filter(r => !q || JSON.stringify(r).toLowerCase().includes(q));
-      if (!flat.length) {
-        box.innerHTML = DV.ui.empty('No rows match filter (switch to Raw JSON to view full payload).');
-        return;
-      }
-
-      const cols = [...new Set(flat.flatMap(r => Object.keys(r)))];
-      const hdr = cols.map(c => `<th>${DV.esc(c)}</th>`).join('');
-      const body = flat.map((row, idx) => {
-        const tds = cols.map(c => {
-          const val = row[c];
-          if (val === null || val === undefined) return '<td style="color:var(--text-muted);">null</td>';
-          const str = typeof val === 'object' ? JSON.stringify(val) : String(val);
-          const short = str.length > 160 ? str.slice(0, 157) + '…' : str;
-          return `<td title="${DV.esc(str)}" style="max-width:300px;word-break:break-word;">${DV.esc(short)}</td>`;
-        }).join('');
-        return `<tr><td style="color:var(--text-muted);">${idx + 1}</td>${tds}</tr>`;
-      }).join('');
-
-      box.innerHTML = `<table class="dv-table"><thead><tr><th>#</th>${hdr}</tr></thead><tbody>${body}</tbody></table>`;
+      DV.ui.renderGrid(box, flat, {
+        emptyMessage: 'No rows match filter (switch to Raw JSON to view full payload).',
+        maxCellChars: 160,
+        resetState: resetGridState
+      });
     }
 
     function renderSnippets(box) {
@@ -928,8 +914,8 @@
 
       $('btn-run').addEventListener('click', () => executeRequest(false));
       $('btn-next-page').addEventListener('click', () => executeRequest(true));
-      $('res-filter').addEventListener('input', renderResults);
-      $('chk-flatten').addEventListener('change', renderResults);
+      $('res-filter').addEventListener('input', () => renderResults(false));
+      $('chk-flatten').addEventListener('change', () => renderResults(false));
       $('btn-copy-json').addEventListener('click', () => S.rawJson && DV.copyText(JSON.stringify(S.rawJson, null, 2), 'Response JSON copied'));
       $('btn-export-csv').addEventListener('click', () => {
         if (!S.rows.length) return;

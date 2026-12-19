@@ -10,7 +10,7 @@
     "name": "Personal Views",
     "icon": "🔭",
     "category": "Configuration",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "minHostVersion": "2025.11.1",
     "description": "Discover, run FetchXML + LayoutXML, edit XML, manage sharing (GrantAccess/RevokeAccess), reassign, clone to users, or promote personal views, charts, and dashboards to System Views across all enabled users."
   }
@@ -152,8 +152,14 @@
       user-select: none;
       white-space: nowrap;
     }
-    .pv-results-table td {
+    .pv-results-table:not(.dv-res-table) td {
       max-width: 280px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12px;
+    }
+    .pv-results-table.dv-res-table td {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -1484,11 +1490,12 @@
 
       $('thead-results').innerHTML = `<tr>${columns.map(c => {
         const arrow = sortCol === c.name ? (sortAsc ? ' ▲' : ' ▼') : '';
-        return `<th data-col="${esc(c.name)}" style="min-width:${Math.min(260, Math.max(85, c.width))}px;">${esc(c.name)}${arrow}</th>`;
+        return `<th data-col="${esc(c.name)}" style="min-width:${Math.max(70, Number(c.width) || 150)}px;">${esc(c.name)}${arrow}</th>`;
       }).join('')}</tr>`;
 
       $('thead-results').querySelectorAll('th[data-col]').forEach(th => {
         th.addEventListener('click', () => {
+          if (Date.now() - (document._dvLastResizeAt || 0) < 280) return;
           const c = th.dataset.col;
           if (S.runState.sortCol === c) S.runState.sortAsc = !S.runState.sortAsc;
           else { S.runState.sortCol = c; S.runState.sortAsc = true; }
@@ -1498,13 +1505,21 @@
 
       if (!displayRows.length) {
         $('tbody-results').innerHTML = `<tr><td colspan="${Math.max(1, columns.length)}" class="pv-empty">No records match on this page.</td></tr>`;
-        return;
+      } else {
+        $('tbody-results').innerHTML = displayRows.map(r => `<tr>${columns.map(c => {
+          const { display, raw } = getCellDisplay(r, c.name);
+          return `<td class="pv-cell-copy" title="${esc(raw && raw !== display ? `${display} (raw: ${raw}) — click to copy` : `${display} — click to copy`)}" data-copy="${esc(raw || display)}">${esc(display)}</td>`;
+        }).join('')}</tr>`).join('');
       }
 
-      $('tbody-results').innerHTML = displayRows.map(r => `<tr>${columns.map(c => {
-        const { display, raw } = getCellDisplay(r, c.name);
-        return `<td class="pv-cell-copy" title="${esc(raw && raw !== display ? `${display} (raw: ${raw}) — click to copy` : `${display} — click to copy`)}" data-copy="${esc(raw || display)}">${esc(display)}</td>`;
-      }).join('')}</tr>`).join('');
+      DV.ui?.enableColumnResize?.($('tbl-results'), {
+        min: 65,
+        max: 1000,
+        colWidths: columns.map(c => Math.max(70, Number(c.width) || 150)),
+        onResize: (ci, newW) => {
+          if (S.runState.columns[ci]) S.runState.columns[ci].width = newW;
+        }
+      });
 
       $('tbody-results').querySelectorAll('.pv-cell-copy').forEach(td => {
         td.addEventListener('click', () => {
