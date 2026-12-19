@@ -22,7 +22,7 @@ Zero-trust, single-file HTML developer workbench and tool suite for **Microsoft 
 
 ## Option 1: Deploy Inside Dynamics 365 / Power Platform (No Terminal)
 
-### Single-File Option (Recommended — Zero Prefix Config)
+### Single-File Option (Recommended - Zero Prefix Config)
 1. Download [`dvot_all_in_one.html`](https://dataverseopentools.github.io/dvot/dvot_all_in_one.html) (or customize a subset via the [website Bundle Builder](https://dataverseopentools.github.io/#tools)), or build it locally:
    ```bash
    node dev-server/dev-server.js --build-all-in-one
@@ -41,7 +41,7 @@ Zero-trust, single-file HTML developer workbench and tool suite for **Microsoft 
 2. **Upload as HTML Web Resources:** Upload `dvot_host.html` and `dvot_bundle_all.html` (or individual `tools/dvot_*.html` files) with **Type: Webpage (HTML)** and `.html` at the end of each Web Resource Name.
 3. **Publish All Customizations**, then open `dvot_host.html` (or add it to a Model-Driven App SiteMap).
 
-> **Important — Publisher Prefix (`new_` / `contoso_`) for the 2-File Option:**
+> **Important - Publisher Prefix (`new_` / `contoso_`) for the 2-File Option:**
 > With **All-in-One**, tools are embedded inside the single file so publisher prefixes require zero configuration (and no `dvot_*` discovery query runs on startup). With the **2-file** option, if your publisher prefix is not `dvot`, open the uploaded host → **⚙️ Settings** → set **Tool Web Resource Prefix** (e.g. `new_dvot_`) → **Save & Apply** (and click **↻** anytime you add standalone custom Web Resources).
 
 ---
@@ -70,10 +70,10 @@ When using `file://` (`Origin: null`), long sessions with automatic token refres
 # 1) Azure CLI (interactive sign-in)
 az login
 ```
-*(Install Azure CLI if missing: `winget install Microsoft.AzureCLI` on Windows or `brew install azure-cli` on macOS. Alternatively, pass a Bearer `--token <jwt>`, or pass `--client-id` + `--client-secret` for App Registration `clientSecret` auth — or put those fields in `dev-server.config.json` as fallback.)*
+*(Install Azure CLI if missing: `winget install Microsoft.AzureCLI` on Windows or `brew install azure-cli` on macOS. Alternatively, pass a Bearer `--token <jwt>`, or pass `--client-id` + `--client-secret` for App Registration `clientSecret` auth - or put those fields in `dev-server.config.json` as fallback.)*
 
 > **Dataverse (`az login`) vs. Power Platform API (`pac auth token`):**
-> The local `dev-server` proxies **Dataverse Web API** calls (`https://<org>.crm*.dynamics.com`) using `az` or `clientSecret`. Two opt-in features — **Power Platform API** (`dvot_powerplatformapi.html`) and **Environment Timeline → ⚡ Live Flows** — call `https://api.powerplatform.com` directly from your browser via CORS instead, using a pasted `pac auth token` held strictly in page memory (never saved to browser storage). Do **not** pass a `pac auth token` to `dev-server`.
+> The local `dev-server` proxies **Dataverse Web API** calls (`https://<org>.crm*.dynamics.com`) using `az` or `clientSecret`. Two opt-in features - **Power Platform API** (`dvot_powerplatformapi.html`) and **Environment Timeline → ⚡ Live Flows** - call `https://api.powerplatform.com` directly from your browser via CORS instead, using a pasted `pac auth token` held strictly in page memory (never saved to browser storage). Do **not** pass a `pac auth token` to `dev-server`.
 
 ### Step 2: Start a local proxy from the repo root
 
