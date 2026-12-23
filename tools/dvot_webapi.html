@@ -9,8 +9,8 @@
   {
     "id":             "webapi-playground",
     "name":           "OData Web API",
-    "version":        "1.1.3",
-    "description":    "Execute GET, POST, PATCH, PUT, and DELETE Dataverse OData Web API requests with custom headers, JSON body editor, @odata.nextLink paging, sortable/resizable grid, JS/C# code snippets, and CSV/JSON export.",
+    "version":        "1.2.0",
+    "description":    "Build and execute GET, POST, PATCH, PUT, and DELETE Dataverse OData Web API requests with a metadata-aware Query Builder, header preset chips, @odata.bind Body helper, named saved requests, response headers, sortable/resizable grid, JS/C#/curl snippets, and CSV/JSON export.",
     "icon":           "🌐",
     "category":       "Query",
     "author":         "Ashish Vishwakarma",
@@ -21,81 +21,220 @@
   <style>
     .oa-editor-pane {
       display: flex; flex-direction: column; border-bottom: 2px solid var(--border);
-      min-height: 190px; max-height: 46%; flex-shrink: 0;
+      min-height: 235px; max-height: 52%; flex-shrink: 0; background: var(--bg-card);
     }
+    .oa-url-row { gap: 6px; padding: 7px 12px; }
+    .oa-req-tabs {
+      display: flex; align-items: center; gap: 2px; padding: 0 12px;
+      background: var(--bg-alt); border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .oa-req-tab {
+      border: none; background: transparent; color: var(--text-sec);
+      padding: 6px 12px; font-size: 11.5px; font-weight: 600; font-family: inherit;
+      cursor: pointer; border-bottom: 2px solid transparent; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .oa-req-tab:hover { color: var(--text); }
+    .oa-req-tab.active { color: var(--primary); border-bottom-color: var(--primary); background: var(--bg-card); }
+    .oa-req-tab.muted { opacity: 0.65; }
+    .oa-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); display: none; }
+    .oa-dot.on { display: inline-block; }
+    .oa-tab-pane { flex: 1; display: none; flex-direction: column; min-height: 0; overflow: hidden; }
+    .oa-tab-pane.active { display: flex; }
+    .oa-builder-scroll { flex: 1; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .oa-b-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; }
+    .oa-b-lbl { width: 62px; font-weight: 700; color: var(--text-sec); flex-shrink: 0; font-size: 11px; }
+    .oa-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+    .oa-chip {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 10px;
+      font-size: 11px; font-family: var(--dv-mono); background: var(--primary-subtle); color: var(--primary);
+      border: 1px solid var(--border);
+    }
+    .oa-chip button {
+      border: none; background: transparent; color: inherit; cursor: pointer; font-size: 12px; padding: 0 2px; line-height: 1;
+    }
+    .oa-hdr-chip {
+      padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--bg-alt); color: var(--text-sec); cursor: pointer;
+    }
+    .oa-hdr-chip:hover { border-color: var(--primary); color: var(--text); }
+    .oa-hdr-chip.on { background: var(--primary-subtle); border-color: var(--primary); color: var(--primary); }
+    .oa-filter-list { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 260px; }
+    .oa-filter-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
     .oa-code-area {
       flex: 1; width: 100%; border: none !important; border-radius: 0 !important;
       resize: none; padding: 10px 14px !important; background: var(--code-bg) !important;
-      font-family: 'Cascadia Code', 'Consolas', monospace !important; line-height: 1.5;
+      font-family: var(--dv-mono) !important; line-height: 1.5; font-size: 12px;
     }
-    .oa-split { flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
-    .oa-col { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); }
-    .oa-col:last-child { border-right: none; }
+    .oa-note { font-size: 11px; color: var(--text-muted); padding: 4px 12px; background: var(--bg-alt); border-bottom: 1px solid var(--border-subtle); }
+    .oa-hdr-tbl { width: 100%; border-collapse: collapse; font-size: 11.5px; font-family: var(--dv-mono); }
+    .oa-hdr-tbl th, .oa-hdr-tbl td { padding: 6px 12px; border-bottom: 1px solid var(--border-subtle); text-align: left; vertical-align: top; word-break: break-all; }
+    .oa-hdr-tbl th { background: var(--bg-alt); font-family: inherit; font-weight: 700; position: sticky; top: 0; }
+    .oa-hdr-tbl tr.hi td { background: var(--primary-subtle); font-weight: 700; }
+    .oa-saved-item {
+      display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--border);
+      border-radius: 5px; background: var(--bg);
+    }
+    .oa-saved-item:hover { border-color: var(--primary); }
   </style>
 </head>
 <body class="dv-app">
 
   <div class="dv-toolbar">
-    <select id="preset-select"><option value="">Load Preset…</option></select>
-    <select id="history-select"><option value="">History (0)</option></select>
-    <button class="dv-btn" id="btn-format">✨ Format JSON</button>
-    <button class="dv-btn" id="btn-save">💾 Save</button>
+    <select id="preset-select" style="max-width:210px;"><option value="">Load Preset…</option></select>
+    <select id="history-select" style="max-width:210px;"><option value="">History (0)</option></select>
+    <button type="button" class="dv-btn" id="btn-save" title="Save or manage named requests">💾 Save</button>
+    <button type="button" class="dv-btn" id="btn-copy-url" title="Copy full Dataverse OData URL">📋 Copy URL</button>
+    <button type="button" class="dv-btn" id="btn-format">✨ Format JSON</button>
     <div class="dv-spacer"></div>
-    <span id="api-version-lbl" style="font-size:11px;color:var(--text-muted);font-family:monospace;">/api/data/v…</span>
-    <button class="dv-btn dv-btn-primary" id="btn-run" disabled>▶ Execute (Ctrl+Enter)</button>
+    <span id="api-version-lbl" style="font-size:11px;color:var(--text-muted);font-family:var(--dv-mono);">/api/data/v…</span>
+    <button type="button" class="dv-btn dv-btn-primary" id="btn-run" disabled>▶ Execute (Ctrl+Enter)</button>
   </div>
 
   <div class="oa-editor-pane" id="pane-odata">
-    <div class="dv-strip">
-      <select id="odata-method" style="width:98px;font-weight:700;">
+    <div class="dv-strip oa-url-row">
+      <select id="odata-method" style="width:94px;font-weight:700;">
         <option value="GET">GET</option>
         <option value="POST">POST</option>
         <option value="PATCH">PATCH</option>
         <option value="PUT">PUT</option>
         <option value="DELETE">DELETE</option>
       </select>
-      <input type="text" id="odata-path" style="flex:1;font-family:monospace;" value="/accounts?$select=name,accountnumber,statecode,createdon&$top=20">
+      <input type="text" id="odata-path" style="flex:1;font-family:var(--dv-mono);" value="/accounts?$select=name,accountnumber,statecode,createdon&$top=20" placeholder="/accounts?$select=name&$top=20 (or paste full org API URL)">
       <button type="button" class="dv-btn dv-btn-sm" id="btn-expand-query" title="Expand Request pane">⤢ Expand</button>
     </div>
-    <div class="oa-split">
-      <div class="oa-col">
-        <div class="dv-strip" style="font-size:11px;font-weight:700;color:var(--text-sec);">Request Headers (JSON)</div>
-        <textarea id="odata-headers" class="oa-code-area" spellcheck="false">{
+
+    <div class="oa-req-tabs" role="tablist">
+      <button type="button" class="oa-req-tab active" data-reqtab="builder">🧭 Query Builder</button>
+      <button type="button" class="oa-req-tab" data-reqtab="headers">🏷️ Headers <span class="oa-dot on" id="dot-headers"></span></button>
+      <button type="button" class="oa-req-tab" data-reqtab="body" id="tab-btn-body">📦 Body <span class="oa-dot" id="dot-body"></span></button>
+      <div class="dv-spacer"></div>
+      <span id="meta-status" style="font-size:10.5px;color:var(--text-muted);padding-right:4px;">Loading tables…</span>
+    </div>
+
+    <div class="oa-tab-pane active" id="req-pane-builder">
+      <div class="oa-builder-scroll">
+        <div class="oa-b-row">
+          <span class="oa-b-lbl">Table</span>
+          <input type="text" id="b-entity" list="oa-entity-list" placeholder="Search table (e.g. account, accounts)…" style="width:240px;font-family:var(--dv-mono);">
+          <datalist id="oa-entity-list"></datalist>
+          <span class="oa-b-lbl" style="width:auto;margin-left:6px;">GUID</span>
+          <input type="text" id="b-id" placeholder="Optional record ID" style="width:255px;font-family:var(--dv-mono);">
+          <span class="oa-b-lbl" style="width:auto;margin-left:6px;">$top</span>
+          <input type="number" id="b-top" min="1" max="5000" placeholder="20" style="width:68px;">
+          <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;margin-left:4px;">
+            <input type="checkbox" id="b-count"> <code>$count=true</code>
+          </label>
+          <div class="dv-spacer"></div>
+          <button type="button" class="dv-btn dv-btn-sm" id="b-clear" title="Clear query parameters">Reset</button>
+        </div>
+
+        <div class="oa-b-row" style="align-items:flex-start;">
+          <span class="oa-b-lbl" style="padding-top:4px;">$select</span>
+          <div style="flex:1;display:flex;flex-direction:column;gap:5px;min-width:260px;">
+            <div class="oa-b-row">
+              <input type="text" id="b-select-pick" list="oa-attr-list" placeholder="Pick column to add (lookups auto-use _field_value)…" style="width:290px;font-family:var(--dv-mono);" disabled>
+              <button type="button" class="dv-btn dv-btn-sm" id="b-select-add" disabled>+ Add</button>
+              <datalist id="oa-attr-list"></datalist>
+              <span id="b-attr-status" style="font-size:10.5px;color:var(--text-muted);"></span>
+            </div>
+            <div class="oa-chips" id="b-select-chips"></div>
+          </div>
+        </div>
+
+        <div class="oa-b-row" style="align-items:flex-start;">
+          <span class="oa-b-lbl" style="padding-top:4px;">$filter</span>
+          <div class="oa-filter-list">
+            <div id="b-filter-rows" style="display:flex;flex-direction:column;gap:4px;"></div>
+            <div class="oa-b-row">
+              <button type="button" class="dv-btn dv-btn-sm" id="b-filter-add">+ Add Condition</button>
+              <input type="text" id="b-filter-raw" placeholder="Or edit raw OData $filter expression…" style="flex:1;min-width:200px;font-family:var(--dv-mono);font-size:11px;">
+            </div>
+          </div>
+        </div>
+
+        <div class="oa-b-row">
+          <span class="oa-b-lbl">$orderby</span>
+          <input type="text" id="b-order-col" list="oa-attr-list" placeholder="Attribute…" style="width:190px;font-family:var(--dv-mono);">
+          <select id="b-order-dir" style="width:74px;">
+            <option value="asc">asc</option>
+            <option value="desc">desc</option>
+          </select>
+          <span class="oa-b-lbl" style="width:auto;margin-left:10px;">$expand</span>
+          <input type="text" id="b-expand-nav" list="oa-nav-list" placeholder="Nav property…" style="width:190px;font-family:var(--dv-mono);" disabled>
+          <datalist id="oa-nav-list"></datalist>
+          <input type="text" id="b-expand-sel" placeholder="Nested $select (e.g. name,emailaddress1)" style="flex:1;min-width:190px;font-family:var(--dv-mono);font-size:11px;">
+        </div>
+      </div>
+    </div>
+
+    <div class="oa-tab-pane" id="req-pane-headers">
+      <div class="dv-strip" style="gap:5px;flex-wrap:wrap;padding:6px 12px;">
+        <span style="font-size:10.5px;font-weight:700;color:var(--text-sec);margin-right:2px;">Quick Presets:</span>
+        <button type="button" class="oa-hdr-chip" data-hdr="formatted" title='Prefer: odata.include-annotations="*"'>Formatted Values</button>
+        <button type="button" class="oa-hdr-chip" data-hdr="return" title="Prefer: return=representation">Return Record</button>
+        <button type="button" class="oa-hdr-chip" data-hdr="pagesize" title="Prefer: odata.maxpagesize=50">Page Size (50)</button>
+        <button type="button" class="oa-hdr-chip" data-hdr="ifmatch" title="If-Match: * (prevent accidental create on PATCH)">If-Match: *</button>
+        <button type="button" class="oa-hdr-chip" data-hdr="ifnone" title="If-None-Match: * (prevent overwrite on PUT)">If-None-Match: *</button>
+        <button type="button" class="oa-hdr-chip" data-hdr="caller" title="MSCRMCallerID: impersonate user GUID">MSCRMCallerID</button>
+      </div>
+      <textarea id="odata-headers" class="oa-code-area" spellcheck="false">{
   "Prefer": "odata.include-annotations=\"*\""
 }</textarea>
+    </div>
+
+    <div class="oa-tab-pane" id="req-pane-body">
+      <div class="dv-strip" style="gap:6px;flex-wrap:wrap;padding:5px 12px;">
+        <span style="font-size:11px;font-weight:700;color:var(--text-sec);">Insert Field:</span>
+        <input type="text" id="b-body-field" list="oa-body-attr-list" placeholder="Pick table in Builder first…" style="width:230px;font-family:var(--dv-mono);" disabled>
+        <datalist id="oa-body-attr-list"></datalist>
+        <button type="button" class="dv-btn dv-btn-sm" id="b-body-insert" disabled>+ Insert</button>
+        <span id="b-body-hint" style="font-size:11px;color:var(--text-muted);"></span>
       </div>
-      <div class="oa-col">
-        <div class="dv-strip" style="font-size:11px;font-weight:700;color:var(--text-sec);">Request Body (JSON — POST / PATCH / PUT)</div>
-        <textarea id="odata-body" class="oa-code-area" spellcheck="false" placeholder="{&#10;  &quot;name&quot;: &quot;Contoso Ltd&quot;&#10;}"></textarea>
-      </div>
+      <div class="oa-note" id="body-method-note" style="display:none;">Body is ignored for <code>GET</code> / <code>DELETE</code> requests. Switch method to <code>POST</code>, <code>PATCH</code>, or <code>PUT</code> to send JSON.</div>
+      <textarea id="odata-body" class="oa-code-area" spellcheck="false" placeholder="{&#10;  &quot;name&quot;: &quot;Contoso Ltd&quot;&#10;}"></textarea>
     </div>
   </div>
 
   <div class="dv-toolbar" id="results-toolbar" style="padding:6px 14px;">
     <div class="dv-seg-group">
-      <button class="dv-seg-btn active" data-view="table">Table</button>
-      <button class="dv-seg-btn" data-view="json">JSON</button>
-      <button class="dv-seg-btn" data-view="code">Code Snippets</button>
+      <button type="button" class="dv-seg-btn active" data-view="table">Table</button>
+      <button type="button" class="dv-seg-btn" data-view="json">JSON</button>
+      <button type="button" class="dv-seg-btn" data-view="headers">Headers</button>
+      <button type="button" class="dv-seg-btn" data-view="code">Code Snippets</button>
     </div>
     <span class="dv-badge dv-b-info" id="res-count-badge">0 rows</span>
     <input type="text" id="res-filter" placeholder="Filter rows…" style="width:180px;">
-    <button class="dv-btn" id="btn-next-page" style="display:none;">Next Page →</button>
+    <button type="button" class="dv-btn" id="btn-next-page" style="display:none;">Next Page →</button>
     <div class="dv-spacer"></div>
-    <button class="dv-btn" id="btn-copy-json" disabled>📋 Copy JSON</button>
-    <button class="dv-btn" id="btn-export-csv" disabled>📥 Export CSV</button>
+    <button type="button" class="dv-btn" id="btn-copy-json" disabled>📋 Copy JSON</button>
+    <button type="button" class="dv-btn" id="btn-export-csv" disabled>📥 Export CSV</button>
     <button type="button" class="dv-btn dv-btn-sm" id="btn-expand-results" title="Expand Results pane">⤢ Expand</button>
   </div>
 
   <div class="dv-scroll" id="results-body">
-    <div class="dv-empty">Enter an OData Web API path above and press <strong>Execute (Ctrl+Enter)</strong>.</div>
+    <div class="dv-empty">Use the <strong>Query Builder</strong> above or type an OData path, then press <strong>Execute (Ctrl+Enter)</strong>.</div>
   </div>
 
   <footer class="dv-footer">
     <span class="dv-pill" id="tel-pill">Ready</span>
-    <span id="tel-msg" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:480px;font-family:monospace;">—</span>
+    <span id="tel-msg" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:480px;font-family:var(--dv-mono);">—</span>
     <div class="dv-spacer"></div>
     <span id="tel-store">Storage: —</span>
   </footer>
+
+  <div class="dv-overlay" id="saved-modal">
+    <div class="dv-modal" style="width:560px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <strong>💾 Save &amp; Manage Requests</strong>
+        <button type="button" class="dv-btn dv-btn-sm" id="sm-close">✕</button>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <input type="text" id="sm-name" placeholder="Request name (e.g. Active Accounts w/ Owner)…" style="flex:1;">
+        <button type="button" class="dv-btn dv-btn-primary" id="sm-save-btn">Save Current</button>
+      </div>
+      <div id="sm-list" style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto;"></div>
+    </div>
+  </div>
 
   <script>
     'use strict';
@@ -103,7 +242,16 @@
     const HOST_ORIGIN = window.location.origin;
     let context = null, store = null, splitCtrl = null;
     let activeView = 'table';
-    let lastRows = [], lastRawJson = null, nextPageInfo = null, history = [];
+    let lastRows = [], lastRawJson = null, lastResponse = null, nextPageInfo = null;
+    let history = [], savedRequests = [];
+
+    let entityMap = new Map();       // logicalName.toLowerCase() -> { logicalName, entitySetName, displayName, primaryId, primaryName }
+    let entityBySet = new Map();     // entitySetName.toLowerCase() -> entry
+    const metaCache = new Map();     // logicalName.toLowerCase() -> { attrs: [], navs: [], navByAttr: Map }
+    let currentEntity = null;
+    let selectCols = [];
+    let filterRows = [];
+    let _syncLock = false;
 
     const ODATA_PRESETS = {
       'WhoAmI': { method: 'GET', path: '/WhoAmI', body: '' },
@@ -114,73 +262,507 @@
       'Create Account (POST)': { method: 'POST', path: '/accounts', body: '{\n  "name": "Contoso Demo"\n}' }
     };
 
+    const $ = id => document.getElementById(id);
+
     window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
 
     window.addEventListener('message', e => {
       if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
       const { type, payload } = e.data;
-      if (type === 'CONTEXT_INIT') { context = payload; DV.ui?.attachCodeEditor?.(document.getElementById('odata-headers'), { lang: 'json' }); DV.ui?.attachCodeEditor?.(document.getElementById('odata-body'), { lang: 'json' }); onContextReady(); }
+      if (type === 'CONTEXT_INIT') {
+        context = payload;
+        DV.ui?.attachCodeEditor?.($('odata-headers'), { lang: 'json' });
+        DV.ui?.attachCodeEditor?.($('odata-body'), { lang: 'json' });
+        onContextReady();
+      }
       if (type === 'TOOL_LAUNCH' && payload?.odataPath) applyLaunchOData(payload);
     });
 
+    function stripApiPrefix(raw) {
+      let s = String(raw || '').trim();
+      const m = s.match(/^https?:\/\/[^/]+\/api\/data\/v[\d.]+\/(.*)$/i);
+      if (m) s = '/' + m[1];
+      if (s && !s.startsWith('/')) s = '/' + s;
+      return s;
+    }
+
     function applyLaunchOData(payload) {
-      if (payload.method) document.getElementById('odata-method').value = payload.method;
-      if (payload.odataPath) document.getElementById('odata-path').value = payload.odataPath;
+      if (payload.method) $('odata-method').value = payload.method;
+      if (payload.odataPath) $('odata-path').value = stripApiPrefix(payload.odataPath);
       if (payload.body !== undefined) {
-        document.getElementById('odata-body').value = typeof payload.body === 'string'
+        $('odata-body').value = typeof payload.body === 'string'
           ? payload.body : JSON.stringify(payload.body, null, 2);
       }
       if (payload.headers && typeof payload.headers === 'object') {
-        document.getElementById('odata-headers').value = JSON.stringify(payload.headers, null, 2);
+        $('odata-headers').value = JSON.stringify(payload.headers, null, 2);
       }
+      syncHeaderChipsFromJson();
+      updateReqIndicators();
+      parseUrlIntoBuilder();
     }
 
     function populatePresets() {
-      const sel = document.getElementById('preset-select');
-      sel.innerHTML = '<option value="">Load Preset…</option>';
-      for (const k of Object.keys(ODATA_PRESETS)) {
-        const opt = document.createElement('option');
-        opt.value = k; opt.textContent = k;
-        sel.appendChild(opt);
+      const sel = $('preset-select');
+      let html = '<option value="">Load Preset…</option>';
+      if (savedRequests.length) {
+        html += '<optgroup label="Saved Requests">' +
+          savedRequests.map((s, i) => `<option value="saved:${i}">★ ${DV.esc(s.name)}</option>`).join('') +
+          '</optgroup>';
       }
+      html += '<optgroup label="Built-in Presets">' +
+        Object.keys(ODATA_PRESETS).map(k => `<option value="builtin:${DV.esc(k)}">${DV.esc(k)}</option>`).join('') +
+        '</optgroup>';
+      sel.innerHTML = html;
+    }
+
+    function updateReqIndicators() {
+      const method = $('odata-method').value;
+      const isNoBody = method === 'GET' || method === 'DELETE';
+      $('tab-btn-body').classList.toggle('muted', isNoBody);
+      $('body-method-note').style.display = isNoBody ? 'block' : 'none';
+      $('dot-headers').classList.toggle('on', Boolean($('odata-headers').value.trim() && $('odata-headers').value.trim() !== '{}'));
+      $('dot-body').classList.toggle('on', Boolean($('odata-body').value.trim() && !isNoBody));
+    }
+
+    function switchReqTab(tab) {
+      document.querySelectorAll('.oa-req-tab').forEach(b => b.classList.toggle('active', b.dataset.reqtab === tab));
+      document.querySelectorAll('.oa-tab-pane').forEach(p => p.classList.toggle('active', p.id === `req-pane-${tab}`));
+      if (tab === 'headers') $('odata-headers')._dvCodeEditor?.sync?.();
+      if (tab === 'body') $('odata-body')._dvCodeEditor?.sync?.();
+    }
+
+    async function loadEntityList() {
+      if (!DV.getEntityMap) { $('meta-status').textContent = 'Metadata unavailable'; return; }
+      try {
+        entityMap = await DV.getEntityMap();
+        entityBySet.clear();
+        const opts = [];
+        for (const e of entityMap.values()) {
+          entityBySet.set(e.entitySetName.toLowerCase(), e);
+          opts.push(`<option value="${DV.esc(e.entitySetName)}">${DV.esc(e.displayName)} (${DV.esc(e.logicalName)})</option>`);
+        }
+        $('oa-entity-list').innerHTML = opts.sort().join('');
+        $('meta-status').textContent = `${entityMap.size} tables ready`;
+        parseUrlIntoBuilder();
+      } catch {
+        $('meta-status').textContent = 'Could not load tables';
+      }
+    }
+
+    function resolveEntityFromInput(val) {
+      const key = String(val || '').trim().toLowerCase();
+      if (!key) return null;
+      return entityBySet.get(key) || entityMap.get(key) || null;
+    }
+
+    async function ensureEntityMetadata(ent) {
+      if (!ent) return null;
+      const key = ent.logicalName.toLowerCase();
+      if (metaCache.has(key)) return metaCache.get(key);
+      $('b-attr-status').textContent = 'Loading columns…';
+      try {
+        const [attrRes, relRes, oneRes] = await Promise.all([
+          DV.fetch(`/EntityDefinitions(LogicalName='${encodeURIComponent(ent.logicalName)}')/Attributes?$select=LogicalName,SchemaName,AttributeType,DisplayName,IsValidForRead,IsValidForCreate,IsValidForUpdate`),
+          DV.fetch(`/EntityDefinitions(LogicalName='${encodeURIComponent(ent.logicalName)}')/ManyToOneRelationships?$select=ReferencingAttribute,ReferencingEntityNavigationPropertyName,ReferencedEntity`).catch(() => ({ value: [] })),
+          DV.fetch(`/EntityDefinitions(LogicalName='${encodeURIComponent(ent.logicalName)}')/OneToManyRelationships?$select=ReferencingEntityNavigationPropertyName,ReferencedEntityNavigationPropertyName,ReferencingEntity`).catch(() => ({ value: [] }))
+        ]);
+        const navByAttr = new Map();
+        const navs = [];
+        for (const r of (relRes?.value || [])) {
+          if (r.ReferencingAttribute && r.ReferencingEntityNavigationPropertyName) {
+            navByAttr.set(r.ReferencingAttribute.toLowerCase(), {
+              navProp: r.ReferencingEntityNavigationPropertyName,
+              targetLogical: r.ReferencedEntity || ''
+            });
+            navs.push({ name: r.ReferencingEntityNavigationPropertyName, kind: 'N:1', target: r.ReferencedEntity || '' });
+          }
+        }
+        for (const r of (oneRes?.value || [])) {
+          if (r.ReferencedEntityNavigationPropertyName) {
+            navs.push({ name: r.ReferencedEntityNavigationPropertyName, kind: '1:N', target: r.ReferencingEntity || '' });
+          }
+        }
+        const attrs = (attrRes?.value || [])
+          .filter(a => a.LogicalName && !a.LogicalName.endsWith('_base') && a.IsValidForRead !== false)
+          .map(a => ({
+            logicalName: a.LogicalName,
+            schemaName: a.SchemaName || a.LogicalName,
+            type: a.AttributeType || 'String',
+            displayName: a.DisplayName?.UserLocalizedLabel?.Label || a.LogicalName,
+            canWrite: a.IsValidForCreate !== false || a.IsValidForUpdate !== false
+          }))
+          .sort((a, b) => a.logicalName.localeCompare(b.logicalName));
+
+        const entry = { attrs, navs: navs.sort((a, b) => a.name.localeCompare(b.name)), navByAttr };
+        metaCache.set(key, entry);
+        $('b-attr-status').textContent = `${attrs.length} cols`;
+        return entry;
+      } catch {
+        $('b-attr-status').textContent = 'Metadata failed';
+        return null;
+      }
+    }
+
+    async function selectBuilderEntity(ent) {
+      currentEntity = ent || null;
+      const enabled = Boolean(currentEntity);
+      $('b-select-pick').disabled = !enabled;
+      $('b-select-add').disabled = !enabled;
+      $('b-expand-nav').disabled = !enabled;
+      $('b-body-field').disabled = !enabled;
+      $('b-body-insert').disabled = !enabled;
+      if (!currentEntity) {
+        $('oa-attr-list').innerHTML = '';
+        $('oa-nav-list').innerHTML = '';
+        $('oa-body-attr-list').innerHTML = '';
+        $('b-attr-status').textContent = '';
+        return;
+      }
+      const meta = await ensureEntityMetadata(currentEntity);
+      if (!meta || currentEntity?.logicalName !== ent.logicalName) return;
+      $('oa-attr-list').innerHTML = meta.attrs.map(a => {
+        const isLookup = a.type === 'Lookup' || a.type === 'Customer' || a.type === 'Owner';
+        const selVal = isLookup ? `_${a.logicalName}_value` : a.logicalName;
+        return `<option value="${DV.esc(selVal)}">${DV.esc(a.displayName)} (${DV.esc(a.type)})</option>`;
+      }).join('');
+      $('oa-body-attr-list').innerHTML = meta.attrs.filter(a => a.canWrite).map(a =>
+        `<option value="${DV.esc(a.logicalName)}">${DV.esc(a.displayName)} (${DV.esc(a.type)})</option>`
+      ).join('');
+      $('oa-nav-list').innerHTML = meta.navs.map(n =>
+        `<option value="${DV.esc(n.name)}">${DV.esc(n.kind)} → ${DV.esc(n.target)}</option>`
+      ).join('');
+      $('b-body-field').placeholder = `Search ${currentEntity.logicalName} field to insert…`;
+    }
+
+    function renderSelectChips() {
+      $('b-select-chips').innerHTML = selectCols.map((c, i) =>
+        `<span class="oa-chip">${DV.esc(c)}<button type="button" data-rm-sel="${i}" title="Remove">×</button></span>`
+      ).join('');
+      $('b-select-chips').querySelectorAll('[data-rm-sel]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectCols.splice(Number(btn.dataset.rmSel), 1);
+          renderSelectChips();
+          buildUrlFromBuilder();
+        });
+      });
+    }
+
+    function formatFilterVal(raw, attrType) {
+      const v = String(raw ?? '').trim();
+      if (!v) return "''";
+      if (/^(true|false|null)$/i.test(v)) return v.toLowerCase();
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)) return v;
+      if (['Integer', 'BigInt', 'Decimal', 'Double', 'Money', 'Picklist', 'State', 'Status'].includes(attrType) && /^-?\d+(?:\.\d+)?$/.test(v)) return v;
+      return `'${v.replace(/'/g, "''")}'`;
+    }
+
+    function compileFilterExpression() {
+      const raw = $('b-filter-raw').value.trim();
+      if (!filterRows.length) return raw;
+      const meta = currentEntity ? metaCache.get(currentEntity.logicalName.toLowerCase()) : null;
+      const parts = [];
+      filterRows.forEach((r, idx) => {
+        if (!r.attr) return;
+        const baseName = r.attr.replace(/^_|_value$/g, '');
+        const aMeta = meta?.attrs?.find(a => a.logicalName === baseName);
+        const aType = aMeta?.type || 'String';
+        let clause = '';
+        if (r.op === 'eq null' || r.op === 'ne null') clause = `${r.attr} ${r.op}`;
+        else if (r.op === 'contains' || r.op === 'startswith' || r.op === 'endswith') clause = `${r.op}(${r.attr},${formatFilterVal(r.val, 'String')})`;
+        else clause = `${r.attr} ${r.op} ${formatFilterVal(r.val, aType)}`;
+        if (idx > 0) parts.push(r.join || 'and');
+        parts.push(clause);
+      });
+      return parts.join(' ');
+    }
+
+    function renderFilterRows() {
+      $('b-filter-rows').innerHTML = filterRows.map((r, i) => `
+        <div class="oa-filter-row">
+          ${i > 0 ? `<select data-fi="${i}" data-fk="join" style="width:62px;"><option value="and"${r.join === 'and' ? ' selected' : ''}>and</option><option value="or"${r.join === 'or' ? ' selected' : ''}>or</option></select>` : ''}
+          <input type="text" list="oa-attr-list" data-fi="${i}" data-fk="attr" value="${DV.esc(r.attr)}" placeholder="Attribute…" style="width:175px;font-family:var(--dv-mono);font-size:11px;">
+          <select data-fi="${i}" data-fk="op" style="width:112px;font-size:11px;">
+            ${['eq', 'ne', 'gt', 'ge', 'lt', 'le', 'contains', 'startswith', 'endswith', 'eq null', 'ne null'].map(op =>
+              `<option value="${op}"${r.op === op ? ' selected' : ''}>${op}</option>`).join('')}
+          </select>
+          ${r.op.endsWith('null') ? '' : `<input type="text" data-fi="${i}" data-fk="val" value="${DV.esc(r.val)}" placeholder="Value…" style="width:155px;font-size:11px;">`}
+          <button type="button" class="dv-btn dv-btn-sm" data-rm-fi="${i}" title="Remove">×</button>
+        </div>`).join('');
+
+      $('b-filter-rows').querySelectorAll('[data-fi]').forEach(el => {
+        const ev = el.tagName === 'INPUT' ? 'input' : 'change';
+        el.addEventListener(ev, () => {
+          const r = filterRows[Number(el.dataset.fi)];
+          if (!r) return;
+          r[el.dataset.fk] = el.value;
+          if (el.dataset.fk === 'op') renderFilterRows();
+          $('b-filter-raw').value = compileFilterExpression();
+          buildUrlFromBuilder();
+        });
+      });
+      $('b-filter-rows').querySelectorAll('[data-rm-fi]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          filterRows.splice(Number(btn.dataset.rmFi), 1);
+          renderFilterRows();
+          $('b-filter-raw').value = compileFilterExpression();
+          buildUrlFromBuilder();
+        });
+      });
+    }
+
+    function buildUrlFromBuilder() {
+      if (_syncLock) return;
+      const entRaw = $('b-entity').value.trim();
+      const ent = resolveEntityFromInput(entRaw);
+      const setOrRaw = ent ? ent.entitySetName : entRaw;
+      if (!setOrRaw) return;
+      const id = $('b-id').value.trim().replace(/[{}]/g, '');
+      let path = `/${setOrRaw}${id ? `(${id})` : ''}`;
+      const params = [];
+      if (selectCols.length) params.push(`$select=${selectCols.join(',')}`);
+      const flt = filterRows.length ? compileFilterExpression() : $('b-filter-raw').value.trim();
+      if (flt) params.push(`$filter=${flt}`);
+      const ordCol = $('b-order-col').value.trim();
+      if (ordCol) params.push(`$orderby=${ordCol} ${$('b-order-dir').value}`);
+      const top = $('b-top').value.trim();
+      if (top && !id) params.push(`$top=${top}`);
+      if ($('b-count').checked && !id) params.push('$count=true');
+      const expNav = $('b-expand-nav').value.trim();
+      if (expNav) {
+        const expSel = $('b-expand-sel').value.trim();
+        params.push(`$expand=${expNav}${expSel ? `($select=${expSel})` : ''}`);
+      }
+      _syncLock = true;
+      $('odata-path').value = params.length ? `${path}?${params.join('&')}` : path;
+      _syncLock = false;
+    }
+
+    function parseUrlIntoBuilder() {
+      if (_syncLock) return;
+      const raw = stripApiPrefix($('odata-path').value);
+      const qIdx = raw.indexOf('?');
+      const pathOnly = qIdx >= 0 ? raw.slice(0, qIdx) : raw;
+      const qs = qIdx >= 0 ? raw.slice(qIdx + 1) : '';
+      const pm = pathOnly.match(/^\/([A-Za-z0-9_]+)(?:\(([0-9a-fA-F-]{36})\))?$/);
+      if (!pm) return;
+      _syncLock = true;
+      try {
+        const setName = pm[1];
+        const guid = pm[2] || '';
+        $('b-entity').value = setName;
+        $('b-id').value = guid;
+        const p = new URLSearchParams(qs);
+        selectCols = (p.get('$select') || '').split(',').map(s => s.trim()).filter(Boolean);
+        renderSelectChips();
+        $('b-top').value = p.get('$top') || '';
+        $('b-count').checked = (p.get('$count') || '').toLowerCase() === 'true';
+        const ord = (p.get('$orderby') || '').trim();
+        if (ord) {
+          const om = ord.match(/^([^\s,]+)(?:\s+(asc|desc))?/i);
+          $('b-order-col').value = om ? om[1] : ord;
+          $('b-order-dir').value = om?.[2]?.toLowerCase() === 'desc' ? 'desc' : 'asc';
+        } else {
+          $('b-order-col').value = '';
+        }
+        const exp = (p.get('$expand') || '').trim();
+        const em = exp.match(/^([A-Za-z0-9_]+)(?:\(\$select=([^)]+)\))?/i);
+        $('b-expand-nav').value = em ? em[1] : '';
+        $('b-expand-sel').value = em?.[2] || '';
+        $('b-filter-raw').value = p.get('$filter') || '';
+        filterRows = [];
+        renderFilterRows();
+      } finally {
+        _syncLock = false;
+      }
+      const ent = resolveEntityFromInput(pm[1]);
+      if (ent && ent.logicalName !== currentEntity?.logicalName) selectBuilderEntity(ent);
+    }
+
+    function readHeadersObj() {
+      const txt = $('odata-headers').value.trim();
+      if (!txt) return {};
+      try { return JSON.parse(txt) || {}; } catch { return null; }
+    }
+
+    function getPreferTokens(hdrs) {
+      const key = Object.keys(hdrs).find(k => k.toLowerCase() === 'prefer');
+      const raw = key ? String(hdrs[key] || '') : '';
+      return { key: key || 'Prefer', tokens: raw.split(',').map(s => s.trim()).filter(Boolean) };
+    }
+
+    function syncHeaderChipsFromJson() {
+      const hdrs = readHeadersObj();
+      if (!hdrs) return;
+      const lowerKeys = Object.keys(hdrs).map(k => k.toLowerCase());
+      const { tokens } = getPreferTokens(hdrs);
+      const hasPrefer = prefix => tokens.some(t => t.toLowerCase().startsWith(prefix.toLowerCase()));
+      document.querySelectorAll('.oa-hdr-chip').forEach(ch => {
+        const k = ch.dataset.hdr;
+        let on = false;
+        if (k === 'formatted') on = hasPrefer('odata.include-annotations');
+        else if (k === 'return') on = hasPrefer('return=representation');
+        else if (k === 'pagesize') on = hasPrefer('odata.maxpagesize');
+        else if (k === 'ifmatch') on = lowerKeys.includes('if-match');
+        else if (k === 'ifnone') on = lowerKeys.includes('if-none-match');
+        else if (k === 'caller') on = lowerKeys.includes('mscrmcallerid');
+        ch.classList.toggle('on', on);
+      });
+    }
+
+    function toggleHeaderPreset(kind) {
+      const hdrs = readHeadersObj();
+      if (!hdrs) { DV.notify('Fix invalid JSON in Headers before using preset chips.', 'warning'); return; }
+      const { key: pKey, tokens } = getPreferTokens(hdrs);
+      const setPrefer = next => {
+        if (next.length) hdrs[pKey] = next.join(', ');
+        else delete hdrs[pKey];
+      };
+      const togglePreferTok = (prefix, full) => {
+        const idx = tokens.findIndex(t => t.toLowerCase().startsWith(prefix.toLowerCase()));
+        if (idx >= 0) tokens.splice(idx, 1);
+        else tokens.push(full);
+        setPrefer(tokens);
+      };
+      if (kind === 'formatted') togglePreferTok('odata.include-annotations', 'odata.include-annotations="*"');
+      else if (kind === 'return') togglePreferTok('return=', 'return=representation');
+      else if (kind === 'pagesize') togglePreferTok('odata.maxpagesize', 'odata.maxpagesize=50');
+      else if (kind === 'ifmatch') {
+        const ek = Object.keys(hdrs).find(k => k.toLowerCase() === 'if-match');
+        if (ek) delete hdrs[ek]; else hdrs['If-Match'] = '*';
+      } else if (kind === 'ifnone') {
+        const ek = Object.keys(hdrs).find(k => k.toLowerCase() === 'if-none-match');
+        if (ek) delete hdrs[ek]; else hdrs['If-None-Match'] = '*';
+      } else if (kind === 'caller') {
+        const ek = Object.keys(hdrs).find(k => k.toLowerCase() === 'mscrmcallerid');
+        if (ek) delete hdrs[ek]; else hdrs['MSCRMCallerID'] = '00000000-0000-0000-0000-000000000000';
+      }
+      $('odata-headers').value = JSON.stringify(hdrs, null, 2);
+      syncHeaderChipsFromJson();
+      updateReqIndicators();
+    }
+
+    async function insertBodyField() {
+      if (!currentEntity) return;
+      const fieldName = $('b-body-field').value.trim();
+      if (!fieldName) return;
+      const meta = await ensureEntityMetadata(currentEntity);
+      const a = meta?.attrs?.find(x => x.logicalName.toLowerCase() === fieldName.toLowerCase());
+      if (!a) { DV.notify(`Attribute "${fieldName}" not found on ${currentEntity.logicalName}.`, 'warning'); return; }
+
+      let obj = {};
+      const txt = $('odata-body').value.trim();
+      if (txt) {
+        try { obj = JSON.parse(txt); } catch { DV.notify('Fix invalid JSON in Body before inserting a field.', 'warning'); return; }
+      }
+      const isLookup = a.type === 'Lookup' || a.type === 'Customer' || a.type === 'Owner';
+      if (isLookup) {
+        const nav = meta.navByAttr.get(a.logicalName.toLowerCase());
+        const navName = nav?.navProp || a.schemaName;
+        const targetEnt = nav?.targetLogical ? entityMap.get(nav.targetLogical.toLowerCase()) : null;
+        const targetSet = targetEnt ? targetEnt.entitySetName : (nav?.targetLogical ? `${nav.targetLogical}s` : 'accounts');
+        obj[`${navName}@odata.bind`] = `/${targetSet}(00000000-0000-0000-0000-000000000000)`;
+        $('b-body-hint').textContent = `Inserted ${navName}@odata.bind`;
+      } else if (a.type === 'Boolean') {
+        obj[a.logicalName] = true;
+        $('b-body-hint').textContent = 'Boolean value';
+      } else if (['Integer', 'BigInt', 'Decimal', 'Double', 'Money', 'Picklist', 'State', 'Status'].includes(a.type)) {
+        obj[a.logicalName] = 0;
+        $('b-body-hint').textContent = `${a.type} value`;
+      } else if (a.type === 'DateTime') {
+        obj[a.logicalName] = new Date().toISOString();
+        $('b-body-hint').textContent = 'ISO-8601 DateTime';
+      } else {
+        obj[a.logicalName] = '';
+        $('b-body-hint').textContent = `${a.type} value`;
+      }
+      $('odata-body').value = JSON.stringify(obj, null, 2);
+      $('b-body-field').value = '';
+      updateReqIndicators();
+    }
+
+    function openSavedModal() {
+      const m = $('saved-modal');
+      $('sm-name').value = '';
+      renderSavedModalList();
+      m.classList.add('open');
+      $('sm-name').focus();
+    }
+
+    function renderSavedModalList() {
+      const box = $('sm-list');
+      if (!savedRequests.length) {
+        box.innerHTML = '<div style="font-size:12px;color:var(--text-muted);padding:10px;text-align:center;">No saved requests yet. Enter a name above to save the current request.</div>';
+        return;
+      }
+      box.innerHTML = savedRequests.map((s, i) => `
+        <div class="oa-saved-item">
+          <span class="dv-badge dv-b-info">${DV.esc(s.method)}</span>
+          <div style="flex:1;min-width:0;">
+            <div style="font-weight:600;font-size:12px;">${DV.esc(s.name)}</div>
+            <div style="font-size:10.5px;color:var(--text-muted);font-family:var(--dv-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${DV.esc(s.path)}</div>
+          </div>
+          <button type="button" class="dv-btn dv-btn-sm" data-sm-load="${i}">Load</button>
+          <button type="button" class="dv-btn dv-btn-sm dv-btn-danger" data-sm-del="${i}">Delete</button>
+        </div>`).join('');
+      box.querySelectorAll('[data-sm-load]').forEach(b => b.addEventListener('click', () => {
+        const s = savedRequests[Number(b.dataset.smLoad)];
+        if (!s) return;
+        applyLaunchOData({ method: s.method, odataPath: s.path, body: s.body, headers: s.headers ? safeParseJson(s.headers) : undefined });
+        $('saved-modal').classList.remove('open');
+      }));
+      box.querySelectorAll('[data-sm-del]').forEach(b => b.addEventListener('click', () => {
+        savedRequests.splice(Number(b.dataset.smDel), 1);
+        store?.set?.('savedRequests', savedRequests);
+        populatePresets();
+        renderSavedModalList();
+      }));
+    }
+
+    function safeParseJson(s) {
+      try { return JSON.parse(s); } catch { return undefined; }
     }
 
     async function onContextReady() {
       store = DV.store('webapi-playground');
-      document.getElementById('tel-store').textContent = `Storage: ${store.type}`;
-      document.getElementById('api-version-lbl').textContent = `/api/data/v${context.apiVersion}`;
-      document.getElementById('btn-run').disabled = false;
+      $('tel-store').textContent = `Storage: ${store.type}`;
+      $('api-version-lbl').textContent = `/api/data/v${context.apiVersion}`;
+      $('btn-run').disabled = false;
 
       history = store.get('history', []) || [];
+      savedRequests = store.get('savedRequests', []) || [];
       renderHistoryDropdown();
       populatePresets();
-      splitCtrl = DV.ui?.initSplitPane?.(document.getElementById('pane-odata'), document.getElementById('results-body'), {
+      splitCtrl = DV.ui?.initSplitPane?.($('pane-odata'), $('results-body'), {
         store,
-        bottomHideEls: [document.getElementById('results-toolbar')],
-        topExpandBtn: document.getElementById('btn-expand-query'),
-        bottomExpandBtn: document.getElementById('btn-expand-results')
+        bottomHideEls: [$('results-toolbar')],
+        topExpandBtn: $('btn-expand-query'),
+        bottomExpandBtn: $('btn-expand-results')
       }) || null;
 
       const lastOData = store.get('lastOData');
       if (lastOData) {
-        document.getElementById('odata-method').value = lastOData.method || 'GET';
-        document.getElementById('odata-path').value = lastOData.path || '/WhoAmI';
-        document.getElementById('odata-body').value = lastOData.body || '';
-        if (lastOData.headers) document.getElementById('odata-headers').value = lastOData.headers;
+        $('odata-method').value = lastOData.method || 'GET';
+        $('odata-path').value = stripApiPrefix(lastOData.path || '/WhoAmI');
+        $('odata-body').value = lastOData.body || '';
+        if (lastOData.headers) $('odata-headers').value = lastOData.headers;
       }
       if (context.launchData?.odataPath) applyLaunchOData(context.launchData);
+      syncHeaderChipsFromJson();
+      updateReqIndicators();
+      await loadEntityList();
     }
 
     async function executeQuery(isNextPage = false) {
       if (!context || !window.DV) return;
       if (splitCtrl?.getMode?.() === 'top') splitCtrl.setMode('split');
-      const btn = document.getElementById('btn-run');
+      const btn = $('btn-run');
       btn.disabled = true; btn.textContent = '⏳ Running…';
       try {
         await executeOData(isNextPage);
       } catch (err) {
-        document.getElementById('results-body').innerHTML = DV.ui.error(err.message);
-        document.getElementById('res-count-badge').textContent = 'Error';
+        $('results-body').innerHTML = DV.ui.error(err.message);
+        $('res-count-badge').textContent = 'Error';
+        lastResponse = DV.getLastResponse?.() || null;
         DV.notify(err.message, 'error');
       } finally {
         btn.disabled = false; btn.textContent = '▶ Execute (Ctrl+Enter)';
@@ -188,21 +770,23 @@
     }
 
     async function executeOData(isNextPage) {
-      const method = document.getElementById('odata-method').value;
+      const method = $('odata-method').value;
       const apiPrefix = `${context.environmentUrl}/api/data/v${context.apiVersion}`;
+      const cleaned = stripApiPrefix($('odata-path').value);
+      if (!isNextPage && cleaned) $('odata-path').value = cleaned;
       let path = isNextPage && nextPageInfo?.nextLink
         ? nextPageInfo.nextLink.replace(apiPrefix, '')
-        : document.getElementById('odata-path').value.trim();
+        : cleaned;
       if (!path) throw new Error('OData path cannot be empty.');
       if (!path.startsWith('/')) path = '/' + path;
 
       let customHeaders = {};
-      const hdrText = document.getElementById('odata-headers').value.trim();
+      const hdrText = $('odata-headers').value.trim();
       if (hdrText) {
         try { customHeaders = JSON.parse(hdrText); } catch { throw new Error('Request Headers must be valid JSON.'); }
       }
       let body = null;
-      const bodyText = document.getElementById('odata-body').value.trim();
+      const bodyText = $('odata-body').value.trim();
       if (method !== 'GET' && method !== 'DELETE' && bodyText) {
         try { JSON.parse(bodyText); body = bodyText; } catch { throw new Error('Request Body must be valid JSON.'); }
       }
@@ -212,6 +796,7 @@
       }
 
       const json = await DV.fetch(path, { method, headers: customHeaders, body });
+      lastResponse = DV.getLastResponse?.() || null;
       nextPageInfo = json && json['@odata.nextLink'] ? { nextLink: json['@odata.nextLink'] } : null;
       handleResultData(json, `${method} ${path.split('?')[0]}`);
     }
@@ -222,27 +807,41 @@
       lastRows = Array.isArray(normalized.value)
         ? normalized.value
         : (typeof normalized === 'object' && Object.keys(normalized).length ? [normalized] : []);
-      document.getElementById('btn-next-page').style.display = nextPageInfo ? 'inline-flex' : 'none';
-      document.getElementById('btn-copy-json').disabled = !lastRawJson;
-      document.getElementById('btn-export-csv').disabled = !lastRows.length;
+      $('btn-next-page').style.display = nextPageInfo ? 'inline-flex' : 'none';
+      $('btn-copy-json').disabled = !lastRawJson;
+      $('btn-export-csv').disabled = !lastRows.length;
       DV.setTitle(`Web API — ${lastRows.length} rows (${label})`);
       renderActiveView(true);
     }
 
+    function renderResponseHeaders(container) {
+      const hdrs = lastResponse?.headers || {};
+      const keys = Object.keys(hdrs);
+      if (!keys.length) {
+        container.innerHTML = DV.ui.empty('No response headers recorded yet. Execute a request to inspect status, OData-EntityId, ETag, and rate-limit headers.');
+        return;
+      }
+      const hiRe = /^(odata-entityid|etag|req_id|x-ms-ratelimit|preference-applied|x-ms-service-request-id)/i;
+      container.innerHTML = `<table class="oa-hdr-tbl"><thead><tr><th style="width:32%;">Header</th><th>Value</th></tr></thead><tbody>` +
+        keys.sort().map(k => `<tr class="${hiRe.test(k) ? 'hi' : ''}"><td>${DV.esc(k)}</td><td>${DV.esc(String(hdrs[k]))}</td></tr>`).join('') +
+        '</tbody></table>';
+    }
+
     function renderActiveView(resetGridState = false) {
-      const container = document.getElementById('results-body');
-      const filter = document.getElementById('res-filter').value.trim().toLowerCase();
+      const container = $('results-body');
+      const filter = $('res-filter').value.trim().toLowerCase();
       if (activeView === 'code') { renderCodeSnippets(container); return; }
+      if (activeView === 'headers') { renderResponseHeaders(container); return; }
       if (!lastRawJson) { container.innerHTML = DV.ui.empty('No results yet. Execute an OData Web API request to inspect data.'); return; }
       if (activeView === 'json') {
-        document.getElementById('res-count-badge').textContent = `${lastRows.length} rows`;
+        $('res-count-badge').textContent = `${lastRows.length} rows`;
         const jStr = JSON.stringify(lastRawJson, null, 2);
         container.innerHTML = `<pre class="dv-code" style="border:none;border-radius:0;padding:12px 14px;">${DV.ui?.highlightCode ? DV.ui.highlightCode(jStr, 'json') : DV.esc(jStr)}</pre>`;
         return;
       }
 
       const filteredRows = !filter ? lastRows : lastRows.filter(r => JSON.stringify(r).toLowerCase().includes(filter));
-      document.getElementById('res-count-badge').textContent = `${filteredRows.length} rows${nextPageInfo ? ' (more)' : ''}`;
+      $('res-count-badge').textContent = `${filteredRows.length} rows${nextPageInfo ? ' (more)' : ''}`;
       DV.ui.renderGrid(container, filteredRows, {
         emptyMessage: 'Request succeeded with 0 matching rows.',
         rawFallback: lastRawJson,
@@ -252,18 +851,37 @@
 
     function renderCodeSnippets(container) {
       const baseUrl = `${context.environmentUrl}/api/data/v${context.apiVersion}`;
-      const method = document.getElementById('odata-method').value;
-      const rawPath = document.getElementById('odata-path').value.trim();
-      const relPath = rawPath.startsWith('/') ? rawPath : '/' + rawPath;
-      const body = document.getElementById('odata-body').value.trim();
+      const method = $('odata-method').value;
+      const relPath = stripApiPrefix($('odata-path').value) || '/';
+      const fullUrl = `${baseUrl}${relPath}`;
+      const body = $('odata-body').value.trim();
       const hasBody = method !== 'GET' && method !== 'DELETE' && body;
+      const customHdrs = readHeadersObj() || {};
+      const mergedHeaders = {
+        'OData-MaxVersion': '4.0',
+        'OData-Version': '4.0',
+        Accept: 'application/json',
+        ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+        ...customHdrs
+      };
 
-      const jsSnippet = `// 1. JavaScript Fetch API\nconst res = await fetch("${baseUrl}${relPath}", {\n  method: "${method}",\n  headers: { "OData-MaxVersion": "4.0", "OData-Version": "4.0", "Accept": "application/json", "Content-Type": "application/json" }${hasBody ? `,\n  body: JSON.stringify(${body})` : ''}\n});\nconst data = res.status === 204 ? null : await res.json();`;
-      const csMethod = method === 'GET' ? 'HttpMethod.Get' : method === 'POST' ? 'HttpMethod.Post' : method === 'DELETE' ? 'HttpMethod.Delete' : `HttpMethod.Patch`;
-      const csSnippet = `// 2. C# HttpClient (.NET)\nusing var req = new HttpRequestMessage(${csMethod}, "${baseUrl}${relPath}");\nreq.Headers.Add("OData-MaxVersion", "4.0");\nreq.Headers.Add("OData-Version", "4.0");\nreq.Headers.Add("Prefer", "odata.include-annotations=\\"*\\"");${hasBody ? `\nreq.Content = new StringContent(${JSON.stringify(body)}, Encoding.UTF8, "application/json");` : ''}\nusing var resp = await httpClient.SendAsync(req);\nvar json = await resp.Content.ReadAsStringAsync();`;
+      const jsSnippet = `// 1. JavaScript Fetch API\nconst res = await fetch(${JSON.stringify(fullUrl)}, {\n  method: "${method}",\n  headers: ${JSON.stringify(mergedHeaders, null, 2).replace(/\n/g, '\n  ')}${hasBody ? `,\n  body: JSON.stringify(${body})` : ''}\n});\nconst data = res.status === 204 ? null : await res.json();`;
 
-      const snStr = jsSnippet + '\n\n' + csSnippet;
-      container.innerHTML = `<pre class="dv-code" style="border:none;padding:12px 14px;">${DV.ui?.highlightCode ? DV.ui.highlightCode(snStr, 'js') : DV.esc(snStr)}</pre>`;
+      const csMethodMap = { GET: 'HttpMethod.Get', POST: 'HttpMethod.Post', PATCH: 'HttpMethod.Patch', PUT: 'HttpMethod.Put', DELETE: 'HttpMethod.Delete' };
+      const csMethod = csMethodMap[method] || 'HttpMethod.Get';
+      const csHdrLines = Object.entries(mergedHeaders)
+        .filter(([k]) => k.toLowerCase() !== 'content-type')
+        .map(([k, v]) => `req.Headers.Add(${JSON.stringify(k)}, ${JSON.stringify(String(v))});`)
+        .join('\n');
+      const csSnippet = `// 2. C# HttpClient (.NET)\nusing var req = new HttpRequestMessage(${csMethod}, ${JSON.stringify(fullUrl)});\n${csHdrLines}${hasBody ? `\nreq.Content = new StringContent(${JSON.stringify(body)}, Encoding.UTF8, "application/json");` : ''}\nusing var resp = await httpClient.SendAsync(req);\nvar json = await resp.Content.ReadAsStringAsync();`;
+
+      const curlHdrs = Object.entries(mergedHeaders)
+        .map(([k, v]) => `  -H ${JSON.stringify(`${k}: ${v}`)}`)
+        .join(' \\\n');
+      const curlSnippet = `# 3. curl (replace <TOKEN> with az account get-access-token output)\ncurl -X ${method} ${JSON.stringify(fullUrl)} \\\n  -H "Authorization: Bearer <TOKEN>" \\\n${curlHdrs}${hasBody ? ` \\\n  -d '${body.replace(/'/g, "'\\''")}'` : ''}`;
+
+      const hl = (code, lang) => DV.ui?.highlightCode ? DV.ui.highlightCode(code, lang) : DV.esc(code);
+      container.innerHTML = `<pre class="dv-code" style="border:none;padding:12px 14px;">${hl(jsSnippet, 'js')}\n\n${hl(csSnippet, 'js')}\n\n${hl(curlSnippet, 'shell')}</pre>`;
     }
 
     function addHistory(label, data) {
@@ -275,7 +893,7 @@
     }
 
     function renderHistoryDropdown() {
-      const sel = document.getElementById('history-select');
+      const sel = $('history-select');
       sel.innerHTML = `<option value="">History (${history.length})</option>` +
         history.map((h, i) => `<option value="${i}">${DV.esc(h.label)} (${DV.esc(h.ts)})</option>`).join('');
     }
@@ -286,53 +904,124 @@
       renderActiveView();
     }));
 
-    document.getElementById('preset-select').addEventListener('change', e => {
-      const k = e.target.value; if (!k) return;
-      const p = ODATA_PRESETS[k];
-      document.getElementById('odata-method').value = p.method;
-      document.getElementById('odata-path').value = p.path;
-      document.getElementById('odata-body').value = p.body;
+    document.querySelectorAll('.oa-req-tab').forEach(btn => btn.addEventListener('click', () => switchReqTab(btn.dataset.reqtab)));
+    document.querySelectorAll('.oa-hdr-chip').forEach(btn => btn.addEventListener('click', () => toggleHeaderPreset(btn.dataset.hdr)));
+
+    $('odata-method').addEventListener('change', updateReqIndicators);
+    $('odata-headers').addEventListener('input', () => { syncHeaderChipsFromJson(); updateReqIndicators(); });
+    $('odata-body').addEventListener('input', updateReqIndicators);
+    $('odata-path').addEventListener('input', parseUrlIntoBuilder);
+    $('odata-path').addEventListener('blur', () => {
+      const cleaned = stripApiPrefix($('odata-path').value);
+      if (cleaned && cleaned !== $('odata-path').value) $('odata-path').value = cleaned;
+      parseUrlIntoBuilder();
+    });
+
+    $('b-entity').addEventListener('change', async () => {
+      const ent = resolveEntityFromInput($('b-entity').value);
+      if (ent) $('b-entity').value = ent.entitySetName;
+      selectCols = []; filterRows = [];
+      renderSelectChips(); renderFilterRows();
+      $('b-filter-raw').value = '';
+      $('b-expand-nav').value = ''; $('b-expand-sel').value = '';
+      buildUrlFromBuilder();
+      await selectBuilderEntity(ent);
+    });
+    ['b-id', 'b-top', 'b-count', 'b-order-col', 'b-order-dir', 'b-expand-nav', 'b-expand-sel', 'b-filter-raw'].forEach(id => {
+      $(id).addEventListener($(id).tagName === 'INPUT' && $(id).type !== 'checkbox' ? 'input' : 'change', buildUrlFromBuilder);
+    });
+    $('b-select-add').addEventListener('click', () => {
+      const col = $('b-select-pick').value.trim();
+      if (!col || selectCols.includes(col)) return;
+      selectCols.push(col);
+      $('b-select-pick').value = '';
+      renderSelectChips();
+      buildUrlFromBuilder();
+    });
+    $('b-select-pick').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('b-select-add').click(); } });
+    $('b-filter-add').addEventListener('click', () => {
+      filterRows.push({ join: 'and', attr: '', op: 'eq', val: '' });
+      renderFilterRows();
+    });
+    $('b-clear').addEventListener('click', () => {
+      $('b-id').value = ''; $('b-top').value = ''; $('b-count').checked = false;
+      $('b-order-col').value = ''; $('b-expand-nav').value = ''; $('b-expand-sel').value = '';
+      $('b-filter-raw').value = ''; selectCols = []; filterRows = [];
+      renderSelectChips(); renderFilterRows(); buildUrlFromBuilder();
+    });
+    $('b-body-insert').addEventListener('click', insertBodyField);
+    $('b-body-field').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); insertBodyField(); } });
+
+    $('preset-select').addEventListener('change', e => {
+      const val = e.target.value; if (!val) return;
+      if (val.startsWith('saved:')) {
+        const s = savedRequests[Number(val.slice(6))];
+        if (s) applyLaunchOData({ method: s.method, odataPath: s.path, body: s.body, headers: s.headers ? safeParseJson(s.headers) : undefined });
+      } else if (val.startsWith('builtin:')) {
+        const p = ODATA_PRESETS[val.slice(8)];
+        if (p) applyLaunchOData({ method: p.method, odataPath: p.path, body: p.body });
+      }
       e.target.value = '';
     });
 
-    document.getElementById('history-select').addEventListener('change', e => {
+    $('history-select').addEventListener('change', e => {
       if (e.target.value === '') return;
       const item = history[Number(e.target.value)]; if (!item) return;
       const p = JSON.parse(item.data);
-      document.getElementById('odata-method').value = p.method || 'GET';
-      document.getElementById('odata-path').value = p.path || '/';
-      document.getElementById('odata-body').value = p.body || '';
-      if (p.headers) document.getElementById('odata-headers').value = p.headers;
+      applyLaunchOData({ method: p.method || 'GET', odataPath: p.path || '/', body: p.body || '', headers: p.headers ? safeParseJson(p.headers) : undefined });
       e.target.value = '';
     });
 
-    document.getElementById('btn-format').addEventListener('click', () => {
+    $('btn-format').addEventListener('click', () => {
       ['odata-body', 'odata-headers'].forEach(id => {
-        const el = document.getElementById(id);
-        try { if (el.value.trim()) el.value = DV.ui?.formatCode ? DV.ui.formatCode(el.value, 'json') : JSON.stringify(JSON.parse(el.value), null, 2); } catch { DV.notify(`Invalid JSON in ${id}`, 'warning'); }
+        const el = $(id);
+        try { if (el.value.trim()) el.value = DV.ui?.formatCode ? DV.ui.formatCode(el.value, 'json') : JSON.stringify(JSON.parse(el.value), null, 2); }
+        catch { DV.notify(`Invalid JSON in ${id}`, 'warning'); }
       });
     });
 
-    document.getElementById('btn-save').addEventListener('click', () => {
-      store.set('lastOData', {
-        method: document.getElementById('odata-method').value,
-        path: document.getElementById('odata-path').value,
-        body: document.getElementById('odata-body').value,
-        headers: document.getElementById('odata-headers').value
-      });
-      DV.notify('OData request saved to local tool storage', 'success');
+    $('btn-copy-url').addEventListener('click', () => {
+      if (!context) return;
+      const full = `${context.environmentUrl}/api/data/v${context.apiVersion}${stripApiPrefix($('odata-path').value) || '/'}`;
+      DV.copyText(full, 'Full OData URL copied');
     });
 
-    document.getElementById('btn-run').addEventListener('click', () => executeQuery(false));
-    document.getElementById('btn-next-page').addEventListener('click', () => executeQuery(true));
-    document.getElementById('res-filter').addEventListener('input', renderActiveView);
-    document.getElementById('btn-copy-json').addEventListener('click', () => lastRawJson && DV.copyText(JSON.stringify(lastRawJson, null, 2), 'JSON copied to clipboard'));
-    document.getElementById('btn-export-csv').addEventListener('click', () => {
+    $('btn-save').addEventListener('click', openSavedModal);
+    $('sm-close').addEventListener('click', () => $('saved-modal').classList.remove('open'));
+    $('sm-save-btn').addEventListener('click', () => {
+      const name = $('sm-name').value.trim();
+      if (!name) { DV.notify('Enter a name for the saved request.', 'warning'); return; }
+      const item = {
+        name,
+        method: $('odata-method').value,
+        path: stripApiPrefix($('odata-path').value) || '/',
+        body: $('odata-body').value.trim(),
+        headers: $('odata-headers').value.trim()
+      };
+      const existing = savedRequests.findIndex(x => x.name.toLowerCase() === name.toLowerCase());
+      if (existing >= 0) savedRequests[existing] = item;
+      else savedRequests.unshift(item);
+      store?.set?.('savedRequests', savedRequests);
+      store?.set?.('lastOData', { method: item.method, path: item.path, body: item.body, headers: item.headers });
+      populatePresets();
+      renderSavedModalList();
+      $('sm-name').value = '';
+      DV.notify(`Saved "${name}"`, 'success');
+    });
+
+    $('btn-run').addEventListener('click', () => executeQuery(false));
+    $('btn-next-page').addEventListener('click', () => executeQuery(true));
+    $('res-filter').addEventListener('input', () => renderActiveView(false));
+    $('btn-copy-json').addEventListener('click', () => lastRawJson && DV.copyText(JSON.stringify(lastRawJson, null, 2), 'JSON copied to clipboard'));
+    $('btn-export-csv').addEventListener('click', () => {
       if (!lastRows.length) return;
       const cols = [...new Set(lastRows.flatMap(r => Object.keys(r).filter(k => !k.startsWith('@odata.') && !k.includes('@OData.'))))];
       DV.exportCsv(`dataverse_webapi_${new Date().toISOString().slice(0, 10)}.csv`, cols, lastRows.map(r => cols.map(c => r[`${c}@OData.Community.Display.V1.FormattedValue`] ?? r[c])));
     });
-    document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); executeQuery(false); } });
+    document.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); executeQuery(false); }
+      if (e.key === 'Escape') $('saved-modal').classList.remove('open');
+    });
   </script>
 </body>
 </html>

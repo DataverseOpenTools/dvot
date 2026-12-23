@@ -2327,6 +2327,52 @@ const recentTools = [
     console.log('PASS: Shared code highlighter (JSON/XML/SQL/JS/CSS/Shell/auto), XSS safety, >150KB guard, prettifier, and split-pane controls verified');
   }
 
+  // 24. OData Web API Option A builder, Prefer merge, @odata.bind helper, PUT/curl snippets & saved requests checks
+  {
+    const waHtml = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_webapi.html'), 'utf8');
+    const waScript = waHtml.match(/<script(?![^>]*type="application\/json")[^>]*>([\s\S]*?)<\/script>/i)[1];
+    assert(waHtml.includes('req-pane-builder') && waHtml.includes('req-pane-headers') && waHtml.includes('req-pane-body') && waHtml.includes('saved-modal'), 'OData Web API missing Option A builder/tabs/saved modal');
+    assert(waHtml.includes("PUT: 'HttpMethod.Put'") && waHtml.includes('curl -X ') && waHtml.includes('@odata.bind'), 'OData Web API missing PUT fix, curl snippet, or @odata.bind helper');
+
+    const waEls = new Map();
+    const waMem = new Map();
+    const waCtx = vm.createContext({
+      console, Math, Date, Map, Set, Promise, URLSearchParams, encodeURIComponent,
+      location: { origin: 'https://org.crm.dynamics.com' },
+      document: {
+        body: new FakeEl('body'),
+        getElementById: id => (waEls.has(id) ? waEls.get(id) : (waEls.set(id, new FakeEl(id)), waEls.get(id))),
+        createElement: () => new FakeEl(),
+        querySelectorAll: () => [],
+        addEventListener() {}
+      },
+      DV: {
+        esc: s => String(s ?? ''),
+        notify() {}, setTitle() {}, copyText: async () => {}, exportCsv() {},
+        ui: { empty: s => s, error: s => s, renderGrid() {} },
+        store: () => ({ type: 'memory', get: (k, d = null) => (waMem.has(k) ? waMem.get(k) : d), set: (k, v) => waMem.set(k, v) }),
+        getEntityMap: async () => new Map([['account', { logicalName: 'account', entitySetName: 'accounts', displayName: 'Account' }]]),
+        fetch: async () => ({ value: [] })
+      }
+    });
+    waCtx.window = waCtx;
+    waCtx.parent = { postMessage() {} };
+    waCtx.addEventListener = () => {};
+    vm.runInContext(waScript, waCtx);
+    assert.strictEqual(waCtx.stripApiPrefix('https://org.crm.dynamics.com/api/data/v9.2/accounts?$top=5'), '/accounts?$top=5');
+    assert.strictEqual(waCtx.formatFilterVal("O'Brien", 'String'), "'O''Brien'");
+    assert.strictEqual(waCtx.formatFilterVal('42', 'Integer'), '42');
+    assert.strictEqual(waCtx.formatFilterVal('true', 'Boolean'), 'true');
+    assert.strictEqual(waCtx.formatFilterVal('11111111-1111-1111-1111-111111111111', 'Uniqueidentifier'), '11111111-1111-1111-1111-111111111111');
+    waEls.get('odata-headers').value = '{"Prefer":"odata.include-annotations=\\"*\\""}';
+    waCtx.toggleHeaderPreset('return');
+    const mergedHdrs = JSON.parse(waEls.get('odata-headers').value);
+    assert(mergedHdrs.Prefer.includes('odata.include-annotations="*"') && mergedHdrs.Prefer.includes('return=representation'), 'toggleHeaderPreset must merge Prefer tokens');
+    waCtx.toggleHeaderPreset('return');
+    assert(!JSON.parse(waEls.get('odata-headers').value).Prefer.includes('return=representation'), 'toggleHeaderPreset must remove Prefer token cleanly');
+    console.log('PASS: OData Web API Option A helpers (stripApiPrefix, filter quoting, Prefer merge, PUT/curl/@odata.bind) verified');
+  }
+
   function reqHttpOn(port, method, p, hdrs = {}) {
     return new Promise((resolve, reject) => {
       const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: hdrs }, res => {
