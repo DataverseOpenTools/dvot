@@ -12,7 +12,7 @@
   {
     "id":             "env-timeline",
     "name":           "Environment Timeline",
-    "version":        "1.0.2",
+    "version":        "1.0.3",
     "description":    "Unified chronological event timeline across Dataverse & Power Automate: Audits, Plugin Traces, Flow Runs (+ opt-in live Running flows via api.powerplatform.com), System Jobs, Solution Operations, and Sync Logs.",
     "icon":           "🕒",
     "category":       "Diagnostics",
@@ -2850,7 +2850,7 @@
         if (ev.category === 'plugin' && ev.raw?.correlationid) {
           cascadeBtn.style.display = 'inline-block';
           cascadeBtn.onclick = () => {
-            DV.openTool('plugin-traces', { correlationId: ev.raw.correlationid });
+            DV.openTool('plugin-manager', { correlationId: ev.raw.correlationid, _tab: 'traces' });
             document.getElementById('detail-modal').classList.remove('open');
           };
         } else {

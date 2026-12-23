@@ -3,68 +3,76 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Web Resource Manager</title>
-
+  <title>Web Resources</title>
   <script type="application/json" id="dvopentools-manifest">
-  {
-    "id":             "wr-manager",
-    "name":           "Web Resource Manager",
-    "version":        "1.0.0",
-    "description":    "Browse Dataverse Web Resources in a virtual folder tree, edit code inline or upload local files, preview images/SVGs, compare diffs, add to solutions, publish via PublishXml, and delete.",
-    "icon":           "🗂️",
-    "category":       "Extensibility",
-    "author":         "Ashish Vishwakarma",
-    "minHostVersion": "2025.11.1"
-  }
+{
+  "id": "wr-manager",
+  "name": "Web Resources",
+  "icon": "🗂️",
+  "category": "Extensibility",
+  "version": "2.0.0",
+  "minHostVersion": "2025.11.1",
+  "description": "Browse Web Resources in a virtual folder tree, edit inline or upload, preview images/SVGs, diff, publish, and full-text / regex search across JS, HTML, CSS, XML, and ResX."
+}
   </script>
-
   <style>
-    .wrm-layout {
-      flex: 1;
+    html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    .dv-suite-shell { display: flex; flex-direction: column; height: 100%; width: 100%; overflow: hidden; background: var(--bg, #f5f5f5); }
+    .dv-suite-bar {
+      height: 34px; flex-shrink: 0; display: flex; align-items: stretch; gap: 2px;
+      padding: 0 10px; background: var(--bg-alt, #ececec); border-bottom: 1px solid var(--border, #d0d0d0);
+      overflow-x: auto; overflow-y: hidden;
+    }
+    .dv-suite-tab {
+      border: none; background: transparent; color: var(--text-sec, #555);
+      padding: 0 13px; font-size: 12px; font-weight: 500; font-family: inherit;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      border-bottom: 2px solid transparent; white-space: nowrap; flex-shrink: 0;
+    }
+    .dv-suite-tab:hover { color: var(--text, #1a1a1a); background: rgba(127,127,127,0.08); }
+    .dv-suite-tab.active {
+      color: var(--accent, #0078d4); font-weight: 600;
+      border-bottom-color: var(--accent, #0078d4); background: var(--bg, #fff);
+    }
+    .dv-suite-body { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+    .dv-sub-panel { position: absolute; inset: 0; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: auto; background: var(--bg, #fff); }
+    .dv-sub-panel:not(.active) { display: none !important; }
+    /* === dvot_wrmanager.html === */
+#dv-panel-manager .wrm-layout { flex: 1;
       display: grid;
       grid-template-columns: 330px 1fr;
       min-height: 0;
-      overflow: hidden;
-    }
-    .wrm-left {
-      display: flex;
+      overflow: hidden; }
+#dv-panel-manager .wrm-left { display: flex;
       flex-direction: column;
       border-right: 1px solid var(--border);
       background: var(--bg-card);
-      min-height: 0;
-    }
-    .wrm-filters {
-      display: flex;
+      min-height: 0; }
+#dv-panel-manager .wrm-filters { display: flex;
       flex-direction: column;
       gap: 6px;
       padding: 8px 10px;
       border-bottom: 1px solid var(--border);
-      background: var(--bg-header);
-    }
-    .wrm-filter-row { display: flex; gap: 6px; align-items: center; }
-    .wrm-filter-row select, .wrm-filter-row input { flex: 1; min-width: 0; }
-    .wrm-tree {
-      flex: 1;
+      background: var(--bg-header); }
+#dv-panel-manager .wrm-filter-row { display: flex; gap: 6px; align-items: center; }
+#dv-panel-manager .wrm-filter-row select, #dv-panel-manager .wrm-filter-row input { flex: 1; min-width: 0; }
+#dv-panel-manager .wrm-tree { flex: 1;
       overflow: auto;
       padding: 6px 4px;
       font-size: 12px;
-      user-select: none;
-    }
-    .wrm-folder-hdr {
-      display: flex;
+      user-select: none; }
+#dv-panel-manager .wrm-folder-hdr { display: flex;
       align-items: center;
       gap: 5px;
       padding: 4px 6px;
       border-radius: 5px;
       cursor: pointer;
       font-weight: 600;
-      color: var(--text);
-    }
-    .wrm-folder-hdr:hover { background: rgba(0, 120, 212, 0.08); }
-    .wrm-caret { width: 12px; display: inline-block; text-align: center; font-size: 10px; color: var(--text-sec); }
-    .wrm-folder-children { padding-left: 14px; }
-    .wrm-file {
-      display: flex;
+      color: var(--text); }
+#dv-panel-manager .wrm-folder-hdr:hover { background: rgba(0, 120, 212, 0.08); }
+#dv-panel-manager .wrm-caret { width: 12px; display: inline-block; text-align: center; font-size: 10px; color: var(--text-sec); }
+#dv-panel-manager .wrm-folder-children { padding-left: 14px; }
+#dv-panel-manager .wrm-file { display: flex;
       align-items: center;
       gap: 6px;
       padding: 4px 8px;
@@ -73,40 +81,31 @@
       color: var(--text);
       white-space: nowrap;
       overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .wrm-file:hover { background: rgba(0, 120, 212, 0.08); }
-    .wrm-file.active { background: rgba(0, 120, 212, 0.16); color: var(--accent, #0078d4); font-weight: 600; }
-    .wrm-file-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
-    .wrm-dirty-dot { color: #d97706; font-size: 10px; flex-shrink: 0; }
-    .wrm-lock { font-size: 10px; opacity: 0.7; flex-shrink: 0; }
-
-    .wrm-right {
-      display: flex;
+      text-overflow: ellipsis; }
+#dv-panel-manager .wrm-file:hover { background: rgba(0, 120, 212, 0.08); }
+#dv-panel-manager .wrm-file.active { background: rgba(0, 120, 212, 0.16); color: var(--accent, #0078d4); font-weight: 600; }
+#dv-panel-manager .wrm-file-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+#dv-panel-manager .wrm-dirty-dot { color: #d97706; font-size: 10px; flex-shrink: 0; }
+#dv-panel-manager .wrm-lock { font-size: 10px; opacity: 0.7; flex-shrink: 0; }
+#dv-panel-manager .wrm-right { display: flex;
       flex-direction: column;
       min-height: 0;
       min-width: 0;
-      background: var(--bg-main);
-    }
-    .wrm-meta-bar {
-      display: flex;
+      background: var(--bg-main); }
+#dv-panel-manager .wrm-meta-bar { display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 8px;
       padding: 8px 12px;
       border-bottom: 1px solid var(--border);
       background: var(--bg-header);
-      font-size: 12px;
-    }
-    .wrm-editor-wrap {
-      flex: 1;
+      font-size: 12px; }
+#dv-panel-manager .wrm-editor-wrap { flex: 1;
       display: flex;
       flex-direction: column;
       min-height: 0;
-      position: relative;
-    }
-    .wrm-editor-wrap.dragover::after {
-      content: 'Drop file here to replace Web Resource content';
+      position: relative; }
+#dv-panel-manager .wrm-editor-wrap.dragover::after { content: 'Drop file here to replace Web Resource content';
       position: absolute;
       inset: 8px;
       border: 2px dashed var(--accent, #0078d4);
@@ -117,10 +116,8 @@
       font-size: 15px;
       font-weight: 700;
       color: var(--accent, #0078d4);
-      pointer-events: none;
-    }
-    .wrm-preview-pane {
-      flex: 1;
+      pointer-events: none; }
+#dv-panel-manager .wrm-preview-pane { flex: 1;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -133,71 +130,89 @@
                         linear-gradient(45deg, transparent 75%, rgba(128,128,128,0.08) 75%),
                         linear-gradient(-45deg, transparent 75%, rgba(128,128,128,0.08) 75%);
       background-size: 20px 20px;
-      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
-    }
-    .wrm-preview-img {
-      max-width: 90%;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px; }
+#dv-panel-manager .wrm-preview-img { max-width: 90%;
       max-height: 60vh;
       border: 1px solid var(--border);
       border-radius: 6px;
       background: #fff;
       padding: 8px;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.08);
-    }
-    .wrm-diff-pane {
-      flex: 1;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
+#dv-panel-manager .wrm-diff-pane { flex: 1;
       overflow: auto;
       padding: 12px 14px;
       font-family: 'Cascadia Code', 'Consolas', monospace;
       font-size: 12px;
       line-height: 1.5;
       white-space: pre-wrap;
-      word-break: break-word;
-    }
-    .diff-add { background: rgba(16, 185, 129, 0.16); display: block; padding: 0 6px; }
-    .diff-del { background: rgba(239, 68, 68, 0.16); display: block; padding: 0 6px; }
-    .diff-ctx { color: var(--text-sec); display: block; padding: 0 6px; }
-    .wrm-form-grid {
-      display: grid;
+      word-break: break-word; }
+#dv-panel-manager .diff-add { background: rgba(16, 185, 129, 0.16); display: block; padding: 0 6px; }
+#dv-panel-manager .diff-del { background: rgba(239, 68, 68, 0.16); display: block; padding: 0 6px; }
+#dv-panel-manager .diff-ctx { color: var(--text-sec); display: block; padding: 0 6px; }
+#dv-panel-manager .wrm-form-grid { display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
-      margin-top: 8px;
-    }
-    .wrm-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
-    .wrm-field label { font-weight: 600; color: var(--text-sec); }
-    @media (max-width: 820px) {
-      .wrm-layout { grid-template-columns: 1fr; grid-template-rows: 260px 1fr; }
-      .wrm-left { border-right: none; border-bottom: 1px solid var(--border); }
-    }
+      margin-top: 8px; }
+#dv-panel-manager .wrm-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+#dv-panel-manager .wrm-field label { font-weight: 600; color: var(--text-sec); }
+@media (max-width: 820px) {
+#dv-panel-manager .wrm-layout { grid-template-columns: 1fr; grid-template-rows: 260px 1fr; }
+#dv-panel-manager .wrm-left { border-right: none; border-bottom: 1px solid var(--border); }
+}
+
+    /* === dvot_wrsearch.html === */
+#dv-panel-search .preset-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--bg-card); font-size: 11px; }
+#dv-panel-search .preset-chip { border: 1px solid var(--border); background: var(--bg-header); color: var(--text);
+      border-radius: 999px; padding: 2px 9px; font-size: 11px; cursor: pointer; font-weight: 600; }
+#dv-panel-search .preset-chip:hover { border-color: var(--accent, #0078d4); }
+#dv-panel-search .wr-row { cursor: pointer; }
+#dv-panel-search .snippet { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px; background: var(--bg-header); border: 1px solid var(--border);
+      border-radius: 4px; padding: 4px 6px; margin-top: 3px; white-space: pre-wrap; word-break: break-word; }
+#dv-panel-search .hl { background: rgba(250, 204, 21, 0.35); padding: 0 2px; border-radius: 2px; font-weight: 700; }
+#dv-panel-search .code-view { max-height: 60vh; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px; line-height: 1.5; background: var(--bg-header); border: 1px solid var(--border);
+      border-radius: 6px; padding: 10px 12px; white-space: pre; tab-size: 2; }
+#dv-panel-search .code-line-hit { background: rgba(250, 204, 21, 0.2); display: inline-block; width: 100%; }
+
   </style>
 </head>
-<body class="dv-app">
+<body>
+  <div class="dv-suite-shell">
+    <nav class="dv-suite-bar" role="tablist" aria-label="Web Resources">
+      <button type="button" class="dv-suite-tab active" data-sub="manager"><span>🗂️</span><span>Manager</span></button>
+      <button type="button" class="dv-suite-tab" data-sub="search"><span>💻</span><span>Code Search</span></button>
+    </nav>
+    <div class="dv-suite-body">
+    <section class="dv-sub-panel active" id="dv-panel-manager" data-sub="manager">
+
 
   <div class="dv-toolbar">
     <strong>🗂️ Web Resource Manager</strong>
-    <button class="dv-btn dv-btn-primary" id="btn-new" disabled>➕ New</button>
-    <button class="dv-btn" id="btn-upload-file" disabled>📤 Upload Local File</button>
-    <input type="file" id="file-replace-input" style="display:none;">
+    <button class="dv-btn dv-btn-primary" id="manager_btn-new" disabled>➕ New</button>
+    <button class="dv-btn" id="manager_btn-upload-file" disabled>📤 Upload Local File</button>
+    <input type="file" id="manager_file-replace-input" style="display:none;">
     <div class="dv-spacer"></div>
-    <button class="dv-btn" id="btn-save" disabled>💾 Save</button>
-    <button class="dv-btn dv-btn-primary" id="btn-save-publish" disabled>🚀 Save &amp; Publish</button>
-    <button class="dv-btn" id="btn-add-sol" disabled>📦 Add to Solution</button>
-    <button class="dv-btn" id="btn-download" disabled>⬇️ Download</button>
-    <button class="dv-btn" id="btn-delete" style="color:#d13438;" disabled>🗑️ Delete</button>
-    <button class="dv-btn" id="btn-sample">🧪 Sample</button>
-    <button class="dv-btn" id="btn-refresh" disabled>↻ Reload</button>
+    <button class="dv-btn" id="manager_btn-save" disabled>💾 Save</button>
+    <button class="dv-btn dv-btn-primary" id="manager_btn-save-publish" disabled>🚀 Save &amp; Publish</button>
+    <button class="dv-btn" id="manager_btn-add-sol" disabled>📦 Add to Solution</button>
+    <button class="dv-btn" id="manager_btn-download" disabled>⬇️ Download</button>
+    <button class="dv-btn" id="manager_btn-delete" style="color:#d13438;" disabled>🗑️ Delete</button>
+    <button class="dv-btn" id="manager_btn-sample">🧪 Sample</button>
+    <button class="dv-btn" id="manager_btn-refresh" disabled>↻ Reload</button>
   </div>
 
   <div class="wrm-layout">
     <aside class="wrm-left">
       <div class="wrm-filters">
         <div class="wrm-filter-row">
-          <select id="f-solution" title="Filter by Solution">
+          <select id="manager_f-solution" title="Filter by Solution">
             <option value="ALL">All Solutions</option>
           </select>
         </div>
         <div class="wrm-filter-row">
-          <select id="f-type" title="Filter by Type">
+          <select id="manager_f-type" title="Filter by Type">
             <option value="ALL">All Types</option>
             <option value="3">JS (.js)</option>
             <option value="1">HTML (.html)</option>
@@ -207,79 +222,79 @@
             <option value="12">ResX (.resx)</option>
             <option value="IMAGES">Images (PNG/JPG/GIF/ICO)</option>
           </select>
-          <select id="f-scope" title="Filter Managed / Unmanaged">
+          <select id="manager_f-scope" title="Filter Managed / Unmanaged">
             <option value="ALL">All</option>
             <option value="0">Unmanaged</option>
             <option value="1">Managed</option>
           </select>
         </div>
         <div class="wrm-filter-row">
-          <input type="text" id="f-search" placeholder="Filter path/name (e.g. new_/)…">
-          <button class="dv-btn dv-btn-sm" id="btn-expand-all" title="Expand all folders">⊞</button>
-          <button class="dv-btn dv-btn-sm" id="btn-collapse-all" title="Collapse all folders">⊟</button>
+          <input type="text" id="manager_f-search" placeholder="Filter path/name (e.g. new_/)…">
+          <button class="dv-btn dv-btn-sm" id="manager_btn-expand-all" title="Expand all folders">⊞</button>
+          <button class="dv-btn dv-btn-sm" id="manager_btn-collapse-all" title="Collapse all folders">⊟</button>
         </div>
       </div>
       <div class="dv-strip" style="padding:4px 10px;font-size:11px;">
-        <span>Shown: <strong id="st-count">0</strong></span>
+        <span>Shown: <strong id="manager_st-count">0</strong></span>
         <div class="dv-spacer"></div>
-        <span id="st-dirty" style="color:#d97706;font-weight:700;"></span>
+        <span id="manager_st-dirty" style="color:#d97706;font-weight:700;"></span>
       </div>
-      <div class="wrm-tree" id="wr-tree">
+      <div class="wrm-tree" id="manager_wr-tree">
         <div class="dv-empty">Connecting to Dataverse…</div>
       </div>
     </aside>
 
     <section class="wrm-right">
-      <div class="wrm-meta-bar" id="meta-bar" style="display:none;">
-        <span class="dv-badge dv-b-info" id="m-type">—</span>
-        <strong id="m-name" style="font-family:monospace;">—</strong>
-        <span class="dv-badge" id="m-scope">—</span>
-        <input type="text" id="m-displayname" placeholder="Display Name" style="width:190px;" title="Display Name">
-        <input type="text" id="m-desc" placeholder="Description…" style="flex:1;min-width:140px;" title="Description">
-        <div class="dv-seg-group" id="view-tabs">
+      <div class="wrm-meta-bar" id="manager_meta-bar" style="display:none;">
+        <span class="dv-badge dv-b-info" id="manager_m-type">—</span>
+        <strong id="manager_m-name" style="font-family:monospace;">—</strong>
+        <span class="dv-badge" id="manager_m-scope">—</span>
+        <input type="text" id="manager_m-displayname" placeholder="Display Name" style="width:190px;" title="Display Name">
+        <input type="text" id="manager_m-desc" placeholder="Description…" style="flex:1;min-width:140px;" title="Description">
+        <div class="dv-seg-group" id="manager_view-tabs">
           <button class="dv-seg-btn active" data-tab="edit">Editor</button>
           <button class="dv-seg-btn" data-tab="preview">Preview</button>
           <button class="dv-seg-btn" data-tab="diff">Diff vs Server</button>
         </div>
       </div>
 
-      <div class="wrm-editor-wrap" id="editor-dropzone">
-        <div class="dv-empty" id="empty-editor">
+      <div class="wrm-editor-wrap" id="manager_editor-dropzone">
+        <div class="dv-empty" id="manager_empty-editor">
           Select a Web Resource from the left folder tree to view/edit, or click <strong>➕ New</strong> / drag a file here.
         </div>
-        <textarea id="code-editor" class="dv-code-editor" spellcheck="false" style="display:none;padding:12px 14px !important;font-size:12.5px;tab-size:2;"></textarea>
-        <div id="image-preview" class="wrm-preview-pane" style="display:none;"></div>
-        <div id="diff-view" class="wrm-diff-pane" style="display:none;"></div>
+        <textarea id="manager_code-editor" class="dv-code-editor" spellcheck="false" style="display:none;padding:12px 14px !important;font-size:12.5px;tab-size:2;"></textarea>
+        <div id="manager_image-preview" class="wrm-preview-pane" style="display:none;"></div>
+        <div id="manager_diff-view" class="wrm-diff-pane" style="display:none;"></div>
       </div>
     </section>
   </div>
 
   <footer class="dv-footer">
-    <span class="dv-pill" id="tel-pill">Ready</span>
-    <span id="tel-msg">Web Resource Manager</span>
+    <span class="dv-pill" id="manager_tel-pill">Ready</span>
+    <span id="manager_tel-msg">Web Resource Manager</span>
     <div class="dv-spacer"></div>
-    <span id="editor-stats" style="font-family:monospace;font-size:11px;color:var(--text-sec);">—</span>
+    <span id="manager_editor-stats" style="font-family:monospace;font-size:11px;color:var(--text-sec);">—</span>
   </footer>
 
   <!-- ══════════════ CREATE WEB RESOURCE MODAL ══════════════ -->
-  <div class="dv-overlay" id="create-modal">
+  <div class="dv-overlay" id="manager_create-modal">
     <div class="dv-modal" style="width:540px;max-width:95vw;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <strong>➕ Create New Web Resource</strong>
-        <button class="dv-btn dv-btn-sm" id="cm-close">✕</button>
+        <button class="dv-btn dv-btn-sm" id="manager_cm-close">✕</button>
       </div>
       <div class="wrm-form-grid">
         <div class="wrm-field">
           <label>Schema Name (with prefix)</label>
-          <input type="text" id="new-name" placeholder="new_/scripts/account.js">
+          <input type="text" id="manager_new-name" placeholder="new_/scripts/account.js">
         </div>
         <div class="wrm-field">
           <label>Display Name</label>
-          <input type="text" id="new-displayname" placeholder="Account Form Script">
+          <input type="text" id="manager_new-displayname" placeholder="Account Form Script">
         </div>
         <div class="wrm-field">
           <label>Web Resource Type</label>
-          <select id="new-type">
+          <select id="manager_new-type">
             <option value="3">Script (JS)</option>
             <option value="1">Webpage (HTML)</option>
             <option value="2">Style Sheet (CSS)</option>
@@ -294,57 +309,335 @@
         </div>
         <div class="wrm-field">
           <label>Add to Unmanaged Solution (optional)</label>
-          <select id="new-solution">
+          <select id="manager_new-solution">
             <option value="">None (Default Solution only)</option>
           </select>
         </div>
       </div>
       <div class="wrm-field" style="margin-top:8px;">
         <label>Description</label>
-        <input type="text" id="new-desc" placeholder="Optional description…">
+        <input type="text" id="manager_new-desc" placeholder="Optional description…">
       </div>
       <div class="wrm-field" style="margin-top:8px;">
         <label>Initial File (optional — otherwise starts with starter content)</label>
-        <input type="file" id="new-file-input">
+        <input type="file" id="manager_new-file-input">
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
-        <button class="dv-btn" id="cm-cancel">Cancel</button>
-        <button class="dv-btn dv-btn-primary" id="cm-create">Create &amp; Publish</button>
+        <button class="dv-btn" id="manager_cm-cancel">Cancel</button>
+        <button class="dv-btn dv-btn-primary" id="manager_cm-create">Create &amp; Publish</button>
       </div>
     </div>
   </div>
 
   <!-- ══════════════ ADD TO SOLUTION MODAL ══════════════ -->
-  <div class="dv-overlay" id="sol-modal">
+  <div class="dv-overlay" id="manager_sol-modal">
     <div class="dv-modal" style="width:440px;max-width:95vw;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <strong>📦 Add Web Resource to Solution</strong>
-        <button class="dv-btn dv-btn-sm" id="sm-close">✕</button>
+        <button class="dv-btn dv-btn-sm" id="manager_sm-close">✕</button>
       </div>
       <div class="wrm-field" style="margin-top:10px;">
         <label>Target Unmanaged Solution</label>
-        <select id="sm-solution"></select>
+        <select id="manager_sm-solution"></select>
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
-        <button class="dv-btn" id="sm-cancel">Cancel</button>
-        <button class="dv-btn dv-btn-primary" id="sm-confirm">Add Component</button>
+        <button class="dv-btn" id="manager_sm-cancel">Cancel</button>
+        <button class="dv-btn dv-btn-primary" id="manager_sm-confirm">Add Component</button>
       </div>
     </div>
   </div>
 
   <!-- ══════════════ DELETE CONFIRM MODAL ══════════════ -->
-  <div class="dv-overlay" id="del-modal">
+  <div class="dv-overlay" id="manager_del-modal">
     <div class="dv-modal" style="width:460px;max-width:95vw;">
       <strong>🗑️ Delete Web Resource</strong>
-      <p id="del-msg" style="font-size:13px;color:var(--text-sec);margin:10px 0;"></p>
+      <p id="manager_del-msg" style="font-size:13px;color:var(--text-sec);margin:10px 0;"></p>
       <div style="display:flex;justify-content:flex-end;gap:8px;">
-        <button class="dv-btn" id="dm-cancel">Cancel</button>
-        <button class="dv-btn" id="dm-confirm" style="background:#d13438;color:#fff;border-color:#d13438;">Delete Permanently</button>
+        <button class="dv-btn" id="manager_dm-cancel">Cancel</button>
+        <button class="dv-btn" id="manager_dm-confirm" style="background:#d13438;color:#fff;border-color:#d13438;">Delete Permanently</button>
       </div>
     </div>
   </div>
 
+  
+
+    </section>
+    <section class="dv-sub-panel" id="dv-panel-search" data-sub="search">
+
+
+  <div class="dv-toolbar">
+    <strong>💻 Web Resource Code Search</strong>
+    <input type="text" id="search_q-search" placeholder="Search text or regex (e.g. Xrm.Page, account, new_field)…" style="min-width:270px;">
+    <label style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;">
+      <input type="checkbox" id="search_q-regex"> Regex
+    </label>
+    <label style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;">
+      <input type="checkbox" id="search_q-case"> Match Case
+    </label>
+    <select id="search_f-type">
+      <option value="ALL">All Text Types</option>
+      <option value="3">JavaScript (.js)</option>
+      <option value="1">HTML (.html)</option>
+      <option value="2">CSS (.css)</option>
+      <option value="4">XML / Data (.xml)</option>
+      <option value="12">ResX (.resx)</option>
+    </select>
+    <select id="search_f-managed">
+      <option value="ALL">Managed + Unmanaged</option>
+      <option value="0">Unmanaged Only</option>
+      <option value="1">Managed Only</option>
+    </select>
+    <input type="text" id="search_f-prefix" placeholder="Name prefix (e.g. new_)" style="width:140px;">
+    <div class="dv-spacer"></div>
+    <button class="dv-btn" id="search_btn-sample">🧪 Sample</button>
+    <button class="dv-btn" id="search_btn-refresh">↻ Reload Content</button>
+    <button class="dv-btn dv-btn-primary" id="search_btn-export">📥 Export CSV</button>
+  </div>
+
+  <div class="preset-bar">
+    <span style="font-weight:700;color:var(--text-sec);">Quick Audits:</span>
+    <button type="button" class="preset-chip" data-q="Xrm\.Page" data-rx="1">Legacy Xrm.Page</button>
+    <button type="button" class="preset-chip" data-q="\.dynamics\.com" data-rx="1">Hardcoded Org URL</button>
+    <button type="button" class="preset-chip" data-q="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}" data-rx="1">Hardcoded GUIDs</button>
+    <button type="button" class="preset-chip" data-q="XMLHttpRequest|async\s*:\s*false" data-rx="1">Sync / Raw XHR</button>
+    <button type="button" class="preset-chip" data-q="/api/data/v" data-rx="0">Direct Web API Calls</button>
+    <button type="button" class="preset-chip" data-q="debugger|console\.log" data-rx="1">Debug Statements</button>
+  </div>
+
+  <div class="dv-strip">
+    <span>Text Web Resources Loaded: <strong id="search_st-total">0</strong></span>
+    <span>Matching Files: <strong id="search_st-files" style="color:var(--accent,#0078d4)">0</strong></span>
+    <span>Total Matches: <strong id="search_st-hits" style="color:var(--ok-color)">0</strong></span>
+    <div class="dv-spacer"></div>
+    <span style="font-size:11px;color:var(--text-sec);">Click any file to view decoded source</span>
+  </div>
+
+  <div class="dv-scroll">
+    <table class="dv-table">
+      <thead>
+        <tr>
+          <th style="min-width:240px;">Web Resource Name</th>
+          <th style="width:95px;">Type</th>
+          <th style="width:95px;">Scope</th>
+          <th style="width:80px;">Lines</th>
+          <th style="width:75px;">Hits</th>
+          <th style="min-width:320px;">Matching Snippets</th>
+        </tr>
+      </thead>
+      <tbody id="search_wr-tbody">
+        <tr><td colspan="6" style="text-align:center;padding:30px;color:var(--text-sec);">Connecting to Dataverse…</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <footer class="dv-footer">
+    <span class="dv-pill" id="search_tel-pill">Ready</span>
+    <span id="search_tel-msg">Web Resource Code Search</span>
+  </footer>
+
+  <div class="dv-overlay" id="search_code-modal">
+    <div class="dv-modal" style="width:920px;max-width:95vw;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <div>
+          <strong id="search_cm-title" style="font-size:14px;">Web Resource</strong>
+          <div id="search_cm-sub" style="font-size:11px;color:var(--text-sec);"></div>
+        </div>
+        <button class="dv-btn dv-btn-sm" id="search_cm-close">✕</button>
+      </div>
+      <div class="code-view" id="search_cm-code"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="dv-btn" id="search_cm-copy">📋 Copy Source</button>
+        <button class="dv-btn dv-btn-primary" id="search_cm-ok">Close</button>
+      </div>
+    </div>
+  </div>
+
+  
+
+    </section>
+    </div>
+  </div>
   <script>
+
+  (function () {
+    const _realWin = window;
+    const _realDoc = document;
+    const _tabs = [{"key":"manager","label":"Manager","icon":"🗂️"},{"key":"search","label":"Code Search","icon":"💻"}];
+    const _factories = Object.create(null);
+    const _booted = Object.create(null);
+    const _msgListeners = Object.create(null);
+    let _lastCtx = null;
+    let _activeKey = _tabs[0].key;
+    let _initialized = false;
+
+    const _escapeId = s => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : String(s).replace(/([^a-zA-Z0-9_-])/g, '\\$1'));
+
+    function _rewriteSel(sel, pfx, idSet) {
+      return String(sel || '').replace(/#([A-Za-z_][A-Za-z0-9_-]*)/g, (m, id) => (idSet.has(id) ? '#' + pfx + id : m));
+    }
+
+    function _makeScopedDoc(panel, pfx, idSet) {
+      const handler = {
+        get(target, prop) {
+          if (prop === 'getElementById') {
+            return id => _realDoc.getElementById(pfx + id) || panel.querySelector('[id="' + String(id).replace(/"/g, '\\"') + '"]');
+          }
+          if (prop === 'querySelector') {
+            return sel => panel.querySelector(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'querySelectorAll') {
+            return sel => panel.querySelectorAll(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'keydown' || type === 'keyup' || type === 'keypress') {
+                return _realDoc.addEventListener(type, ev => { if (panel.classList.contains('active')) fn(ev); }, opts);
+              }
+              return _realDoc.addEventListener(type, fn, opts);
+            };
+          }
+          const val = _realDoc[prop];
+          return typeof val === 'function' ? val.bind(_realDoc) : val;
+        },
+        set(target, prop, value) {
+          _realDoc[prop] = value;
+          return true;
+        }
+      };
+      return new Proxy({}, handler);
+    }
+
+    function _makeScopedWin(key) {
+      const fakeParent = {
+        postMessage(msg, origin) {
+          if (msg && msg.source === 'dvopentools-tool' && (msg.type === 'TOOL_READY' || msg.type === 'SET_TITLE')) return;
+          _realWin.parent?.postMessage(msg, origin);
+        }
+      };
+      return new Proxy({}, {
+        get(target, prop) {
+          if (prop === 'parent') return fakeParent;
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message') {
+                (_msgListeners[key] ||= []).push(fn);
+                return;
+              }
+              return _realWin.addEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'removeEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message' && _msgListeners[key]) {
+                _msgListeners[key] = _msgListeners[key].filter(f => f !== fn);
+                return;
+              }
+              return _realWin.removeEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'document') return undefined;
+          const val = _realWin[prop];
+          return typeof val === 'function' && prop !== 'URL' && prop !== 'Blob' && prop !== 'Response' && prop !== 'Request' && prop !== 'Headers' && prop !== 'FormData' && prop !== 'DOMParser' && prop !== 'CompressionStream' && prop !== 'DecompressionStream' && prop !== 'TextEncoder' && prop !== 'TextDecoder' && prop !== 'MutationObserver' && prop !== 'ResizeObserver' && prop !== 'XMLSerializer' && prop !== 'FileReader' && prop !== 'CustomEvent' && prop !== 'Event' && prop !== 'MessageEvent' && prop !== 'Date' && prop !== 'Map' && prop !== 'Set' && prop !== 'RegExp' && prop !== 'Promise' && prop !== 'Array' && prop !== 'Object' && prop !== 'Error' && prop !== 'TypeError' && prop !== 'Uint8Array' && prop !== 'Int8Array' && prop !== 'DataView' && prop !== 'ArrayBuffer' && prop !== 'URLSearchParams' && prop !== 'AbortController' && prop !== 'Image'
+            ? val.bind(_realWin)
+            : val;
+        },
+        set(target, prop, value) {
+          _realWin[prop] = value;
+          return true;
+        }
+      });
+    }
+
+    function _dispatchToSub(key, type, payload) {
+      const listeners = _msgListeners[key] || [];
+      const ev = { origin: _realWin.location.origin, data: { source: 'dvopentools-host', type, payload } };
+      for (const fn of listeners) {
+        try { fn(ev); } catch (err) { console.error('[dv-suite:' + key + ']', err); }
+      }
+    }
+
+    _realWin.__dvRegisterSub = function (key, prefix, idList, factory) {
+      _factories[key] = { prefix, idSet: new Set(idList), factory };
+    };
+
+    function _bootSub(key, launchData) {
+      if (_booted[key]) {
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+        return;
+      }
+      const entry = _factories[key];
+      const panel = _realDoc.getElementById('dv-panel-' + key);
+      if (!entry || !panel) return;
+      _booted[key] = true;
+      const scopedDoc = _makeScopedDoc(panel, entry.prefix, entry.idSet);
+      const scopedWin = _makeScopedWin(key);
+      entry.factory(scopedWin, scopedDoc);
+      if (_lastCtx) {
+        const ctxForSub = { ..._lastCtx, launchData: launchData || null };
+        _dispatchToSub(key, 'CONTEXT_INIT', ctxForSub);
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+      }
+    }
+
+    function _activateSub(key, launchData) {
+      if (!_tabs.some(t => t.key === key)) key = _tabs[0].key;
+      _activeKey = key;
+      _realDoc.querySelectorAll('.dv-suite-tab').forEach(b => b.classList.toggle('active', b.dataset.sub === key));
+      _realDoc.querySelectorAll('.dv-sub-panel').forEach(p => p.classList.toggle('active', p.dataset.sub === key));
+      _bootSub(key, launchData || null);
+      if (_realWin.DV && _realWin.DV.ui && _realWin.DV.ui.enableColumnResize) {
+        const p = _realDoc.getElementById('dv-panel-' + key);
+        if (p) p.querySelectorAll('table').forEach(t => _realWin.DV.ui.enableColumnResize(t));
+      }
+    }
+
+    _realWin.__dvActivateSub = _activateSub;
+    _realDoc.querySelectorAll('.dv-suite-tab').forEach(btn => {
+      btn.addEventListener('click', () => _activateSub(btn.dataset.sub, null));
+    });
+
+    const _hostOrigin = _realWin.location.origin === 'null' ? '*' : _realWin.location.origin;
+    _realWin.addEventListener('message', e => {
+      if (e.origin !== _realWin.location.origin && !(_realWin.location.origin === 'null' && e.origin === 'null')) return;
+      const msg = e.data || {};
+      if (msg.source !== 'dvopentools-host') return;
+      if (msg.type === 'CONTEXT_INIT') { if (window.DV && typeof window.DV.setTitle === 'function') window.DV.setTitle = () => {};
+        _lastCtx = msg.payload || {};
+        _initialized = true;
+        const ld = _lastCtx.launchData || null;
+        const target = (ld && ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        const alreadyBooted = !!_booted[target];
+        _activateSub(target, ld);
+        if (alreadyBooted) {
+          for (const k of Object.keys(_booted)) {
+            if (_booted[k]) _dispatchToSub(k, 'CONTEXT_INIT', { ..._lastCtx, launchData: k === target ? ld : null });
+          }
+          if (ld) _dispatchToSub(target, 'TOOL_LAUNCH', ld);
+        }
+      } else if (msg.type === 'TOOL_LAUNCH') {
+        const ld = msg.payload || {};
+        const target = (ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        _activateSub(target, ld);
+      } else if (msg.type === 'THEME_CHANGE') {
+        for (const k of Object.keys(_booted)) {
+          if (_booted[k]) _dispatchToSub(k, 'THEME_CHANGE', msg.payload);
+        }
+      }
+    });
+
+    _realWin.__dvBootSuite = function () {
+      _realWin.addEventListener('DOMContentLoaded', () => {
+        if (!_initialized) _activateSub(_activeKey, null);
+      });
+      _realWin.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, _hostOrigin);
+      if (_realDoc.readyState !== 'loading' && !_initialized) {
+        _activateSub(_activeKey, null);
+      }
+    };
+    void _escapeId;
+  })();
+  window.__dvRegisterSub("manager", "manager_", ["btn-new","btn-upload-file","file-replace-input","btn-save","btn-save-publish","btn-add-sol","btn-download","btn-delete","btn-sample","btn-refresh","f-solution","f-type","f-scope","f-search","btn-expand-all","btn-collapse-all","st-count","st-dirty","wr-tree","meta-bar","m-type","m-name","m-scope","m-displayname","m-desc","view-tabs","editor-dropzone","empty-editor","code-editor","image-preview","diff-view","tel-pill","tel-msg","editor-stats","create-modal","cm-close","new-name","new-displayname","new-type","new-solution","new-desc","new-file-input","cm-cancel","cm-create","sol-modal","sm-close","sm-solution","sm-cancel","sm-confirm","del-modal","del-msg","dm-cancel","dm-confirm"], function (window, document) {
+
     'use strict';
 
     const HOST_ORIGIN = window.location.origin;
@@ -1101,6 +1394,270 @@
       renderTree();
       selectWebResource('wr-1');
     });
+  
+  });
+  window.__dvRegisterSub("search", "search_", ["q-search","q-regex","q-case","f-type","f-managed","f-prefix","btn-sample","btn-refresh","btn-export","st-total","st-files","st-hits","wr-tbody","tel-pill","tel-msg","code-modal","cm-title","cm-sub","cm-close","cm-code","cm-copy","cm-ok"], function (window, document) {
+
+    'use strict';
+
+    const HOST_ORIGIN = window.location.origin;
+    let context = null;
+    let resources = [];
+    let currentViewItem = null;
+
+    const TYPE_LABELS = { 1: 'HTML', 2: 'CSS', 3: 'JS', 4: 'XML', 11: 'Vector/SVG', 12: 'ResX' };
+
+    function toHost(type, payload = {}) {
+      window.parent?.postMessage({ source: 'dvopentools-tool', type, payload }, HOST_ORIGIN);
+    }
+
+    toHost('TOOL_READY');
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') {
+        context = e.data.payload;
+        loadWebResources();
+      }
+    });
+
+    function decodeBase64Utf8(b64) {
+      if (!b64) return '';
+      try {
+        const bin = atob(String(b64).replace(/\s+/g, ''));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+      } catch {
+        return '';
+      }
+    }
+
+    async function fetchAllTextWebResources() {
+      const all = [];
+      // Query text-based web resources only (1=HTML, 2=CSS, 3=JS, 4=XML, 12=ResX)
+      let next = '/webresourceset?$select=webresourceid,name,displayname,webresourcetype,ismanaged,modifiedon,content&$filter=webresourcetype eq 3 or webresourcetype eq 1 or webresourcetype eq 2 or webresourcetype eq 4 or webresourcetype eq 12&$orderby=name asc&$top=200';
+      while (next && all.length < 2000) {
+        const res = await DV.fetch(next);
+        all.push(...(res.value || []));
+        next = res['@odata.nextLink'] || '';
+      }
+      return all;
+    }
+
+    async function loadWebResources() {
+      document.getElementById('wr-tbody').innerHTML =
+        '<tr><td colspan="6" style="text-align:center;padding:30px;color:var(--text-sec);">Loading and Base64-decoding Web Resources…</td></tr>';
+      try {
+        const raw = await fetchAllTextWebResources();
+        resources = raw.map(r => {
+          const text = decodeBase64Utf8(r.content);
+          const lines = text ? text.split(/\r?\n/) : [];
+          return {
+            id: r.webresourceid,
+            name: r.name || '',
+            displayName: r.displayname || r.name || '',
+            type: Number(r.webresourcetype),
+            typeLabel: TYPE_LABELS[r.webresourcetype] || `Type ${r.webresourcetype}`,
+            isManaged: !!r.ismanaged,
+            modifiedon: r.modifiedon || '',
+            text,
+            lines
+          };
+        });
+        renderResults();
+        DV.notify(`Decoded ${resources.length} text Web Resources.`, 'success');
+      } catch (err) {
+        document.getElementById('wr-tbody').innerHTML =
+          `<tr><td colspan="6" style="color:var(--err-color);padding:20px;">❌ ${DV.esc(err.message)}</td></tr>`;
+        DV.notify(err.message, 'error');
+      }
+    }
+
+    function loadSampleData() {
+      const makeSample = (id, name, type, isManaged, code) => ({
+        id, name, displayName: name, type, typeLabel: TYPE_LABELS[type], isManaged,
+        modifiedon: new Date().toISOString(), text: code, lines: code.split(/\r?\n/)
+      });
+      resources = [
+        makeSample('w1', 'new_/scripts/account_main.js', 3, false,
+          `function onAccountLoad(executionContext) {\n  var formContext = executionContext.getFormContext();\n  // Legacy fallback still present:\n  var oldName = Xrm.Page.getAttribute("name").getValue();\n  console.log("Loaded account", oldName);\n  fetch("https://contoso.crm.dynamics.com/api/data/v9.2/accounts?$top=1");\n}`),
+        makeSample('w2', 'new_/scripts/invoice_ribbon.js', 3, false,
+          `async function sendToErp(primaryControl) {\n  const id = primaryControl.data.entity.getId();\n  const ownerFallback = "8f7a1122-3344-5566-7788-99aabbccddee";\n  debugger;\n  await Xrm.WebApi.updateRecord("invoice", id, { new_sync: true });\n}`),
+        makeSample('w3', 'msdyn_/helper/core.js', 3, true,
+          `export function formatCurrency(v) { return Number(v || 0).toFixed(2); }`),
+        makeSample('w4', 'new_/pages/summary.html', 1, false,
+          `<!DOCTYPE html><html><body><h2>Summary Widget</h2><script>console.log("Xrm.Page check");<\/script></body></html>`)
+      ];
+      renderResults();
+      DV.notify(`Loaded ${resources.length} sample Web Resources.`, 'info');
+    }
+
+    function buildMatcher(query, useRegex, matchCase) {
+      if (!query) return null;
+      const flags = matchCase ? 'g' : 'gi';
+      if (useRegex) {
+        return new RegExp(query, flags);
+      }
+      const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(escaped, flags);
+    }
+
+    function searchResources() {
+      const q = document.getElementById('q-search').value;
+      const useRegex = document.getElementById('q-regex').checked;
+      const matchCase = document.getElementById('q-case').checked;
+      const fType = document.getElementById('f-type').value;
+      const fManaged = document.getElementById('f-managed').value;
+      const fPrefix = document.getElementById('f-prefix').value.trim().toLowerCase();
+
+      let matcher = null;
+      let regexErr = '';
+      if (q) {
+        try { matcher = buildMatcher(q, useRegex, matchCase); }
+        catch (e) { regexErr = e.message; }
+      }
+
+      const matched = [];
+      let totalHits = 0;
+
+      for (const r of resources) {
+        if (fType !== 'ALL' && String(r.type) !== fType) continue;
+        if (fManaged !== 'ALL' && String(r.isManaged ? 1 : 0) !== fManaged) continue;
+        if (fPrefix && !r.name.toLowerCase().startsWith(fPrefix)) continue;
+
+        if (!matcher) {
+          const nameHit = !q || r.name.toLowerCase().includes(q.toLowerCase());
+          if (nameHit) matched.push({ resource: r, hits: 0, lineHits: [] });
+          continue;
+        }
+
+        const lineHits = [];
+        let fileHits = 0;
+        for (let i = 0; i < r.lines.length; i++) {
+          const line = r.lines[i];
+          matcher.lastIndex = 0;
+          const matches = [...line.matchAll(matcher)];
+          if (matches.length) {
+            fileHits += matches.length;
+            if (lineHits.length < 5) {
+              lineHits.push({ lineNo: i + 1, text: line, matcher });
+            }
+          }
+        }
+        if (fileHits > 0 || r.name.toLowerCase().includes(q.toLowerCase())) {
+          totalHits += fileHits;
+          matched.push({ resource: r, hits: fileHits, lineHits });
+        }
+      }
+
+      return { matched, totalHits, matcher, regexErr };
+    }
+
+    function highlightLine(line, matcher) {
+      if (!matcher) return DV.esc(line);
+      matcher.lastIndex = 0;
+      let out = '';
+      let last = 0;
+      for (const m of line.matchAll(matcher)) {
+        if (!m[0]) break;
+        out += DV.esc(line.slice(last, m.index));
+        out += `<span class="hl">${DV.esc(m[0])}</span>`;
+        last = m.index + m[0].length;
+      }
+      out += DV.esc(line.slice(last));
+      return out;
+    }
+
+    function renderResults() {
+      const { matched, totalHits, matcher, regexErr } = searchResources();
+      document.getElementById('st-total').textContent = resources.length;
+      document.getElementById('st-files').textContent = matched.length;
+      document.getElementById('st-hits').textContent = totalHits;
+      DV.setTitle(`WR Search (${matched.length} files)`);
+
+      const tbody = document.getElementById('wr-tbody');
+      if (regexErr) {
+        tbody.innerHTML = `<tr><td colspan="6" style="color:var(--err-color);padding:20px;">Invalid Regex: ${DV.esc(regexErr)}</td></tr>`;
+        return;
+      }
+      if (!matched.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:30px;color:var(--text-sec);">No matching Web Resources found.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = matched.slice(0, 300).map((m, idx) => {
+        const r = m.resource;
+        const snipHtml = m.lineHits.length
+          ? m.lineHits.map(lh => `<div class="snippet"><span style="color:var(--text-sec);">L${lh.lineNo}:</span> ${highlightLine(lh.text.trim().slice(0, 180), matcher)}</div>`).join('')
+          : `<span style="color:var(--text-sec);font-size:11px;">${matcher ? 'Matched name only' : `${r.lines.length} lines ready — type a query above`}</span>`;
+        return `<tr class="wr-row" data-idx="${idx}">
+          <td><strong>${DV.esc(r.name)}</strong>${r.displayName && r.displayName !== r.name ? `<div style="font-size:11px;color:var(--text-sec);">${DV.esc(r.displayName)}</div>` : ''}</td>
+          <td>${DV.ui.badge(r.typeLabel, r.type === 3 ? 'info' : 'ok')}</td>
+          <td>${DV.ui.badge(r.isManaged ? 'Managed' : 'Unmanaged', r.isManaged ? 'warn' : 'ok')}</td>
+          <td>${r.lines.length}</td>
+          <td><strong>${m.hits}</strong></td>
+          <td>${snipHtml}</td>
+        </tr>`;
+      }).join('');
+
+      tbody.querySelectorAll('tr.wr-row').forEach(tr => {
+        tr.addEventListener('click', () => {
+          const item = matched[Number(tr.dataset.idx)];
+          if (item) openCodeModal(item.resource, matcher);
+        });
+      });
+    }
+
+    function openCodeModal(res, matcher) {
+      currentViewItem = res;
+      document.getElementById('cm-title').textContent = res.name;
+      document.getElementById('cm-sub').textContent = `${res.typeLabel} · ${res.lines.length} lines · ${res.isManaged ? 'Managed' : 'Unmanaged'}`;
+      const codeHtml = res.lines.map((line, i) => {
+        const ln = String(i + 1).padStart(4, ' ');
+        if (matcher) {
+          matcher.lastIndex = 0;
+          if (matcher.test(line)) {
+            return `<span class="code-line-hit"><span style="color:var(--text-sec);user-select:none;">${ln} | </span>${highlightLine(line, matcher)}</span>`;
+          }
+        }
+        return `<span style="color:var(--text-sec);user-select:none;">${ln} | </span>${DV.esc(line)}`;
+      }).join('\n');
+      document.getElementById('cm-code').innerHTML = codeHtml;
+      document.getElementById('code-modal').classList.add('open');
+    }
+
+    document.getElementById('cm-close').addEventListener('click', () => document.getElementById('code-modal').classList.remove('open'));
+    document.getElementById('cm-ok').addEventListener('click', () => document.getElementById('code-modal').classList.remove('open'));
+    document.getElementById('code-modal').addEventListener('click', e => {
+      if (e.target === document.getElementById('code-modal')) document.getElementById('code-modal').classList.remove('open');
+    });
+    document.getElementById('cm-copy').addEventListener('click', () => {
+      if (currentViewItem) navigator.clipboard?.writeText(currentViewItem.text).then(() => DV.notify('Source copied', 'success'));
+    });
+
+    document.querySelectorAll('.preset-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('q-search').value = btn.dataset.q;
+        document.getElementById('q-regex').checked = btn.dataset.rx === '1';
+        renderResults();
+      });
+    });
+
+    ['q-search', 'f-prefix'].forEach(id => document.getElementById(id).addEventListener('input', renderResults));
+    ['q-regex', 'q-case', 'f-type', 'f-managed'].forEach(id => document.getElementById(id).addEventListener('change', renderResults));
+    document.getElementById('btn-sample').addEventListener('click', loadSampleData);
+    document.getElementById('btn-refresh').addEventListener('click', () => context ? loadWebResources() : loadSampleData());
+    document.getElementById('btn-export').addEventListener('click', () => {
+      const { matched } = searchResources();
+      DV.exportCsv(
+        `webresource_search_${new Date().toISOString().slice(0, 10)}.csv`,
+        ['Name', 'DisplayName', 'Type', 'Managed', 'Lines', 'MatchHits', 'WebResourceId'],
+        matched.map(m => [m.resource.name, m.resource.displayName, m.resource.typeLabel, m.resource.isManaged ? 'Yes' : 'No', m.resource.lines.length, m.hits, m.resource.id])
+      );
+    });
+  
+  });
+  window.__dvBootSuite();
   </script>
 </body>
 </html>

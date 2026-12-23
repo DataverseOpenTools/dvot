@@ -1,7 +1,7 @@
 {
   "hostVersion": "2025.11.1",
-  "hostSizeBytes": 263808,
-  "toolCount": 42,
+  "hostSizeBytes": 248883,
+  "toolCount": 29,
   "devServerFiles": [
     {
       "path": "dev-server/dev-server.ps1",

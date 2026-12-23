@@ -8,7 +8,7 @@
   {
     "id":             "team-changes",
     "name":           "Team Change Radar",
-    "version":        "1.0.0",
+    "version":        "1.0.1",
     "description":    "Track who modified which Dataverse components in a shared Dev environment, flag multi-solution collisions and Default-Solution orphans, inspect Dev x Component matrices, and drill into layer stacks & audit trails.",
     "icon":           "📡",
     "category":       "Diagnostics",
@@ -219,7 +219,7 @@
       },
       {
         key: 'canvasapp', typeCode: 300, layerName: 'CanvasApp', entitySet: 'canvasapps',
-        entityLogicalName: 'canvasapp', toolId: 'solution-layers', tCat: 'UI',
+        entityLogicalName: 'canvasapp', toolId: 'solution-inspector', openTab: 'layers', tCat: 'UI',
         idField: 'canvasappid', nameField: 'displayname', altNameField: 'name', tableField: '',
         select: 'canvasappid,name,displayname,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
         labelFn: () => 'Canvas App'
@@ -268,14 +268,14 @@
       },
       {
         key: 'connref', typeCode: 371, layerName: 'connectionreference', entitySet: 'connectionreferences',
-        entityLogicalName: 'connectionreference', toolId: 'conn-refs', tCat: 'Config',
+        entityLogicalName: 'connectionreference', toolId: 'flow-schedules', openTab: 'connections', tCat: 'Config',
         idField: 'connectionreferenceid', nameField: 'connectionreferencedisplayname', altNameField: 'connectionreferencelogicalname', tableField: '',
         select: 'connectionreferenceid,connectionreferencedisplayname,connectionreferencelogicalname,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
         labelFn: () => 'Connection Ref'
       },
       {
         key: 'role', typeCode: 20, layerName: 'Role', entitySet: 'roles',
-        entityLogicalName: 'role', toolId: 'role-matrix', tCat: 'Config',
+        entityLogicalName: 'role', toolId: 'access-checker', openTab: 'roles', tCat: 'Config',
         idField: 'roleid', nameField: 'name', tableField: '',
         select: 'roleid,name,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
         extraFilter: '_parentroleid_value eq null',
@@ -283,7 +283,7 @@
       },
       {
         key: 'fsp', typeCode: 70, layerName: 'FieldSecurityProfile', entitySet: 'fieldsecurityprofiles',
-        entityLogicalName: 'fieldsecurityprofile', toolId: 'field-security', tCat: 'Config',
+        entityLogicalName: 'fieldsecurityprofile', toolId: 'access-checker', openTab: 'field-security', tCat: 'Config',
         idField: 'fieldsecurityprofileid', nameField: 'name', tableField: '',
         select: 'fieldsecurityprofileid,name,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
         labelFn: () => 'Column Security'
@@ -817,8 +817,8 @@
 
     function openTargetTool(it) {
       if (it.toolId === 'flow-codeview') { DV.openTool('flow-codeview', { flowId: it.id }); return; }
-      if (it.toolId === 'wr-manager') { DV.openTool('wr-manager', { name: it.name }); return; }
-      DV.openTool(it.toolId);
+      if (it.toolId === 'wr-manager') { DV.openTool('wr-manager', { name: it.name, _tab: 'manager' }); return; }
+      DV.openTool(it.toolId, it.openTab ? { _tab: it.openTab } : undefined);
     }
 
     async function loadDrawerAuditAndLayers(it) {
@@ -947,8 +947,8 @@
         </div>`;
 
       $('btn-jump-tool').addEventListener('click', () => openTargetTool(it));
-      $('btn-jump-layers').addEventListener('click', () => DV.openTool('solution-layers'));
-      $('btn-jump-audit').addEventListener('click', () => DV.openTool('audit-history'));
+      $('btn-jump-layers').addEventListener('click', () => DV.openTool('solution-inspector', { _tab: 'layers' }));
+      $('btn-jump-audit').addEventListener('click', () => DV.openTool('record-inspector', { _tab: 'audit' }));
       $('btn-copy-guid').addEventListener('click', () => DV.copyText(it.id, 'Copied component GUID'));
 
       await loadDrawerAuditAndLayers(it);

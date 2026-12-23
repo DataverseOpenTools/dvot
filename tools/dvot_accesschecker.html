@@ -3,69 +3,358 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Access &amp; Privilege Diagnostics</title>
-
+  <title>Security & Access</title>
   <script type="application/json" id="dvopentools-manifest">
-  {
-    "id":             "access-checker",
-    "name":           "Access Diagnostics",
-    "version":        "1.1.0",
-    "description":    "Diagnose effective record permissions via RetrievePrincipalAccess and inspect Security Roles, Team memberships, and record ownership.",
-    "icon":           "🛡️",
-    "category":       "Security",
-    "author":         "Ashish Vishwakarma",
-    "minHostVersion": "2025.11.1"
-  }
+{
+  "id": "access-checker",
+  "name": "Security & Access",
+  "icon": "🛡️",
+  "category": "Security",
+  "version": "2.0.0",
+  "minHostVersion": "2025.11.1",
+  "description": "Diagnose effective record permissions (RetrievePrincipalAccess), compare Security Role table privileges side-by-side, and edit Column Security Profiles."
+}
   </script>
-
   <style>
-    .ac-setup { padding: 12px 16px; background: var(--bg-alt); border-bottom: 1px solid var(--border); display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 12px; align-items: end; flex-shrink: 0; }
-    .ac-setup input, .ac-setup select { width: 100%; }
-    .ac-rights { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-    .ac-tile { padding: 10px 12px; border-radius: 6px; border: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
-    .ac-tile.ok { background: var(--ok-bg); color: var(--ok-color); border-color: var(--ok-color); }
-    .ac-tile.no { background: var(--err-bg); color: var(--err-color); border-color: var(--err-color); opacity: .8; }
-    .ac-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    .dv-suite-shell { display: flex; flex-direction: column; height: 100%; width: 100%; overflow: hidden; background: var(--bg, #f5f5f5); }
+    .dv-suite-bar {
+      height: 34px; flex-shrink: 0; display: flex; align-items: stretch; gap: 2px;
+      padding: 0 10px; background: var(--bg-alt, #ececec); border-bottom: 1px solid var(--border, #d0d0d0);
+      overflow-x: auto; overflow-y: hidden;
+    }
+    .dv-suite-tab {
+      border: none; background: transparent; color: var(--text-sec, #555);
+      padding: 0 13px; font-size: 12px; font-weight: 500; font-family: inherit;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      border-bottom: 2px solid transparent; white-space: nowrap; flex-shrink: 0;
+    }
+    .dv-suite-tab:hover { color: var(--text, #1a1a1a); background: rgba(127,127,127,0.08); }
+    .dv-suite-tab.active {
+      color: var(--accent, #0078d4); font-weight: 600;
+      border-bottom-color: var(--accent, #0078d4); background: var(--bg, #fff);
+    }
+    .dv-suite-body { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+    .dv-sub-panel { position: absolute; inset: 0; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: auto; background: var(--bg, #fff); }
+    .dv-sub-panel:not(.active) { display: none !important; }
+    /* === dvot_accesschecker.html === */
+#dv-panel-access .ac-setup { padding: 12px 16px; background: var(--bg-alt); border-bottom: 1px solid var(--border); display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 12px; align-items: end; flex-shrink: 0; }
+#dv-panel-access .ac-setup input, #dv-panel-access .ac-setup select { width: 100%; }
+#dv-panel-access .ac-rights { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+#dv-panel-access .ac-tile { padding: 10px 12px; border-radius: 6px; border: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+#dv-panel-access .ac-tile.ok { background: var(--ok-bg); color: var(--ok-color); border-color: var(--ok-color); }
+#dv-panel-access .ac-tile.no { background: var(--err-bg); color: var(--err-color); border-color: var(--err-color); opacity: .8; }
+#dv-panel-access .ac-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+    /* === dvot_fieldsecurity.html === */
+#dv-panel-field-security .fs-chip { display: inline-flex; gap: 3px; font-family: monospace; font-size: 11px; }
+#dv-panel-field-security .fs-y { background: rgba(16, 124, 16, 0.14); color: #107c10; padding: 1px 5px; border-radius: 3px; font-weight: 700; }
+#dv-panel-field-security .fs-n { background: var(--surface-2); color: var(--text-muted); padding: 1px 5px; border-radius: 3px; }
+#dv-panel-field-security .fs-split { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 360px; min-height: 0; }
+@media (max-width: 1020px) {
+#dv-panel-field-security .fs-split { grid-template-columns: 1fr; }
+}
+#dv-panel-field-security .fs-main { overflow: auto; border-right: 2px solid var(--border); }
+#dv-panel-field-security .fs-side { overflow: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+
   </style>
 </head>
-<body class="dv-app">
+<body>
+  <div class="dv-suite-shell">
+    <nav class="dv-suite-bar" role="tablist" aria-label="Security & Access">
+      <button type="button" class="dv-suite-tab active" data-sub="access"><span>🛡️</span><span>Access Diagnostics</span></button>
+      <button type="button" class="dv-suite-tab" data-sub="roles"><span>🎭</span><span>Role Matrix</span></button>
+      <button type="button" class="dv-suite-tab" data-sub="field-security"><span>🔐</span><span>Column Security</span></button>
+    </nav>
+    <div class="dv-suite-body">
+    <section class="dv-sub-panel active" id="dv-panel-access" data-sub="access">
+
 
   <div class="ac-setup">
     <div class="dv-field">
-      <label>Principal (<select id="principal-type" style="width:auto;padding:1px 4px;font-size:10px;"><option value="systemuser">User</option><option value="team">Team</option></select>)</label>
-      <input type="text" id="principal-filter" placeholder="Filter users/teams…" style="margin-bottom:4px;">
-      <select id="principal-select"></select>
+      <label>Principal (<select id="access_principal-type" style="width:auto;padding:1px 4px;font-size:10px;"><option value="systemuser">User</option><option value="team">Team</option></select>)</label>
+      <input type="text" id="access_principal-filter" placeholder="Filter users/teams…" style="margin-bottom:4px;">
+      <select id="access_principal-select"></select>
     </div>
 
     <div class="dv-field">
       <label>Target Table</label>
-      <input type="text" id="entity-filter" placeholder="Filter table…" style="margin-bottom:4px;">
-      <select id="entity-select"></select>
+      <input type="text" id="access_entity-filter" placeholder="Filter table…" style="margin-bottom:4px;">
+      <select id="access_entity-select"></select>
     </div>
 
     <div class="dv-field">
-      <label>Target Record GUID <button class="dv-btn dv-btn-sm" id="btn-pick-sample" style="float:right;padding:1px 6px;">Pick Recent</button></label>
-      <select id="recent-records" style="margin-bottom:4px;display:none;"></select>
-      <input type="text" id="record-guid" placeholder="00000000-0000-0000-0000-000000000000" style="font-family:monospace;">
+      <label>Target Record GUID <button class="dv-btn dv-btn-sm" id="access_btn-pick-sample" style="float:right;padding:1px 6px;">Pick Recent</button></label>
+      <select id="access_recent-records" style="margin-bottom:4px;display:none;"></select>
+      <input type="text" id="access_record-guid" placeholder="00000000-0000-0000-0000-000000000000" style="font-family:monospace;">
     </div>
 
     <div>
-      <button class="dv-btn dv-btn-primary" id="btn-check" disabled style="height:34px;">🛡️ Check Access</button>
+      <button class="dv-btn dv-btn-primary" id="access_btn-check" disabled style="height:34px;">🛡️ Check Access</button>
     </div>
   </div>
 
-  <div class="dv-scroll dv-pad" id="results-area">
+  <div class="dv-scroll dv-pad" id="access_results-area">
     <div class="dv-empty">Choose a <strong>User or Team</strong>, select a <strong>Table</strong> and <strong>Record GUID</strong> (or click <em>Pick Recent</em>), then click <strong>Check Access</strong>.</div>
   </div>
 
   <footer class="dv-footer">
-    <span class="dv-pill" id="tel-pill">Ready</span>
-    <span id="tel-msg">Uses Microsoft.Dynamics.CRM.RetrievePrincipalAccess</span>
+    <span class="dv-pill" id="access_tel-pill">Ready</span>
+    <span id="access_tel-msg">Uses Microsoft.Dynamics.CRM.RetrievePrincipalAccess</span>
     <div class="dv-spacer"></div>
-    <span id="tel-user">—</span>
+    <span id="access_tel-user">—</span>
   </footer>
 
+  
+
+    </section>
+    <section class="dv-sub-panel" id="dv-panel-roles" data-sub="roles">
+
+
+  <div class="dv-toolbar">
+    <select id="roles_role-a" style="min-width:210px;"><option value="">Select Primary Role…</option></select>
+    <select id="roles_role-b" style="min-width:210px;"><option value="">Compare Against Role (Optional)…</option></select>
+    <button class="dv-btn dv-btn-primary" id="roles_btn-compare" disabled>🎭 Analyze Matrix</button>
+    <div class="dv-spacer"></div>
+    <input type="text" id="roles_tbl-filter" placeholder="Filter table name…" style="width:180px;">
+    <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="roles_chk-diff"> Diffs Only</label>
+    <button class="dv-btn" id="roles_btn-export" disabled>📥 CSV</button>
+  </div>
+
+  <div class="dv-strip">
+    <span>Depth Legend:</span>
+    <span><span class="dv-badge dv-b-muted">None</span> No Access</span>
+    <span><span class="dv-badge dv-b-warn">User (1)</span> Basic</span>
+    <span><span class="dv-badge dv-b-info">BU (2)</span> Business Unit</span>
+    <span><span class="dv-badge dv-b-info">Deep (4)</span> Parent:Child BU</span>
+    <span><span class="dv-badge dv-b-ok">Org (8)</span> Global</span>
+  </div>
+
+  <div class="dv-scroll" id="roles_matrix-body">
+    <div class="dv-empty">Select a Security Role (and optionally a second role to compare) then click <strong>Analyze Matrix</strong>.</div>
+  </div>
+
+  <footer class="dv-footer">
+    <span class="dv-pill" id="roles_tel-pill">Ready</span>
+    <span id="roles_tel-msg">Security Role Privilege Matrix</span>
+  </footer>
+
+  
+
+    </section>
+    <section class="dv-sub-panel" id="dv-panel-field-security" data-sub="field-security">
+
+
+  <div class="dv-toolbar">
+    <input type="text" id="field-security_inp-search" placeholder="Filter table, column, or profile…" style="flex:1;min-width:200px;">
+    <select id="field-security_sel-entity" style="min-width:165px;"><option value="">All Tables</option></select>
+    <button class="dv-btn" id="field-security_btn-scan-secured" title="Scan customizable tables for IsSecured columns not yet configured">🔎 Find Secured Columns</button>
+    <button class="dv-btn" id="field-security_btn-export-csv" disabled>📥 Export Matrix CSV</button>
+    <button class="dv-btn dv-btn-primary" id="field-security_btn-load">↻ Reload</button>
+  </div>
+
+  <div class="fs-split">
+    <div class="fs-main" id="field-security_matrix-wrap">
+      <div class="dv-empty">Loading Column Security Profiles &amp; Field Permissions…</div>
+    </div>
+    <div class="fs-side" id="field-security_side-pane">
+      <div class="dv-empty">Click any cell or profile header to edit <code>CanRead / CanCreate / CanUpdate</code> permissions or inspect assigned users &amp; teams.</div>
+    </div>
+  </div>
+
+  <footer class="dv-footer">
+    <span class="dv-pill" id="field-security_tel-pill">Ready</span>
+    <span id="field-security_tel-msg" style="font-size:11px;font-family:monospace;">—</span>
+    <div class="dv-spacer"></div>
+    <span id="field-security_tel-count">0 profiles</span>
+  </footer>
+
+  
+
+    </section>
+    </div>
+  </div>
   <script>
+
+  (function () {
+    const _realWin = window;
+    const _realDoc = document;
+    const _tabs = [{"key":"access","label":"Access Diagnostics","icon":"🛡️"},{"key":"roles","label":"Role Matrix","icon":"🎭"},{"key":"field-security","label":"Column Security","icon":"🔐"}];
+    const _factories = Object.create(null);
+    const _booted = Object.create(null);
+    const _msgListeners = Object.create(null);
+    let _lastCtx = null;
+    let _activeKey = _tabs[0].key;
+    let _initialized = false;
+
+    const _escapeId = s => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : String(s).replace(/([^a-zA-Z0-9_-])/g, '\\$1'));
+
+    function _rewriteSel(sel, pfx, idSet) {
+      return String(sel || '').replace(/#([A-Za-z_][A-Za-z0-9_-]*)/g, (m, id) => (idSet.has(id) ? '#' + pfx + id : m));
+    }
+
+    function _makeScopedDoc(panel, pfx, idSet) {
+      const handler = {
+        get(target, prop) {
+          if (prop === 'getElementById') {
+            return id => _realDoc.getElementById(pfx + id) || panel.querySelector('[id="' + String(id).replace(/"/g, '\\"') + '"]');
+          }
+          if (prop === 'querySelector') {
+            return sel => panel.querySelector(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'querySelectorAll') {
+            return sel => panel.querySelectorAll(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'keydown' || type === 'keyup' || type === 'keypress') {
+                return _realDoc.addEventListener(type, ev => { if (panel.classList.contains('active')) fn(ev); }, opts);
+              }
+              return _realDoc.addEventListener(type, fn, opts);
+            };
+          }
+          const val = _realDoc[prop];
+          return typeof val === 'function' ? val.bind(_realDoc) : val;
+        },
+        set(target, prop, value) {
+          _realDoc[prop] = value;
+          return true;
+        }
+      };
+      return new Proxy({}, handler);
+    }
+
+    function _makeScopedWin(key) {
+      const fakeParent = {
+        postMessage(msg, origin) {
+          if (msg && msg.source === 'dvopentools-tool' && (msg.type === 'TOOL_READY' || msg.type === 'SET_TITLE')) return;
+          _realWin.parent?.postMessage(msg, origin);
+        }
+      };
+      return new Proxy({}, {
+        get(target, prop) {
+          if (prop === 'parent') return fakeParent;
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message') {
+                (_msgListeners[key] ||= []).push(fn);
+                return;
+              }
+              return _realWin.addEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'removeEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message' && _msgListeners[key]) {
+                _msgListeners[key] = _msgListeners[key].filter(f => f !== fn);
+                return;
+              }
+              return _realWin.removeEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'document') return undefined;
+          const val = _realWin[prop];
+          return typeof val === 'function' && prop !== 'URL' && prop !== 'Blob' && prop !== 'Response' && prop !== 'Request' && prop !== 'Headers' && prop !== 'FormData' && prop !== 'DOMParser' && prop !== 'CompressionStream' && prop !== 'DecompressionStream' && prop !== 'TextEncoder' && prop !== 'TextDecoder' && prop !== 'MutationObserver' && prop !== 'ResizeObserver' && prop !== 'XMLSerializer' && prop !== 'FileReader' && prop !== 'CustomEvent' && prop !== 'Event' && prop !== 'MessageEvent' && prop !== 'Date' && prop !== 'Map' && prop !== 'Set' && prop !== 'RegExp' && prop !== 'Promise' && prop !== 'Array' && prop !== 'Object' && prop !== 'Error' && prop !== 'TypeError' && prop !== 'Uint8Array' && prop !== 'Int8Array' && prop !== 'DataView' && prop !== 'ArrayBuffer' && prop !== 'URLSearchParams' && prop !== 'AbortController' && prop !== 'Image'
+            ? val.bind(_realWin)
+            : val;
+        },
+        set(target, prop, value) {
+          _realWin[prop] = value;
+          return true;
+        }
+      });
+    }
+
+    function _dispatchToSub(key, type, payload) {
+      const listeners = _msgListeners[key] || [];
+      const ev = { origin: _realWin.location.origin, data: { source: 'dvopentools-host', type, payload } };
+      for (const fn of listeners) {
+        try { fn(ev); } catch (err) { console.error('[dv-suite:' + key + ']', err); }
+      }
+    }
+
+    _realWin.__dvRegisterSub = function (key, prefix, idList, factory) {
+      _factories[key] = { prefix, idSet: new Set(idList), factory };
+    };
+
+    function _bootSub(key, launchData) {
+      if (_booted[key]) {
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+        return;
+      }
+      const entry = _factories[key];
+      const panel = _realDoc.getElementById('dv-panel-' + key);
+      if (!entry || !panel) return;
+      _booted[key] = true;
+      const scopedDoc = _makeScopedDoc(panel, entry.prefix, entry.idSet);
+      const scopedWin = _makeScopedWin(key);
+      entry.factory(scopedWin, scopedDoc);
+      if (_lastCtx) {
+        const ctxForSub = { ..._lastCtx, launchData: launchData || null };
+        _dispatchToSub(key, 'CONTEXT_INIT', ctxForSub);
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+      }
+    }
+
+    function _activateSub(key, launchData) {
+      if (!_tabs.some(t => t.key === key)) key = _tabs[0].key;
+      _activeKey = key;
+      _realDoc.querySelectorAll('.dv-suite-tab').forEach(b => b.classList.toggle('active', b.dataset.sub === key));
+      _realDoc.querySelectorAll('.dv-sub-panel').forEach(p => p.classList.toggle('active', p.dataset.sub === key));
+      _bootSub(key, launchData || null);
+      if (_realWin.DV && _realWin.DV.ui && _realWin.DV.ui.enableColumnResize) {
+        const p = _realDoc.getElementById('dv-panel-' + key);
+        if (p) p.querySelectorAll('table').forEach(t => _realWin.DV.ui.enableColumnResize(t));
+      }
+    }
+
+    _realWin.__dvActivateSub = _activateSub;
+    _realDoc.querySelectorAll('.dv-suite-tab').forEach(btn => {
+      btn.addEventListener('click', () => _activateSub(btn.dataset.sub, null));
+    });
+
+    const _hostOrigin = _realWin.location.origin === 'null' ? '*' : _realWin.location.origin;
+    _realWin.addEventListener('message', e => {
+      if (e.origin !== _realWin.location.origin && !(_realWin.location.origin === 'null' && e.origin === 'null')) return;
+      const msg = e.data || {};
+      if (msg.source !== 'dvopentools-host') return;
+      if (msg.type === 'CONTEXT_INIT') { if (window.DV && typeof window.DV.setTitle === 'function') window.DV.setTitle = () => {};
+        _lastCtx = msg.payload || {};
+        _initialized = true;
+        const ld = _lastCtx.launchData || null;
+        const target = (ld && ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        const alreadyBooted = !!_booted[target];
+        _activateSub(target, ld);
+        if (alreadyBooted) {
+          for (const k of Object.keys(_booted)) {
+            if (_booted[k]) _dispatchToSub(k, 'CONTEXT_INIT', { ..._lastCtx, launchData: k === target ? ld : null });
+          }
+          if (ld) _dispatchToSub(target, 'TOOL_LAUNCH', ld);
+        }
+      } else if (msg.type === 'TOOL_LAUNCH') {
+        const ld = msg.payload || {};
+        const target = (ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        _activateSub(target, ld);
+      } else if (msg.type === 'THEME_CHANGE') {
+        for (const k of Object.keys(_booted)) {
+          if (_booted[k]) _dispatchToSub(k, 'THEME_CHANGE', msg.payload);
+        }
+      }
+    });
+
+    _realWin.__dvBootSuite = function () {
+      _realWin.addEventListener('DOMContentLoaded', () => {
+        if (!_initialized) _activateSub(_activeKey, null);
+      });
+      _realWin.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, _hostOrigin);
+      if (_realDoc.readyState !== 'loading' && !_initialized) {
+        _activateSub(_activeKey, null);
+      }
+    };
+    void _escapeId;
+  })();
+  window.__dvRegisterSub("access", "access_", ["principal-type","principal-filter","principal-select","entity-filter","entity-select","btn-pick-sample","recent-records","record-guid","btn-check","results-area","tel-pill","tel-msg","tel-user"], function (window, document) {
+
     'use strict';
 
     const HOST_ORIGIN = window.location.origin;
@@ -230,6 +519,328 @@
     document.getElementById('btn-pick-sample').addEventListener('click', pickRecentRecords);
     document.getElementById('recent-records').addEventListener('change', e => { if (e.target.value) document.getElementById('record-guid').value = e.target.value; });
     document.getElementById('btn-check').addEventListener('click', checkAccess);
+  
+  });
+  window.__dvRegisterSub("roles", "roles_", ["role-a","role-b","btn-compare","tbl-filter","chk-diff","btn-export","matrix-body","tel-pill","tel-msg"], function (window, document) {
+
+    'use strict';
+
+    const HOST_ORIGIN = window.location.origin;
+    const RIGHTS = [
+      { flag: 'Create', mask: 32 }, { flag: 'Read', mask: 1 }, { flag: 'Write', mask: 2 },
+      { flag: 'Delete', mask: 65536 }, { flag: 'Append', mask: 4 }, { flag: 'AppendTo', mask: 16 },
+      { flag: 'Assign', mask: 524288 }, { flag: 'Share', mask: 262144 }
+    ];
+    let roles = [], entitiesWithPrivs = [], privLookup = new Map(), roleA = null, roleB = null, matrixRows = [];
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') initData();
+    });
+
+    async function initData() {
+      try {
+        const [rRes, eRes] = await Promise.all([
+          DV.fetch('/roles?$select=roleid,name,_businessunitid_value&$filter=_parentroleid_value eq null&$orderby=name asc'),
+          DV.fetch('/EntityDefinitions?$select=LogicalName,DisplayName,ObjectTypeCode&$expand=Privileges($select=PrivilegeId,Name,AccessRight)')
+        ]);
+        roles = rRes.value || [];
+        const optHtml = roles.map(r => `<option value="${DV.esc(r.roleid)}">${DV.esc(r.name)}</option>`).join('');
+        document.getElementById('role-a').innerHTML = '<option value="">Select Primary Role…</option>' + optHtml;
+        document.getElementById('role-b').innerHTML = '<option value="">Compare Against Role (Optional)…</option>' + optHtml;
+
+        entitiesWithPrivs = (eRes.value || []).filter(e => (e.Privileges || []).length > 0).map(e => {
+          const map = {};
+          for (const p of e.Privileges) {
+            privLookup.set(p.PrivilegeId, { logicalName: e.LogicalName, accessRight: p.AccessRight });
+            map[p.AccessRight] = p.PrivilegeId;
+          }
+          return { logicalName: e.LogicalName, displayName: e.DisplayName?.UserLocalizedLabel?.Label || e.LogicalName, privs: map };
+        }).sort((a, b) => a.displayName.localeCompare(b.displayName));
+
+        document.getElementById('btn-compare').disabled = false;
+      } catch (err) { DV.notify(err.message, 'error'); }
+    }
+
+    async function fetchRolePrivileges(roleId) {
+      if (!roleId) return null;
+      const xml = `<fetch><entity name="roleprivileges"><attribute name="privilegeid" /><attribute name="privilegedepthmask" /><filter><condition attribute="roleid" operator="eq" value="${roleId}" /></filter></entity></fetch>`;
+      const res = await DV.fetch(`/roleprivilegescollection?fetchXml=${encodeURIComponent(xml)}`);
+      const map = new Map();
+      for (const row of (res.value || [])) {
+        map.set(row.privilegeid, Number(row.privilegedepthmask) || 0);
+      }
+      return map;
+    }
+
+    async function analyze() {
+      const idA = document.getElementById('role-a').value, idB = document.getElementById('role-b').value;
+      if (!idA) { DV.notify('Select Primary Role first.', 'warning'); return; }
+      document.getElementById('matrix-body').innerHTML = DV.ui.empty('Querying role privileges…');
+      try {
+        [roleA, roleB] = await Promise.all([fetchRolePrivileges(idA), fetchRolePrivileges(idB)]);
+        buildMatrix();
+        document.getElementById('btn-export').disabled = false;
+      } catch (err) {
+        document.getElementById('matrix-body').innerHTML = DV.ui.error(err.message);
+        DV.notify(err.message, 'error');
+      }
+    }
+
+    function depthBadge(d) {
+      if (!d) return DV.ui.badge('—', 'muted');
+      if (d & 8) return DV.ui.badge('Org', 'ok');
+      if (d & 4) return DV.ui.badge('Deep', 'info');
+      if (d & 2) return DV.ui.badge('BU', 'info');
+      if (d & 1) return DV.ui.badge('User', 'warn');
+      return DV.ui.badge(String(d), 'muted');
+    }
+    function depthName(d) {
+      if (!d) return 'None';
+      if (d & 8) return 'Org';
+      if (d & 4) return 'Deep';
+      if (d & 2) return 'BU';
+      if (d & 1) return 'User';
+      return String(d);
+    }
+
+    function buildMatrix() {
+      if (!roleA) return;
+      const q = document.getElementById('tbl-filter').value.trim().toLowerCase();
+      const diffsOnly = document.getElementById('chk-diff').checked && !!roleB;
+
+      matrixRows = [];
+      for (const ent of entitiesWithPrivs) {
+        if (q && !`${ent.displayName} ${ent.logicalName}`.toLowerCase().includes(q)) continue;
+        const cells = RIGHTS.map(r => {
+          const pId = ent.privs[r.flag];
+          const a = pId ? (roleA.get(pId) || 0) : 0;
+          const b = (roleB && pId) ? (roleB.get(pId) || 0) : null;
+          return { flag: r.flag, a, b, diff: b !== null && a !== b };
+        });
+        const anyAccess = cells.some(c => c.a > 0 || (c.b !== null && c.b > 0));
+        if (!anyAccess && !q) continue;
+        if (diffsOnly && !cells.some(c => c.diff)) continue;
+        matrixRows.push({ ent, cells });
+      }
+
+      document.getElementById('matrix-body').innerHTML = `<table class="dv-table"><thead><tr><th>Table</th>${RIGHTS.map(r => `<th>${r.flag}</th>`).join('')}</tr></thead><tbody>
+        ${matrixRows.map(row => `<tr>
+          <td><strong>${DV.esc(row.ent.displayName)}</strong><br><code>${DV.esc(row.ent.logicalName)}</code></td>
+          ${row.cells.map(c => `<td style="${c.diff ? 'background:var(--warn-bg);' : ''}">${depthBadge(c.a)}${c.b !== null ? ` / ${depthBadge(c.b)}` : ''}</td>`).join('')}
+        </tr>`).join('') || '<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--text-sec);">No matching rows.</td></tr>'}
+      </tbody></table>`;
+    }
+
+    document.getElementById('btn-compare').addEventListener('click', analyze);
+    document.getElementById('tbl-filter').addEventListener('input', buildMatrix);
+    document.getElementById('chk-diff').addEventListener('change', buildMatrix);
+    document.getElementById('btn-export').addEventListener('click', () => {
+      DV.exportCsv(`role_matrix_${new Date().toISOString().slice(0, 10)}.csv`, ['Table', 'LogicalName', ...RIGHTS.map(r => r.flag)],
+        matrixRows.map(row => [row.ent.displayName, row.ent.logicalName, ...row.cells.map(c => c.b !== null ? `${depthName(c.a)} / ${depthName(c.b)}` : depthName(c.a))]));
+    });
+  
+  });
+  window.__dvRegisterSub("field-security", "field-security_", ["inp-search","sel-entity","btn-scan-secured","btn-export-csv","btn-load","matrix-wrap","side-pane","tel-pill","tel-msg","tel-count"], function (window, document) {
+
+    'use strict';
+
+    const S = { profiles: [], permissions: [], permMap: new Map(), fields: [] };
+    const $ = id => document.getElementById(id);
+    const norm = id => String(id || '').replace(/[{}]/g, '').toLowerCase();
+
+    async function loadAll() {
+      $('btn-load').disabled = true;
+      try {
+        const fetchList = DV.fetchAll ? DV.fetchAll : (p => DV.fetch(p).then(r => r.value || []));
+        const [profiles, permissions] = await Promise.all([
+          fetchList('/fieldsecurityprofiles?$select=fieldsecurityprofileid,name,description,ismanaged&$orderby=name asc'),
+          fetchList('/fieldpermissions?$select=fieldpermissionid,entityname,attributelogicalname,canread,cancreate,canupdate,_fieldsecurityprofileid_value')
+        ]);
+        S.profiles = profiles;
+        S.permissions = permissions;
+        S.permMap = new Map();
+        const fieldSet = new Set();
+        const entitySet = new Set();
+
+        for (const fp of S.permissions) {
+          const fk = `${fp.entityname}.${fp.attributelogicalname}`.toLowerCase();
+          fieldSet.add(fk);
+          entitySet.add(fp.entityname);
+          S.permMap.set(`${norm(fp._fieldsecurityprofileid_value)}::${fk}`, fp);
+        }
+        S.fields = Array.from(fieldSet).sort();
+
+        const sel = $('sel-entity');
+        const prev = sel.value;
+        sel.innerHTML = '<option value="">All Tables (' + entitySet.size + ')</option>' +
+          Array.from(entitySet).sort().map(e => `<option value="${DV.esc(e)}">${DV.esc(e)}</option>`).join('');
+        if (entitySet.has(prev)) sel.value = prev;
+
+        $('tel-count').textContent = `${S.profiles.length} profiles • ${S.fields.length} secured fields`;
+        $('btn-export-csv').disabled = !S.fields.length;
+        renderMatrix();
+      } catch (err) {
+        $('matrix-wrap').innerHTML = DV.ui.error(err.message);
+        DV.notify(err.message, 'error');
+      } finally {
+        $('btn-load').disabled = false;
+      }
+    }
+
+    function cellHtml(fp) {
+      const r = Number(fp?.canread) === 4;
+      const c = Number(fp?.cancreate) === 4;
+      const u = Number(fp?.canupdate) === 4;
+      return `<span class="fs-chip">
+        <span class="${r ? 'fs-y' : 'fs-n'}">R</span>
+        <span class="${c ? 'fs-y' : 'fs-n'}">C</span>
+        <span class="${u ? 'fs-y' : 'fs-n'}">U</span>
+      </span>`;
+    }
+
+    function renderMatrix() {
+      const q = $('inp-search').value.trim().toLowerCase();
+      const ent = $('sel-entity').value.toLowerCase();
+      const fields = S.fields.filter(f => {
+        if (ent && !f.startsWith(`${ent}.`)) return false;
+        return !q || f.includes(q);
+      });
+      if (!fields.length || !S.profiles.length) {
+        $('matrix-wrap').innerHTML = DV.ui.empty('No Column Security permissions found.');
+        return;
+      }
+
+      const hdrs = S.profiles.map((p, pi) =>
+        `<th class="fs-prof-hdr" data-pi="${pi}" style="cursor:pointer;white-space:nowrap;" title="Click to view assigned users &amp; teams">${DV.esc(p.name)}</th>`
+      ).join('');
+
+      const body = fields.map(fk => {
+        const [entName, colName] = fk.split('.');
+        const cells = S.profiles.map((p, pi) => {
+          const fp = S.permMap.get(`${norm(p.fieldsecurityprofileid)}::${fk}`);
+          return `<td class="fs-cell" data-pi="${pi}" data-fk="${DV.esc(fk)}" style="cursor:pointer;">${cellHtml(fp)}</td>`;
+        }).join('');
+        return `<tr><td><code>${DV.esc(entName)}</code>.<strong>${DV.esc(colName)}</strong></td>${cells}</tr>`;
+      }).join('');
+
+      $('matrix-wrap').innerHTML = `<table class="dv-table"><thead><tr><th>Table.Column</th>${hdrs}</tr></thead><tbody>${body}</tbody></table>`;
+
+      $('matrix-wrap').querySelectorAll('.fs-prof-hdr').forEach(th => {
+        th.addEventListener('click', () => inspectProfileMembers(S.profiles[Number(th.dataset.pi)]));
+      });
+      $('matrix-wrap').querySelectorAll('.fs-cell').forEach(td => {
+        td.addEventListener('click', () => openPermEditor(S.profiles[Number(td.dataset.pi)], td.dataset.fk));
+      });
+    }
+
+    function openPermEditor(profile, fk) {
+      const [entityname, attributelogicalname] = fk.split('.');
+      const fp = S.permMap.get(`${norm(profile.fieldsecurityprofileid)}::${fk}`);
+      const r = Number(fp?.canread) === 4, c = Number(fp?.cancreate) === 4, u = Number(fp?.canupdate) === 4;
+
+      $('side-pane').innerHTML = `
+        <div><strong>${DV.esc(profile.name)}</strong><div style="font-size:12px;color:var(--text-muted);"><code>${DV.esc(fk)}</code></div></div>
+        <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="chk-r" ${r ? 'checked' : ''}> Can Read (4)</label>
+        <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="chk-c" ${c ? 'checked' : ''}> Can Create (4)</label>
+        <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="chk-u" ${u ? 'checked' : ''}> Can Update (4)</label>
+        <button class="dv-btn dv-btn-primary" id="btn-save-fp">💾 ${fp ? 'Update' : 'Create'} Permission</button>
+      `;
+
+      $('btn-save-fp').addEventListener('click', async () => {
+        const body = {
+          canread: $('chk-r').checked ? 4 : 0,
+          cancreate: $('chk-c').checked ? 4 : 0,
+          canupdate: $('chk-u').checked ? 4 : 0
+        };
+        try {
+          if (fp) {
+            await DV.fetch(`/fieldpermissions(${fp.fieldpermissionid})`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          } else {
+            await DV.fetch('/fieldpermissions', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ ...body, entityname, attributelogicalname, 'fieldsecurityprofileid@odata.bind': `/fieldsecurityprofiles(${profile.fieldsecurityprofileid})` })
+            });
+          }
+          DV.notify('Saved column permission.', 'success');
+          await loadAll();
+          openPermEditor(profile, fk);
+        } catch (err) { DV.notify(err.message, 'error'); }
+      });
+    }
+
+    async function inspectProfileMembers(profile) {
+      $('side-pane').innerHTML = `<div class="dv-empty">Loading users &amp; teams for ${DV.esc(profile.name)}…</div>`;
+      try {
+        const [uRes, tRes] = await Promise.all([
+          DV.fetch(`/fieldsecurityprofiles(${profile.fieldsecurityprofileid})/systemuserprofiles_association?$select=systemuserid,fullname,internalemailaddress`),
+          DV.fetch(`/fieldsecurityprofiles(${profile.fieldsecurityprofileid})/teamprofiles_association?$select=teamid,name`)
+        ]);
+        const users = uRes.value || [], teams = tRes.value || [];
+        $('side-pane').innerHTML = `
+          <div><strong>${DV.esc(profile.name)}</strong><div style="font-size:11px;color:var(--text-muted);">${DV.esc(profile.description || '')}</div></div>
+          <div><strong>Assigned Users (${users.length})</strong></div>
+          <ul style="margin:0;padding-left:18px;font-size:12px;">${users.map(u => `<li>${DV.esc(u.fullname)}</li>`).join('') || '<li style="color:var(--text-muted);">None</li>'}</ul>
+          <div><strong>Assigned Teams (${teams.length})</strong></div>
+          <ul style="margin:0;padding-left:18px;font-size:12px;">${teams.map(t => `<li>${DV.esc(t.name)}</li>`).join('') || '<li style="color:var(--text-muted);">None</li>'}</ul>
+        `;
+      } catch (err) { $('side-pane').innerHTML = DV.ui.error(err.message); }
+    }
+
+    async function scanSecuredColumns() {
+      $('btn-scan-secured').disabled = true;
+      $('side-pane').innerHTML = '<div class="dv-empty">Scanning customizable tables (5 parallel workers) for <code>IsSecured eq true</code>…</div>';
+      try {
+        const ents = ((await DV.fetch('/EntityDefinitions?$select=LogicalName&$filter=IsCustomizable/Value eq true')).value || []).slice(0, 60);
+        const found = [];
+        let idx = 0;
+        const worker = async () => {
+          while (idx < ents.length) {
+            const e = ents[idx++];
+            const attrs = await DV.fetch(`/EntityDefinitions(LogicalName='${encodeURIComponent(e.LogicalName)}')/Attributes?$select=LogicalName&$filter=IsSecured eq true`).catch(() => ({ value: [] }));
+            for (const a of (attrs.value || [])) found.push(`${e.LogicalName}.${a.LogicalName}`);
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(5, ents.length) }, worker));
+        const merged = new Set([...S.fields, ...found.map(x => x.toLowerCase())]);
+        S.fields = Array.from(merged).sort();
+        renderMatrix();
+        $('side-pane').innerHTML = `<div><strong>Found ${found.length} secured columns</strong> (added any unconfigured columns to the matrix so you can click cells to grant permissions).</div>`;
+      } finally {
+        $('btn-scan-secured').disabled = false;
+      }
+    }
+
+    async function onContextReady() {
+      if (!S._wired) {
+        S._wired = true;
+        $('btn-load').addEventListener('click', loadAll);
+        $('inp-search').addEventListener('input', renderMatrix);
+        $('sel-entity').addEventListener('change', renderMatrix);
+        $('btn-scan-secured').addEventListener('click', scanSecuredColumns);
+        $('btn-export-csv').addEventListener('click', () => {
+          const headers = ['Table.Column', ...S.profiles.map(p => p.name)];
+          const rows = S.fields.map(fk => [fk, ...S.profiles.map(p => {
+            const fp = S.permMap.get(`${norm(p.fieldsecurityprofileid)}::${fk}`);
+            return fp ? `${Number(fp.canread) === 4 ? 'R' : '-'}${Number(fp.cancreate) === 4 ? 'C' : '-'}${Number(fp.canupdate) === 4 ? 'U' : '-'}` : '---';
+          })]);
+          DV.exportCsv(`field_security_matrix_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+        });
+      }
+      await loadAll();
+    }
+
+    const HOST_ORIGIN = window.location.origin;
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') onContextReady();
+    });
+  
+  });
+  window.__dvBootSuite();
   </script>
 </body>
 </html>

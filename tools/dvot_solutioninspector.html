@@ -3,69 +3,346 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Solution Inspector &amp; History</title>
+  <title>Solutions Explorer</title>
   <script type="application/json" id="dvopentools-manifest">
-  {
-    "id":             "solution-inspector",
-    "name":           "Solution Inspector & History",
-    "version":        "1.0.0",
-    "description":    "Browse Dataverse Solutions, inspect Solution Components, run RetrieveMissingDependencies, audit Solution History / ImportJobs, and trigger ExportSolution ZIP downloads.",
-    "icon":           "📦",
-    "category":       "Solutions",
-    "author":         "Ashish Vishwakarma",
-    "minHostVersion": "2025.11.1"
-  }
+{
+  "id": "solution-inspector",
+  "name": "Solutions Explorer",
+  "icon": "📦",
+  "category": "Solutions",
+  "version": "2.0.0",
+  "minHostVersion": "2025.11.1",
+  "description": "Unified Solutions hub: inspect Solutions, Components, Missing Dependencies, History/ImportJobs, Export ZIP, Managed vs Active Solution Layers, and Delete Blockers."
+}
   </script>
   <style>
-    .si-split { flex: 1; display: grid; grid-template-columns: minmax(320px, 38%) minmax(0, 1fr); min-height: 0; }
-    @media (max-width: 980px) { .si-split { grid-template-columns: 1fr; } }
-    .si-left { overflow: auto; border-right: 2px solid var(--border); }
-    .si-right { display: flex; flex-direction: column; min-height: 0; }
-    .si-body { flex: 1; overflow: auto; padding: 12px 14px; }
+    html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    .dv-suite-shell { display: flex; flex-direction: column; height: 100%; width: 100%; overflow: hidden; background: var(--bg, #f5f5f5); }
+    .dv-suite-bar {
+      height: 34px; flex-shrink: 0; display: flex; align-items: stretch; gap: 2px;
+      padding: 0 10px; background: var(--bg-alt, #ececec); border-bottom: 1px solid var(--border, #d0d0d0);
+      overflow-x: auto; overflow-y: hidden;
+    }
+    .dv-suite-tab {
+      border: none; background: transparent; color: var(--text-sec, #555);
+      padding: 0 13px; font-size: 12px; font-weight: 500; font-family: inherit;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      border-bottom: 2px solid transparent; white-space: nowrap; flex-shrink: 0;
+    }
+    .dv-suite-tab:hover { color: var(--text, #1a1a1a); background: rgba(127,127,127,0.08); }
+    .dv-suite-tab.active {
+      color: var(--accent, #0078d4); font-weight: 600;
+      border-bottom-color: var(--accent, #0078d4); background: var(--bg, #fff);
+    }
+    .dv-suite-body { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+    .dv-sub-panel { position: absolute; inset: 0; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: auto; background: var(--bg, #fff); }
+    .dv-sub-panel:not(.active) { display: none !important; }
+    /* === dvot_solutioninspector.html === */
+#dv-panel-inspector .si-split { flex: 1; display: grid; grid-template-columns: minmax(320px, 38%) minmax(0, 1fr); min-height: 0; }
+@media (max-width: 980px) {
+#dv-panel-inspector .si-split { grid-template-columns: 1fr; }
+}
+#dv-panel-inspector .si-left { overflow: auto; border-right: 2px solid var(--border); }
+#dv-panel-inspector .si-right { display: flex; flex-direction: column; min-height: 0; }
+#dv-panel-inspector .si-body { flex: 1; overflow: auto; padding: 12px 14px; }
+
+    /* === dvot_solutionlayers.html === */
+#dv-panel-layers .sl-layer { border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; background: var(--bg-card); display: flex; flex-direction: column; gap: 6px; }
+#dv-panel-layers .sl-layer.active-unmanaged { border-color: var(--warn-color); background: var(--warn-bg); }
+
   </style>
 </head>
-<body class="dv-app">
+<body>
+  <div class="dv-suite-shell">
+    <nav class="dv-suite-bar" role="tablist" aria-label="Solutions Explorer">
+      <button type="button" class="dv-suite-tab active" data-sub="inspector"><span>📦</span><span>Inspector & History</span></button>
+      <button type="button" class="dv-suite-tab" data-sub="layers"><span>🧱</span><span>Layers & Blockers</span></button>
+    </nav>
+    <div class="dv-suite-body">
+    <section class="dv-sub-panel active" id="dv-panel-inspector" data-sub="inspector">
+
 
   <div class="dv-toolbar">
-    <input type="text" id="inp-search" placeholder="Filter solutions by name or unique name…" style="flex:1;min-width:200px;">
-    <select id="sel-managed" style="width:140px;">
+    <input type="text" id="inspector_inp-search" placeholder="Filter solutions by name or unique name…" style="flex:1;min-width:200px;">
+    <select id="inspector_sel-managed" style="width:140px;">
       <option value="all">All Solutions</option>
       <option value="unmanaged">Unmanaged Only</option>
       <option value="managed">Managed Only</option>
     </select>
-    <button class="dv-btn" id="btn-load-history">🕒 Global History</button>
-    <button class="dv-btn dv-btn-primary" id="btn-load">↻ Reload</button>
+    <button class="dv-btn" id="inspector_btn-load-history">🕒 Global History</button>
+    <button class="dv-btn dv-btn-primary" id="inspector_btn-load">↻ Reload</button>
   </div>
 
   <div class="si-split">
-    <div class="si-left" id="sol-list">
+    <div class="si-left" id="inspector_sol-list">
       <div class="dv-empty">Loading Solutions…</div>
     </div>
     <div class="si-right">
       <div class="dv-strip" style="flex-wrap:wrap;">
-        <div class="dv-seg-group" id="tab-btns">
+        <div class="dv-seg-group" id="inspector_tab-btns">
           <button class="dv-seg-btn active" data-tab="components">🧩 Components</button>
           <button class="dv-seg-btn" data-tab="deps">⚠️ Missing Deps</button>
           <button class="dv-seg-btn" data-tab="history">🕒 Solution History</button>
         </div>
         <div class="dv-spacer"></div>
-        <button class="dv-btn" id="btn-export-unmanaged" disabled>⬇ Export Unmanaged ZIP</button>
-        <button class="dv-btn" id="btn-export-managed" disabled>🔒 Export Managed ZIP</button>
+        <button class="dv-btn" id="inspector_btn-export-unmanaged" disabled>⬇ Export Unmanaged ZIP</button>
+        <button class="dv-btn" id="inspector_btn-export-managed" disabled>🔒 Export Managed ZIP</button>
       </div>
-      <div class="si-body" id="detail-body">
+      <div class="si-body" id="inspector_detail-body">
         <div class="dv-empty">Select a Solution on the left to inspect its components, check missing dependencies, or export ZIP.</div>
       </div>
     </div>
   </div>
 
   <footer class="dv-footer">
-    <span class="dv-pill" id="tel-pill">Ready</span>
-    <span id="tel-msg" style="font-size:11px;font-family:monospace;">—</span>
+    <span class="dv-pill" id="inspector_tel-pill">Ready</span>
+    <span id="inspector_tel-msg" style="font-size:11px;font-family:monospace;">—</span>
     <div class="dv-spacer"></div>
-    <span id="tel-count">0 solutions</span>
+    <span id="inspector_tel-count">0 solutions</span>
   </footer>
 
+  
+
+    </section>
+    <section class="dv-sub-panel" id="dv-panel-layers" data-sub="layers">
+
+
+  <div class="dv-toolbar">
+    <select id="layers_solution-select" style="min-width:240px;"><option value="">Loading Solutions…</option></select>
+    <select id="layers_comp-type-filter"><option value="ALL">All Component Types</option></select>
+    <div class="dv-spacer"></div>
+    <span style="font-size:11px;color:var(--text-sec);">Direct Lookup:</span>
+    <select id="layers_direct-type">
+      <option value="Workflow:29">Workflow / Cloud Flow (29)</option>
+      <option value="WebResource:61">Web Resource (61)</option>
+      <option value="Entity:1">Entity (1)</option>
+      <option value="SystemForm:60">System Form (60)</option>
+      <option value="SavedQuery:26">View / SavedQuery (26)</option>
+      <option value="AppModule:80">Model-Driven App (80)</option>
+      <option value="CanvasApp:300">Canvas App (300)</option>
+      <option value="EnvironmentVariableDefinition:380">Env Variable Def (380)</option>
+    </select>
+    <input type="text" id="layers_direct-id" placeholder="Component GUID…" style="width:225px;font-family:monospace;">
+    <button class="dv-btn dv-btn-primary" id="layers_btn-direct-check">Inspect GUID</button>
+  </div>
+
+  <div class="dv-split">
+    <aside class="dv-pane-left" style="width:350px;">
+      <div class="dv-toolbar" style="flex-direction:column;align-items:stretch;gap:6px;">
+        <input type="text" id="layers_comp-search" placeholder="Filter components in solution…">
+        <span id="layers_comp-count" style="font-size:11px;color:var(--text-sec);">Select a solution</span>
+      </div>
+      <div class="dv-scroll" id="layers_comp-list">
+        <div class="dv-empty">Choose a solution above to browse its components.</div>
+      </div>
+    </aside>
+
+    <main class="dv-pane-right">
+      <div class="dv-toolbar">
+        <div>
+          <strong id="layers_sel-comp-name" style="font-size:14px;">Component Layer &amp; Dependency Stack</strong>
+          <div id="layers_sel-comp-sub" style="font-size:11px;color:var(--text-sec);font-family:monospace;">Select a component on the left or inspect a GUID directly</div>
+        </div>
+      </div>
+      <div class="dv-scroll dv-pad" id="layers_detail-body">
+        <div class="dv-empty">Select a solution and component to inspect ordered <code>msdyn_componentlayers</code> and dependency blockers.</div>
+      </div>
+    </main>
+  </div>
+
+  <footer class="dv-footer">
+    <span class="dv-pill" id="layers_tel-pill">Ready</span>
+    <span id="layers_tel-msg">Solution Layers &amp; Dependencies</span>
+    <div class="dv-spacer"></div>
+    <span>Highlights Active unmanaged overrides</span>
+  </footer>
+
+  
+
+    </section>
+    </div>
+  </div>
   <script>
+
+  (function () {
+    const _realWin = window;
+    const _realDoc = document;
+    const _tabs = [{"key":"inspector","label":"Inspector & History","icon":"📦"},{"key":"layers","label":"Layers & Blockers","icon":"🧱"}];
+    const _factories = Object.create(null);
+    const _booted = Object.create(null);
+    const _msgListeners = Object.create(null);
+    let _lastCtx = null;
+    let _activeKey = _tabs[0].key;
+    let _initialized = false;
+
+    const _escapeId = s => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : String(s).replace(/([^a-zA-Z0-9_-])/g, '\\$1'));
+
+    function _rewriteSel(sel, pfx, idSet) {
+      return String(sel || '').replace(/#([A-Za-z_][A-Za-z0-9_-]*)/g, (m, id) => (idSet.has(id) ? '#' + pfx + id : m));
+    }
+
+    function _makeScopedDoc(panel, pfx, idSet) {
+      const handler = {
+        get(target, prop) {
+          if (prop === 'getElementById') {
+            return id => _realDoc.getElementById(pfx + id) || panel.querySelector('[id="' + String(id).replace(/"/g, '\\"') + '"]');
+          }
+          if (prop === 'querySelector') {
+            return sel => panel.querySelector(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'querySelectorAll') {
+            return sel => panel.querySelectorAll(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'keydown' || type === 'keyup' || type === 'keypress') {
+                return _realDoc.addEventListener(type, ev => { if (panel.classList.contains('active')) fn(ev); }, opts);
+              }
+              return _realDoc.addEventListener(type, fn, opts);
+            };
+          }
+          const val = _realDoc[prop];
+          return typeof val === 'function' ? val.bind(_realDoc) : val;
+        },
+        set(target, prop, value) {
+          _realDoc[prop] = value;
+          return true;
+        }
+      };
+      return new Proxy({}, handler);
+    }
+
+    function _makeScopedWin(key) {
+      const fakeParent = {
+        postMessage(msg, origin) {
+          if (msg && msg.source === 'dvopentools-tool' && (msg.type === 'TOOL_READY' || msg.type === 'SET_TITLE')) return;
+          _realWin.parent?.postMessage(msg, origin);
+        }
+      };
+      return new Proxy({}, {
+        get(target, prop) {
+          if (prop === 'parent') return fakeParent;
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message') {
+                (_msgListeners[key] ||= []).push(fn);
+                return;
+              }
+              return _realWin.addEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'removeEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message' && _msgListeners[key]) {
+                _msgListeners[key] = _msgListeners[key].filter(f => f !== fn);
+                return;
+              }
+              return _realWin.removeEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'document') return undefined;
+          const val = _realWin[prop];
+          return typeof val === 'function' && prop !== 'URL' && prop !== 'Blob' && prop !== 'Response' && prop !== 'Request' && prop !== 'Headers' && prop !== 'FormData' && prop !== 'DOMParser' && prop !== 'CompressionStream' && prop !== 'DecompressionStream' && prop !== 'TextEncoder' && prop !== 'TextDecoder' && prop !== 'MutationObserver' && prop !== 'ResizeObserver' && prop !== 'XMLSerializer' && prop !== 'FileReader' && prop !== 'CustomEvent' && prop !== 'Event' && prop !== 'MessageEvent' && prop !== 'Date' && prop !== 'Map' && prop !== 'Set' && prop !== 'RegExp' && prop !== 'Promise' && prop !== 'Array' && prop !== 'Object' && prop !== 'Error' && prop !== 'TypeError' && prop !== 'Uint8Array' && prop !== 'Int8Array' && prop !== 'DataView' && prop !== 'ArrayBuffer' && prop !== 'URLSearchParams' && prop !== 'AbortController' && prop !== 'Image'
+            ? val.bind(_realWin)
+            : val;
+        },
+        set(target, prop, value) {
+          _realWin[prop] = value;
+          return true;
+        }
+      });
+    }
+
+    function _dispatchToSub(key, type, payload) {
+      const listeners = _msgListeners[key] || [];
+      const ev = { origin: _realWin.location.origin, data: { source: 'dvopentools-host', type, payload } };
+      for (const fn of listeners) {
+        try { fn(ev); } catch (err) { console.error('[dv-suite:' + key + ']', err); }
+      }
+    }
+
+    _realWin.__dvRegisterSub = function (key, prefix, idList, factory) {
+      _factories[key] = { prefix, idSet: new Set(idList), factory };
+    };
+
+    function _bootSub(key, launchData) {
+      if (_booted[key]) {
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+        return;
+      }
+      const entry = _factories[key];
+      const panel = _realDoc.getElementById('dv-panel-' + key);
+      if (!entry || !panel) return;
+      _booted[key] = true;
+      const scopedDoc = _makeScopedDoc(panel, entry.prefix, entry.idSet);
+      const scopedWin = _makeScopedWin(key);
+      entry.factory(scopedWin, scopedDoc);
+      if (_lastCtx) {
+        const ctxForSub = { ..._lastCtx, launchData: launchData || null };
+        _dispatchToSub(key, 'CONTEXT_INIT', ctxForSub);
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+      }
+    }
+
+    function _activateSub(key, launchData) {
+      if (!_tabs.some(t => t.key === key)) key = _tabs[0].key;
+      _activeKey = key;
+      _realDoc.querySelectorAll('.dv-suite-tab').forEach(b => b.classList.toggle('active', b.dataset.sub === key));
+      _realDoc.querySelectorAll('.dv-sub-panel').forEach(p => p.classList.toggle('active', p.dataset.sub === key));
+      _bootSub(key, launchData || null);
+      if (_realWin.DV && _realWin.DV.ui && _realWin.DV.ui.enableColumnResize) {
+        const p = _realDoc.getElementById('dv-panel-' + key);
+        if (p) p.querySelectorAll('table').forEach(t => _realWin.DV.ui.enableColumnResize(t));
+      }
+    }
+
+    _realWin.__dvActivateSub = _activateSub;
+    _realDoc.querySelectorAll('.dv-suite-tab').forEach(btn => {
+      btn.addEventListener('click', () => _activateSub(btn.dataset.sub, null));
+    });
+
+    const _hostOrigin = _realWin.location.origin === 'null' ? '*' : _realWin.location.origin;
+    _realWin.addEventListener('message', e => {
+      if (e.origin !== _realWin.location.origin && !(_realWin.location.origin === 'null' && e.origin === 'null')) return;
+      const msg = e.data || {};
+      if (msg.source !== 'dvopentools-host') return;
+      if (msg.type === 'CONTEXT_INIT') { if (window.DV && typeof window.DV.setTitle === 'function') window.DV.setTitle = () => {};
+        _lastCtx = msg.payload || {};
+        _initialized = true;
+        const ld = _lastCtx.launchData || null;
+        const target = (ld && ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        const alreadyBooted = !!_booted[target];
+        _activateSub(target, ld);
+        if (alreadyBooted) {
+          for (const k of Object.keys(_booted)) {
+            if (_booted[k]) _dispatchToSub(k, 'CONTEXT_INIT', { ..._lastCtx, launchData: k === target ? ld : null });
+          }
+          if (ld) _dispatchToSub(target, 'TOOL_LAUNCH', ld);
+        }
+      } else if (msg.type === 'TOOL_LAUNCH') {
+        const ld = msg.payload || {};
+        const target = (ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        _activateSub(target, ld);
+      } else if (msg.type === 'THEME_CHANGE') {
+        for (const k of Object.keys(_booted)) {
+          if (_booted[k]) _dispatchToSub(k, 'THEME_CHANGE', msg.payload);
+        }
+      }
+    });
+
+    _realWin.__dvBootSuite = function () {
+      _realWin.addEventListener('DOMContentLoaded', () => {
+        if (!_initialized) _activateSub(_activeKey, null);
+      });
+      _realWin.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, _hostOrigin);
+      if (_realDoc.readyState !== 'loading' && !_initialized) {
+        _activateSub(_activeKey, null);
+      }
+    };
+    void _escapeId;
+  })();
+  window.__dvRegisterSub("inspector", "inspector_", ["inp-search","sel-managed","btn-load-history","btn-load","sol-list","tab-btns","btn-export-unmanaged","btn-export-managed","detail-body","tel-pill","tel-msg","tel-count"], function (window, document) {
+
     'use strict';
 
     const S = { solutions: [], selected: null, tab: 'components' };
@@ -242,6 +519,163 @@
       if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
       if (e.data.type === 'CONTEXT_INIT') onContextReady();
     });
+  
+  });
+  window.__dvRegisterSub("layers", "layers_", ["solution-select","comp-type-filter","direct-type","direct-id","btn-direct-check","comp-search","comp-count","comp-list","sel-comp-name","sel-comp-sub","detail-body","tel-pill","tel-msg"], function (window, document) {
+
+    'use strict';
+
+    const HOST_ORIGIN = window.location.origin;
+    let currentComponents = [], selectedComp = null;
+
+    const COMPONENT_TYPES = {
+      1: { label: 'Entity', layerName: 'Entity' }, 2: { label: 'Attribute (Column)', layerName: 'Attribute' },
+      9: { label: 'OptionSet', layerName: 'OptionSet' }, 10: { label: 'Relationship', layerName: 'Relationship' },
+      20: { label: 'Security Role', layerName: 'Role' }, 24: { label: 'Form (Legacy)', layerName: 'SystemForm' },
+      26: { label: 'Saved Query (View)', layerName: 'SavedQuery' }, 29: { label: 'Workflow / Cloud Flow', layerName: 'Workflow' },
+      59: { label: 'Chart', layerName: 'SavedQueryVisualization' }, 60: { label: 'System Form', layerName: 'SystemForm' },
+      61: { label: 'Web Resource', layerName: 'WebResource' }, 62: { label: 'Site Map', layerName: 'SiteMap' },
+      80: { label: 'Model-Driven App', layerName: 'AppModule' }, 91: { label: 'Plugin Assembly', layerName: 'PluginAssembly' },
+      92: { label: 'SDK Processing Step', layerName: 'SDKMessageProcessingStep' }, 300: { label: 'Canvas App', layerName: 'CanvasApp' },
+      371: { label: 'Connection Reference', layerName: 'connectionreference' },
+      380: { label: 'Environment Variable Def', layerName: 'EnvironmentVariableDefinition' },
+      381: { label: 'Environment Variable Val', layerName: 'EnvironmentVariableValue' }
+    };
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') loadSolutions();
+    });
+
+    async function loadSolutions() {
+      try {
+        const res = await DV.fetch('/solutions?$select=solutionid,uniquename,friendlyname,version,ismanaged&$filter=isvisible eq true&$orderby=friendlyname asc');
+        document.getElementById('solution-select').innerHTML = '<option value="">Select a Solution…</option>' +
+          (res.value || []).map(s => `<option value="${DV.esc(s.solutionid)}">${DV.esc(s.friendlyname)} (${DV.esc(s.uniquename)} v${DV.esc(s.version)}) [${s.ismanaged ? 'Managed' : 'Unmanaged'}]</option>`).join('');
+      } catch (err) { DV.notify(err.message, 'error'); }
+    }
+
+    async function loadSolutionComponents(solutionId) {
+      if (!solutionId) return;
+      document.getElementById('comp-list').innerHTML = DV.ui.empty('Loading solution components…');
+      try {
+        const res = await DV.fetch(`/solutioncomponents?$select=solutioncomponentid,objectid,componenttype&$filter=_solutionid_value eq ${solutionId}&$top=500`);
+        currentComponents = (res.value || []).map(c => {
+          const meta = COMPONENT_TYPES[c.componenttype] || { label: `Type ${c.componenttype}`, layerName: '' };
+          return {
+            objectId: c.objectid, componentType: c.componenttype,
+            typeLabel: c['componenttype@OData.Community.Display.V1.FormattedValue'] || meta.label,
+            layerName: meta.layerName, displayName: `${meta.label}: ${c.objectid}`
+          };
+        });
+        await resolveComponentNames(currentComponents);
+        const seen = [...new Set(currentComponents.map(c => `${c.componentType}|${c.typeLabel}`))];
+        document.getElementById('comp-type-filter').innerHTML = '<option value="ALL">All Component Types</option>' +
+          seen.map(t => { const [code, lbl] = t.split('|'); return `<option value="${code}">${DV.esc(lbl)} (${code})</option>`; }).join('');
+        renderComponentList();
+      } catch (err) {
+        document.getElementById('comp-list').innerHTML = DV.ui.error(err.message);
+        DV.notify(err.message, 'error');
+      }
+    }
+
+    async function resolveComponentNames(list) {
+      const has = t => list.some(c => c.componentType === t);
+      const mapSet = (type, path, idKey, nameKey) => !has(type) ? Promise.resolve() : DV.fetch(path).then(d => {
+        const m = new Map((d.value || []).map(x => [x[idKey], x[nameKey]]));
+        list.filter(c => c.componentType === type).forEach(c => { if (m.has(c.objectId)) c.displayName = m.get(c.objectId); });
+      }).catch(() => {});
+      await Promise.allSettled([
+        mapSet(29, '/workflows?$select=workflowid,name&$top=500', 'workflowid', 'name'),
+        mapSet(61, '/webresourceset?$select=webresourceid,name&$top=500', 'webresourceid', 'name'),
+        mapSet(80, '/appmodules?$select=appmoduleid,name&$top=200', 'appmoduleid', 'name'),
+        mapSet(380, '/environmentvariabledefinitions?$select=environmentvariabledefinitionid,schemaname&$top=200', 'environmentvariabledefinitionid', 'schemaname'),
+        mapSet(1, '/EntityDefinitions?$select=MetadataId,LogicalName', 'MetadataId', 'LogicalName')
+      ]);
+    }
+
+    function renderComponentList() {
+      const q = document.getElementById('comp-search').value.trim().toLowerCase(), tf = document.getElementById('comp-type-filter').value;
+      const filtered = currentComponents.filter(c => (tf === 'ALL' || String(c.componentType) === tf) && (!q || `${c.displayName} ${c.typeLabel} ${c.objectId}`.toLowerCase().includes(q)));
+      document.getElementById('comp-count').textContent = `${filtered.length} / ${currentComponents.length} components`;
+      const container = document.getElementById('comp-list');
+      container.innerHTML = filtered.map(c => `
+        <div class="dv-list-item${selectedComp?.objectId === c.objectId ? ' active' : ''}" data-oid="${DV.esc(c.objectId)}" data-ctype="${c.componentType}">
+          <div style="font-weight:600;word-break:break-word;">${DV.esc(c.displayName)}</div>
+          <div style="font-size:11px;color:var(--text-sec);">${DV.esc(c.typeLabel)} · <code>${DV.esc(c.objectId)}</code></div>
+        </div>
+      `).join('') || DV.ui.empty('No matching components.');
+      container.querySelectorAll('.dv-list-item').forEach(el => el.addEventListener('click', () => {
+        const item = currentComponents.find(x => x.objectId === el.dataset.oid && String(x.componentType) === el.dataset.ctype);
+        if (item) inspectComponent(item);
+      }));
+    }
+
+    async function inspectComponent(comp) {
+      selectedComp = comp;
+      renderComponentList();
+      document.getElementById('sel-comp-name').textContent = comp.displayName;
+      document.getElementById('sel-comp-sub').textContent = `ObjectId: ${comp.objectId} | ComponentType: ${comp.componentType} (${comp.layerName || comp.typeLabel})`;
+      DV.setTitle(`Layers — ${comp.displayName.slice(0, 18)}`);
+
+      const body = document.getElementById('detail-body');
+      body.innerHTML = DV.ui.empty('Querying msdyn_componentlayers and dependency graph…');
+      const layerTypeName = comp.layerName || COMPONENT_TYPES[comp.componentType]?.layerName || '';
+      const cleanId = comp.objectId.replace(/[{}]/g, '').toLowerCase();
+
+      const [layerRes, delRes, childRes] = await Promise.allSettled([
+        layerTypeName
+          ? DV.fetch(`/msdyn_componentlayers?$filter=${encodeURIComponent(`msdyn_componentid eq '${cleanId}' and msdyn_solutioncomponentname eq '${layerTypeName}'`)}&$select=msdyn_componentlayerid,msdyn_name,msdyn_solutionname,msdyn_order,msdyn_publishername,msdyn_changes`)
+          : Promise.reject(new Error('Component type mapping unavailable for virtual table filter; showing dependency graph below.')),
+        DV.fetch(`/RetrieveDependenciesForDelete(ObjectId=${cleanId},ComponentType=${comp.componentType})`),
+        DV.fetch(`/RetrieveDependentComponents(ObjectId=${cleanId},ComponentType=${comp.componentType})`)
+      ]);
+
+      let html = '<div><h3 style="font-size:13px;margin-bottom:8px;">Ordered Layer Stack (Top = Effective Winner)</h3>';
+      if (layerRes.status === 'fulfilled') {
+        const layers = (layerRes.value.value || []).sort((a, b) => (b.msdyn_order ?? 0) - (a.msdyn_order ?? 0));
+        html += !layers.length ? '<div class="sl-layer">No layer records returned for this component.</div>'
+          : '<div style="display:flex;flex-direction:column;gap:8px;">' + layers.map((l, idx) => {
+              const isActive = (l.msdyn_solutionname || '').toLowerCase() === 'active';
+              return `<div class="sl-layer ${isActive ? 'active-unmanaged' : ''}">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <strong>#${l.msdyn_order ?? idx + 1} · ${DV.esc(l.msdyn_solutionname || 'Unknown')}</strong>
+                  <div>${idx === 0 ? DV.ui.badge('Effective Top Layer', 'info') + ' ' : ''}${isActive ? DV.ui.badge('⚠ Active Unmanaged Override', 'warn') : DV.ui.badge('Managed / Base', 'ok')}</div>
+                </div>
+                <div style="font-size:11px;color:var(--text-sec);">Publisher: ${DV.esc(l.msdyn_publishername || '—')} | Name: ${DV.esc(l.msdyn_name || '—')}</div>
+                ${l.msdyn_changes ? `<pre class="dv-code" style="max-height:150px;">${DV.esc(l.msdyn_changes)}</pre>` : ''}
+              </div>`;
+            }).join('') + '</div>';
+      } else {
+        html += `<div class="sl-layer" style="color:var(--warn-color);">${DV.esc(layerRes.reason.message)}</div>`;
+      }
+      html += '</div>';
+
+      const blockers = delRes.status === 'fulfilled' ? (delRes.value.value || []) : [];
+      const dependents = childRes.status === 'fulfilled' ? (childRes.value.value || []) : [];
+      const depTable = (rows, emptyMsg) => !rows.length ? `<div class="sl-layer" style="color:var(--text-sec);">${emptyMsg}</div>`
+        : `<table class="dv-table"><thead><tr><th>Dependent Component</th><th>Type</th><th>Required Component</th><th>Type</th></tr></thead><tbody>
+            ${rows.map(r => `<tr><td><code>${DV.esc(r.dependentcomponentobjectid || '—')}</code></td><td>${DV.esc(COMPONENT_TYPES[r.dependentcomponenttype]?.label || r.dependentcomponenttype || '—')}</td><td><code>${DV.esc(r.requiredcomponentobjectid || '—')}</code></td><td>${DV.esc(COMPONENT_TYPES[r.requiredcomponenttype]?.label || r.requiredcomponenttype || '—')}</td></tr>`).join('')}
+          </tbody></table>`;
+
+      html += `<div><h3 style="font-size:13px;margin-bottom:8px;">Delete Blockers — RetrieveDependenciesForDelete (${blockers.length})</h3>${depTable(blockers, 'No dependencies blocking deletion.')}</div>`;
+      html += `<div><h3 style="font-size:13px;margin-bottom:8px;">Dependent Components — RetrieveDependentComponents (${dependents.length})</h3>${depTable(dependents, 'No downstream components depend on this item.')}</div>`;
+      body.innerHTML = html;
+    }
+
+    document.getElementById('solution-select').addEventListener('change', e => loadSolutionComponents(e.target.value));
+    document.getElementById('comp-search').addEventListener('input', renderComponentList);
+    document.getElementById('comp-type-filter').addEventListener('change', renderComponentList);
+    document.getElementById('btn-direct-check').addEventListener('click', () => {
+      const id = document.getElementById('direct-id').value.trim().replace(/[{}]/g, '');
+      if (!id) { DV.notify('Enter a Component GUID first.', 'warning'); return; }
+      const [layerName, code] = document.getElementById('direct-type').value.split(':');
+      inspectComponent({ objectId: id, componentType: Number(code), layerName, typeLabel: layerName, displayName: `${layerName} (${id.slice(0, 8)}…)` });
+    });
+  
+  });
+  window.__dvBootSuite();
   </script>
 </body>
 </html>

@@ -397,24 +397,6 @@
       border: none; display: none; background: #fff;
     }
     .tool-frame.active { display: block; }
-    .suite-pane {
-      position: absolute; inset: 0; display: none; flex-direction: column; min-height: 0; background: var(--main-bg);
-    }
-    .suite-pane.active { display: flex; }
-    .suite-bar {
-      height: 33px; flex-shrink: 0; display: flex; align-items: stretch; gap: 2px;
-      padding: 0 10px; background: var(--tab-bar-bg); border-bottom: 1px solid var(--border);
-      overflow-x: auto; overflow-y: hidden;
-    }
-    .suite-tab {
-      border: none; background: transparent; color: var(--text-secondary);
-      padding: 0 12px; font-size: 12px; font-weight: 500; font-family: inherit;
-      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
-      border-bottom: 2px solid transparent; white-space: nowrap; flex-shrink: 0;
-    }
-    .suite-tab:hover { color: var(--text-primary); background: var(--tab-hover-bg); }
-    .suite-tab.active { color: var(--accent); font-weight: 600; border-bottom-color: var(--accent); background: var(--tab-active-bg); }
-    .suite-frames { flex: 1; min-height: 0; position: relative; }
 
     /* Home Launchpad (empty state & Home button) */
     .empty {
@@ -2114,154 +2096,75 @@
       if (S.showHome) renderLaunchpad();
     }
 
-    const SUITE_DEFS = [
-      {
-        id: 'suite-web-resources', name: 'Web Resources', icon: '🗂️', category: 'Extensibility',
-        description: 'Browse, edit, diff, publish, and full-text / regex search across JS, HTML, CSS, XML, and SVG Web Resources.',
-        members: [{ id: 'wr-manager', label: 'Manager' }, { id: 'wr-code-search', label: 'Code Search' }]
-      },
-      {
-        id: 'suite-solutions', name: 'Solutions Explorer', icon: '📦', category: 'Solutions',
-        description: 'Inspect Solutions, Components, Missing Dependencies, History/ImportJobs, Export ZIP, Managed vs Active Layers, and Delete Blockers.',
-        members: [{ id: 'solution-inspector', label: 'Inspector & History' }, { id: 'solution-layers', label: 'Layers & Blockers' }]
-      },
-      {
-        id: 'suite-personal-views', name: 'Views & User Settings', icon: '🔭', category: 'Configuration',
-        description: 'Discover, run, share, clone, or promote Personal Views/Charts/Dashboards and bulk-update User Settings.',
-        members: [{ id: 'personal-views', label: 'Personal Views' }, { id: 'user-settings', label: 'User Settings' }]
-      },
-      {
-        id: 'suite-automation-map', name: 'Automation & Cascade Map', icon: '🕸️', category: 'Diagnostics',
-        description: 'Table automation inventory (Plugins, Workflows, Business Rules, Flows) plus interactive multi-hop Cascade Flowchart & loop detection.',
-        members: [{ id: 'table-map', label: 'Table Inventory' }, { id: 'process-chain', label: 'Cascade Tracer' }]
-      },
-      {
-        id: 'suite-schema', name: 'Schema & Metadata', icon: '📖', category: 'Metadata',
-        description: 'Explore EntityDefinitions, columns, OptionSets, multi-language Display Labels, and interactive SVG/Mermaid ERD diagrams.',
-        members: [{ id: 'schema-browser', label: 'Schema Browser' }, { id: 'label-explorer', label: 'Labels & Translations' }, { id: 'erd-visualizer', label: 'ERD Diagram' }]
-      },
-      {
-        id: 'suite-storage', name: 'Table Stats & Storage', icon: '📊', category: 'Data',
-        description: 'Count records across Dataverse tables (Total, Active, Inactive, Filter) and pinpoint log/file storage bloat.',
-        members: [{ id: 'row-counter', label: 'Row Counter' }, { id: 'storage-analyzer', label: 'Storage Analyzer' }]
-      },
-      {
-        id: 'suite-plugins', name: 'Plugins & Webhooks', icon: '🧩', category: 'Extensibility',
-        description: 'Manage Plugin Assemblies & Steps (Enable/Disable), inspect Plugin Trace Logs & correlation cascades, and audit Webhooks.',
-        members: [{ id: 'plugin-manager', label: 'Steps & Assemblies' }, { id: 'plugin-traces', label: 'Trace Logs' }, { id: 'webhook-inspector', label: 'Webhooks' }]
-      },
-      {
-        id: 'suite-security', name: 'Security & Access', icon: '🛡️', category: 'Security',
-        description: 'Diagnose effective record permissions (RetrievePrincipalAccess), compare Security Role privileges side-by-side, and edit Column Security Profiles.',
-        members: [{ id: 'access-checker', label: 'Access Diagnostics' }, { id: 'role-matrix', label: 'Role Matrix' }, { id: 'field-security', label: 'Column Security' }]
-      },
-      {
-        id: 'suite-record-inspector', name: 'Record Inspector & Audit', icon: '🔎', category: 'Data',
-        description: 'Inspect and edit all fields (including hidden attributes) by URL/GUID and inspect field-level RetrieveRecordChangeHistory audit diffs.',
-        members: [{ id: 'record-inspector', label: 'Record Fields' }, { id: 'audit-history', label: 'Audit History' }]
-      },
-      {
-        id: 'suite-flow-schedules', name: 'Flow Schedules & Connections', icon: '⏰', category: 'Flow',
-        description: 'List Scheduled Cloud Flows with recurrence timelines and audit Connection References & disconnected flows.',
-        members: [{ id: 'flow-schedules', label: 'Scheduled Flows' }, { id: 'conn-refs', label: 'Connection Audit' }]
-      }
-    ];
-
     const TASK_SHORTCUTS = [
       {
         icon: '🔎', title: 'Query & Bulk Edit Data',
         desc: 'Filter records visually, run FetchXML or T-SQL, import CSV/JSON, or update rows safely.',
-        tools: ['advanced-find', 'fetchxml-playground', 'sql-playground', 'bulk-ops', 'data-importer']
+        tools: [
+          { id: 'advanced-find', label: 'Advanced Find' },
+          { id: 'fetchxml-playground', label: 'FetchXML Runner' },
+          { id: 'sql-playground', label: 'SQL Query' },
+          { id: 'bulk-ops', label: 'Bulk Operations' },
+          { id: 'data-importer', label: 'CSV / JSON Importer' }
+        ]
       },
       {
         icon: '🔄', title: 'Investigate a Failing Flow',
         desc: 'Check run calendars, decode Peek-Code JSON, inspect schedules, or trace live flow runs.',
-        tools: ['flow-calendar', 'flow-codeview', 'suite-flow-schedules', 'env-timeline']
+        tools: [
+          { id: 'flow-calendar', label: 'Flow Calendar' },
+          { id: 'flow-codeview', label: 'Flow CodeView' },
+          { id: 'flow-schedules', tab: 'schedules', label: 'Scheduled Flows' },
+          { id: 'flow-schedules', tab: 'connections', label: 'Connection Audit' },
+          { id: 'env-timeline', label: 'Environment Timeline' }
+        ]
       },
       {
         icon: '🛡️', title: 'Why Can\'t a User See a Record?',
         desc: 'Check effective permissions, compare Security Roles, Column Security, and Business Units.',
-        tools: ['access-checker', 'role-matrix', 'field-security', 'bu-queues']
+        tools: [
+          { id: 'access-checker', tab: 'access', label: 'Access Diagnostics' },
+          { id: 'access-checker', tab: 'roles', label: 'Role Matrix' },
+          { id: 'access-checker', tab: 'field-security', label: 'Column Security' },
+          { id: 'bu-queues', label: 'BU & Queue Explorer' }
+        ]
       },
       {
         icon: '🕵️', title: 'Audit Who Changed What',
         desc: 'Inspect field-level audit diffs, shared Dev collisions, and environment-wide timelines.',
-        tools: ['audit-history', 'team-changes', 'env-timeline', 'record-inspector']
+        tools: [
+          { id: 'record-inspector', tab: 'audit', label: 'Audit History' },
+          { id: 'record-inspector', tab: 'fields', label: 'Record Fields' },
+          { id: 'team-changes', label: 'Team Change Radar' },
+          { id: 'env-timeline', label: 'Environment Timeline' }
+        ]
       },
       {
         icon: '📦', title: 'Pre-Deploy & Solution Checks',
         desc: 'Compare flow states before/after deploy, check layers, delete blockers, and Env Variables.',
-        tools: ['suite-solutions', 'flow-state-diff', 'env-vars', 'app-sitemap']
+        tools: [
+          { id: 'solution-inspector', tab: 'inspector', label: 'Solutions Inspector' },
+          { id: 'solution-inspector', tab: 'layers', label: 'Solution Layers' },
+          { id: 'flow-state-diff', label: 'Flow State Diff' },
+          { id: 'env-vars', label: 'Environment Variables' }
+        ]
       },
       {
         icon: '⚡', title: 'Inspect Automation & Plugins',
         desc: 'Trace multi-hop cascades, inspect plugin trace logs, enable/disable steps, or run Custom APIs.',
-        tools: ['suite-automation-map', 'suite-plugins', 'custom-api', 'suite-web-resources']
+        tools: [
+          { id: 'process-chain', tab: 'inventory', label: 'Table Inventory' },
+          { id: 'process-chain', tab: 'cascade', label: 'Cascade Tracer' },
+          { id: 'plugin-manager', tab: 'traces', label: 'Trace Logs' },
+          { id: 'plugin-manager', tab: 'steps', label: 'Plugin Steps' },
+          { id: 'wr-manager', tab: 'search', label: 'Web Resource Search' }
+        ]
       }
     ];
 
-    function getActiveSuiteById(suiteId) {
-      const def = SUITE_DEFS.find(s => s.id === suiteId);
-      if (!def) return null;
-      const present = def.members.filter(m => S.tools.some(t => t.id === m.id));
-      return present.length >= 2 ? { ...def, members: present } : null;
-    }
-
-    function resolveSuiteForMember(toolId) {
-      if (!toolId) return null;
-      for (const def of SUITE_DEFS) {
-        if (def.id === toolId) return getActiveSuiteById(def.id);
-        if (def.members.some(m => m.id === toolId)) return getActiveSuiteById(def.id);
-      }
-      return null;
-    }
-
-    function getCatalogItemById(id) {
-      const suite = getActiveSuiteById(id);
-      if (suite) return { ...suite, isSuite: true, memberIds: suite.members.map(m => m.id), memberSearch: suite.members.map(m => { const t = S.tools.find(x => x.id === m.id); return `${m.label} ${t?.name || ''} ${t?.description || ''}`; }).join(' ') };
-      const raw = S.tools.find(t => t.id === id);
-      if (!raw) return null;
-      return { ...raw, isSuite: false, memberIds: [raw.id], memberSearch: raw.description || '' };
-    }
-
-    function getVisibleCatalog() {
-      const consumed = new Set();
-      const items = [];
-      for (const def of SUITE_DEFS) {
-        const active = getActiveSuiteById(def.id);
-        if (active) {
-          active.members.forEach(m => consumed.add(m.id));
-          const memberTools = active.members.map(m => S.tools.find(t => t.id === m.id)).filter(Boolean);
-          const minHostVer = memberTools.map(t => t.minHostVer).find(v => v && semverGt(v, HOST_VERSION)) || '';
-          items.push({
-            id: active.id, name: active.name, icon: active.icon, category: active.category,
-            description: active.description, isSuite: true, members: active.members,
-            memberIds: active.members.map(m => m.id), minHostVer,
-            memberSearch: memberTools.map(t => `${t.name} ${t.description || ''}`).join(' ')
-          });
-        }
-      }
-      for (const t of S.tools) {
-        if (consumed.has(t.id)) continue;
-        items.push({ ...t, isSuite: false, memberIds: [t.id], memberSearch: t.description || '' });
-      }
-      items.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
-      return items;
-    }
-
-    function canonicalToolKey(id) {
-      const suite = resolveSuiteForMember(id);
-      return suite ? suite.id : id;
-    }
-
-    function isItemPinned(item) {
-      return S.pinnedTools.has(item.id) || (item.memberIds || []).some(mid => S.pinnedTools.has(mid));
-    }
-
     function recordRecentTool(id) {
-      const key = canonicalToolKey(id);
-      if (!key || String(key).startsWith('file_')) return;
-      S.recentTools = [key, ...(S.recentTools || []).filter(x => x !== key)].slice(0, 6);
+      if (!id || String(id).startsWith('file_')) return;
+      S.recentTools = [id, ...(S.recentTools || []).filter(x => x !== id)].slice(0, 6);
       ls.set('recentTools', S.recentTools);
     }
 
@@ -2274,14 +2177,8 @@
 
     function togglePin(toolId, e) {
       e?.stopPropagation();
-      const item = getCatalogItemById(toolId);
-      const isPinned = item ? isItemPinned(item) : S.pinnedTools.has(toolId);
-      if (isPinned) {
-        S.pinnedTools.delete(toolId);
-        if (item?.memberIds) item.memberIds.forEach(mid => S.pinnedTools.delete(mid));
-      } else {
-        S.pinnedTools.add(canonicalToolKey(toolId));
-      }
+      if (S.pinnedTools.has(toolId)) S.pinnedTools.delete(toolId);
+      else S.pinnedTools.add(toolId);
       ls.set('pinnedTools', [...S.pinnedTools]);
       renderSidebar();
     }
@@ -2302,15 +2199,14 @@
     }
 
     function renderSidebarItem(t) {
-      const openTabs = S.tabs.filter(x => x.toolId === t.id || (t.isSuite && x.suiteId === t.id));
+      const openTabs = S.tabs.filter(x => x.toolId === t.id);
       const isActive = !S.showHome && S.activeTabId && openTabs.some(x => x.tabId === S.activeTabId);
       const isOpen   = openTabs.length > 0;
-      const isPinned = isItemPinned(t);
+      const isPinned = S.pinnedTools.has(t.id);
       const warn     = t.minHostVer && semverGt(t.minHostVer, HOST_VERSION)
         ? `<span class="tool-warn" title="Requires host v${esc(t.minHostVer)}">⚠</span>` : '';
       const countBadge = openTabs.length > 1
-        ? `<span class="tool-count" title="${openTabs.length} tabs open">${openTabs.length}</span>`
-        : (t.isSuite ? `<span class="tool-count" title="${t.members.length} tools combined" style="background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.58);">${t.members.length}</span>` : '');
+        ? `<span class="tool-count" title="${openTabs.length} tabs open">${openTabs.length}</span>` : '';
       return `<div class="tool-item${isActive ? ' active' : isOpen ? ' open' : ''}"
         data-id="${esc(t.id)}" role="button" tabindex="0"
         title="${esc(t.description || t.name)}">
@@ -2336,10 +2232,9 @@
         return;
       }
 
-      const catalog = getVisibleCatalog();
       const q = (S.sidebarFilter || '').trim().toLowerCase();
-      const filtered = !q ? catalog : catalog.filter(t =>
-        `${t.name} ${t.category} ${t.description || ''} ${t.memberSearch || ''}`.toLowerCase().includes(q)
+      const filtered = !q ? S.tools : S.tools.filter(t =>
+        `${t.name} ${t.category} ${t.description || ''}`.toLowerCase().includes(q)
       );
 
       if (!filtered.length) {
@@ -2348,10 +2243,10 @@
         return;
       }
 
-      const pinned = filtered.filter(t => isItemPinned(t));
+      const pinned = filtered.filter(t => S.pinnedTools.has(t.id));
       const pinnedIds = new Set(pinned.map(t => t.id));
       const recentList = !q ? (S.recentTools || [])
-        .map(id => filtered.find(t => t.id === canonicalToolKey(id)))
+        .map(id => filtered.find(t => t.id === id))
         .filter((t, i, arr) => t && !pinnedIds.has(t.id) && arr.indexOf(t) === i)
         .slice(0, 5) : [];
 
@@ -2420,15 +2315,8 @@
         container.innerHTML = `<div style="padding:20px 0;font-size:13px;color:var(--text-secondary);">Connect to Dataverse or load a local <strong>.html</strong> tool file to get started.</div>`;
         return;
       }
-      const catalog = getVisibleCatalog();
-      const pinned = catalog.filter(t => isItemPinned(t));
-      const seenRec = new Set();
-      const recents = (S.recentTools || []).map(id => {
-        const k = canonicalToolKey(id);
-        if (seenRec.has(k)) return null;
-        seenRec.add(k);
-        return catalog.find(t => t.id === k);
-      }).filter(Boolean).slice(0, 6);
+      const pinned = S.tools.filter(t => S.pinnedTools.has(t.id));
+      const recents = (S.recentTools || []).map(id => S.tools.find(t => t.id === id)).filter(Boolean).slice(0, 6);
 
       const chipHtml = t => `<button type="button" class="lp-chip" data-lp-open="${esc(t.id)}"><span>${t.icon}</span><span>${esc(t.name)}</span><small>${esc(t.category)}</small></button>`;
       let html = '';
@@ -2439,15 +2327,10 @@
         html += `<div><div class="lp-sec-title">⏱ Recently Used</div><div class="lp-chips">${recents.map(chipHtml).join('')}</div></div>`;
       }
       const cards = TASK_SHORTCUTS.map(sc => {
-        const pills = sc.tools.map(tid => {
-          const suite = resolveSuiteForMember(tid);
-          const raw = S.tools.find(t => t.id === tid);
-          const target = raw || suite;
+        const pills = sc.tools.map(ref => {
+          const target = S.tools.find(t => t.id === ref.id);
           if (!target) return '';
-          const openId = raw ? raw.id : suite.id;
-          const label = raw ? raw.name : suite.name;
-          const ico = raw ? raw.icon : suite.icon;
-          return `<button type="button" class="lp-pill" data-lp-open="${esc(openId)}">${ico} ${esc(label)}</button>`;
+          return `<button type="button" class="lp-pill" data-lp-open="${esc(ref.id)}"${ref.tab ? ` data-lp-tab="${esc(ref.tab)}"` : ''}>${target.icon} ${esc(ref.label)}</button>`;
         }).filter(Boolean).join('');
         if (!pills) return '';
         return `<div class="lp-card"><div class="lp-card-hdr"><span>${sc.icon}</span><span>${esc(sc.title)}</span></div><div class="lp-card-desc">${esc(sc.desc)}</div><div class="lp-pills">${pills}</div></div>`;
@@ -2457,14 +2340,16 @@
       }
       container.innerHTML = html;
       container.querySelectorAll('[data-lp-open]').forEach(btn => {
-        btn.addEventListener('click', () => openTool(btn.dataset.lpOpen));
+        btn.addEventListener('click', () => {
+          const tab = btn.dataset.lpTab;
+          openTool(btn.dataset.lpOpen, tab ? { _tab: tab } : null);
+        });
       });
     }
 
     function showHomeLaunchpad() {
       S.showHome = true;
       document.querySelectorAll('.tool-frame').forEach(f => f.classList.remove('active'));
-      document.querySelectorAll('.suite-pane').forEach(p => p.classList.remove('active'));
       const emptyEl = document.getElementById('empty-state');
       if (emptyEl) emptyEl.style.display = 'flex';
       document.getElementById('home-tab-btn')?.classList.add('active');
@@ -2512,117 +2397,7 @@
       return html || null;
     }
 
-    function createSuitePane(tab) {
-      const pane = document.createElement('div');
-      pane.className = 'suite-pane';
-      pane.dataset.tabId = tab.tabId;
-      const bar = document.createElement('div');
-      bar.className = 'suite-bar';
-      for (const m of tab.members) {
-        const mt = S.tools.find(t => t.id === m.id);
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `suite-tab${m.id === tab.activeMemberId ? ' active' : ''}`;
-        btn.dataset.memberId = m.id;
-        btn.innerHTML = `<span>${mt?.icon || '🔧'}</span><span>${esc(m.label)}</span>`;
-        btn.addEventListener('click', () => switchSuiteMember(tab.tabId, m.id));
-        bar.appendChild(btn);
-      }
-      const framesWrap = document.createElement('div');
-      framesWrap.className = 'suite-frames';
-      pane.appendChild(bar);
-      pane.appendChild(framesWrap);
-      document.getElementById('frames')?.appendChild(pane);
-      return pane;
-    }
-
-    async function ensureSuiteSubFrame(tab, memberId, launchData = null) {
-      const tool = S.tools.find(t => t.id === memberId);
-      if (!tool) { toast(`Tool "${memberId}" not found.`, 'warning'); return null; }
-      const pane = document.querySelector(`.suite-pane[data-tab-id="${tab.tabId}"]`);
-      const framesWrap = pane?.querySelector('.suite-frames');
-      if (!framesWrap) return null;
-      const frameKey = `${tab.tabId}::${memberId}`;
-      let frame = framesWrap.querySelector(`.tool-frame[data-member-id="${memberId}"]`);
-      if (!frame) {
-        if (launchData) S.launchPayloads[frameKey] = launchData;
-        const isBundled = !!(tool.bundleCacheKey || tool.bundleWrName || tool.source === 'embedded_bundle');
-        if (shouldUseBlobFrame(tool)) {
-          let html = null;
-          try {
-            html = await resolveToolHtml(tool);
-            if (!html) throw new Error('Tool HTML returned empty or 404');
-          } catch (e) {
-            delete S.launchPayloads[frameKey];
-            toast(`Failed to load "${tool.name}": ${e.message}`, 'error');
-            return null;
-          }
-          frame = createFrame(tab.tabId, { type: 'file', html, memberId, container: framesWrap });
-        } else {
-          frame = createFrame(tab.tabId, { type: 'wr', src: `/WebResources/${tool.wrName}`, memberId, container: framesWrap });
-        }
-        void isBundled;
-      } else if (launchData) {
-        postToTool(frame, 'TOOL_LAUNCH', launchData);
-      }
-      return frame;
-    }
-
-    async function switchSuiteMember(tabId, memberId, launchData = null) {
-      const tab = S.tabs.find(t => t.tabId === tabId);
-      if (!tab || !tab.suiteId) return;
-      if (!tab.members.some(m => m.id === memberId)) memberId = tab.members[0]?.id;
-      if (!memberId) return;
-      tab.activeMemberId = memberId;
-      S.sessionUsedTools.add(memberId);
-      const pane = document.querySelector(`.suite-pane[data-tab-id="${tabId}"]`);
-      if (pane) {
-        pane.querySelectorAll('.suite-tab').forEach(b => b.classList.toggle('active', b.dataset.memberId === memberId));
-      }
-      const frame = await ensureSuiteSubFrame(tab, memberId, launchData);
-      if (pane) {
-        pane.querySelectorAll('.tool-frame').forEach(f => {
-          const isMatch = f.dataset.memberId === memberId;
-          f.classList.toggle('active', isMatch && !S.showHome && S.activeTabId === tabId);
-        });
-      }
-      if (frame && !S.showHome && S.activeTabId === tabId) postToTool(frame, 'TOOL_FOCUS', {});
-      persistTabs();
-      syncDocumentTitle();
-    }
-
     async function openTool(toolId, launchData = null, opts = {}) {
-      const suite = resolveSuiteForMember(toolId);
-      if (suite) {
-        const targetMemberId = suite.members.some(m => m.id === toolId) ? toolId : suite.members[0].id;
-        const matching = S.tabs.filter(t => t.suiteId === suite.id);
-        if (matching.length && !opts?.newTab) {
-          const target = matching.find(t => t.tabId === S.activeTabId) || matching[0];
-          recordRecentTool(suite.id);
-          S.sessionUsedTools.add(targetMemberId);
-          activate(target.tabId);
-          await switchSuiteMember(target.tabId, targetMemberId, launchData);
-          return target.tabId;
-        }
-        if (S.tabs.length >= S.cfg.tabLimit) { toast(`Max ${S.cfg.tabLimit} tabs open — close one first.`, 'warning'); return null; }
-        const tabId = uid();
-        const tabName = nextTabName(suite.name, suite.id);
-        const tab = {
-          tabId, toolId: suite.id, suiteId: suite.id,
-          name: tabName, baseName: suite.name, icon: suite.icon,
-          type: 'suite', members: suite.members, activeMemberId: targetMemberId
-        };
-        S.tabs.push(tab);
-        recordRecentTool(suite.id);
-        S.sessionUsedTools.add(targetMemberId);
-        createSuitePane(tab);
-        renderTabs();
-        activate(tabId);
-        await switchSuiteMember(tabId, targetMemberId, launchData);
-        persistTabs();
-        return tabId;
-      }
-
       const matching = S.tabs.filter(t => t.toolId === toolId);
       if (matching.length && !opts?.newTab) {
         S.sessionUsedTools.add(toolId);
@@ -2681,9 +2456,6 @@
     async function duplicateTab(tabId) {
       const tab = S.tabs.find(t => t.tabId === tabId);
       if (!tab) return null;
-      if (tab.suiteId) {
-        return openTool(tab.activeMemberId || tab.suiteId, null, { newTab: true });
-      }
       if (S.tools.some(t => t.id === tab.toolId)) {
         return openTool(tab.toolId, null, { newTab: true });
       }
@@ -2695,13 +2467,11 @@
     }
 
     function reloadTab(tabId) {
-      const tab = S.tabs.find(t => t.tabId === tabId);
-      const frame = tab?.suiteId
-        ? document.querySelector(`.tool-frame[data-tab-id="${tabId}"][data-member-id="${tab.activeMemberId}"]`)
-        : document.querySelector(`.tool-frame[data-tab-id="${tabId}"]`);
+      const frame = document.querySelector(`.tool-frame[data-tab-id="${tabId}"]`);
       if (!frame) return;
       frame.dataset.ready = '0';
-      const tool = tab && !tab.suiteId ? S.tools.find(t => t.id === tab.toolId) : null;
+      const tab = S.tabs.find(t => t.tabId === tabId);
+      const tool = tab ? S.tools.find(t => t.id === tab.toolId) : null;
       const base = tool?.name || tab?.baseName;
       if (tab && base) {
         const same = S.tabs.filter(t => t.toolId === tab.toolId);
@@ -2723,17 +2493,8 @@
     function activate(tabId) {
       S.showHome = false;
       S.activeTabId = tabId;
-      const tab = S.tabs.find(t => t.tabId === tabId);
-      document.querySelectorAll('.suite-pane')?.forEach?.(p => p.classList.toggle('active', p.dataset.tabId === tabId));
-      document.querySelectorAll('.tool-frame').forEach(f => {
-        const isMatch = tab?.suiteId
-          ? (f.dataset.tabId === tabId && f.dataset.memberId === tab.activeMemberId)
-          : (f.dataset.tabId === tabId);
-        f.classList.toggle('active', isMatch);
-      });
-      const frame = tab?.suiteId
-        ? document.querySelector(`.tool-frame[data-tab-id="${tabId}"][data-member-id="${tab.activeMemberId}"]`)
-        : document.querySelector(`.tool-frame[data-tab-id="${tabId}"]`);
+      document.querySelectorAll('.tool-frame').forEach(f => f.classList.toggle('active', f.dataset.tabId === tabId));
+      const frame = document.querySelector(`.tool-frame[data-tab-id="${tabId}"]`);
       if (frame) postToTool(frame, 'TOOL_FOCUS', {});
       const emptyEl = document.getElementById('empty-state');
       if (emptyEl) emptyEl.style.display = S.tabs.length ? 'none' : 'flex';
@@ -2759,23 +2520,12 @@
       S.alwaysAllowedTabs.delete(tabId);
       delete S.tabLastResponse[tabId];
       delete S.launchPayloads[tabId];
-      for (const k of Object.keys(S.launchPayloads)) {
-        if (k.startsWith(`${tabId}::`)) delete S.launchPayloads[k];
-      }
       S.fileHtmlCache.delete(tabId);
       showNextApproval();
 
-      const pane = document.querySelector(`.suite-pane[data-tab-id="${tabId}"]`);
-      if (pane) {
-        pane.querySelectorAll('.tool-frame').forEach(f => {
-          if (f.dataset.blob) URL.revokeObjectURL(f.dataset.blob);
-        });
-        pane.remove();
-      } else {
-        const frame = document.querySelector(`.tool-frame[data-tab-id="${tabId}"]`);
-        if (frame?.dataset.blob) URL.revokeObjectURL(frame.dataset.blob);
-        frame?.remove();
-      }
+      const frame = document.querySelector(`.tool-frame[data-tab-id="${tabId}"]`);
+      if (frame?.dataset.blob) URL.revokeObjectURL(frame.dataset.blob);
+      frame?.remove();
       S.tabs.splice(idx, 1);
       if (S.activeTabId === tabId) {
         const next = S.tabs[Math.min(idx, S.tabs.length - 1)];
@@ -2787,10 +2537,9 @@
 
     function openTabHelp(tabId) {
       const tab = S.tabs.find(t => t.tabId === tabId);
-      const helpId = tab?.suiteId ? tab.activeMemberId : tab?.toolId;
-      const isBuiltIn = helpId && S.tools.some(t => t.id === helpId) && !String(helpId || '').startsWith('file_');
+      const isBuiltIn = tab && S.tools.some(t => t.id === tab.toolId) && !String(tab.toolId || '').startsWith('file_');
       const url = isBuiltIn
-        ? `${DOCS_BASE_URL}/tools/${encodeURIComponent(helpId)}/`
+        ? `${DOCS_BASE_URL}/tools/${encodeURIComponent(tab.toolId)}/`
         : `${DOCS_BASE_URL}/guides/`;
       window.open(url, '_blank', 'noopener,noreferrer');
     }
@@ -2825,7 +2574,7 @@
     }
 
     function persistTabs() {
-      ls.set('tabs', S.tabs.filter(t => t.type === 'wr' || t.type === 'suite').map(({ tabId, toolId, suiteId, activeMemberId, name, baseName, icon, type, wrName }) => ({ tabId, toolId, suiteId, activeMemberId, name, baseName, icon, type, wrName })));
+      ls.set('tabs', S.tabs.filter(t => t.type === 'wr').map(({ tabId, toolId, name, baseName, icon, type, wrName }) => ({ tabId, toolId, name, baseName, icon, type, wrName })));
     }
 
     /* ─── Shared Tool Runtime & CSS Injection ────────────────── */
@@ -3366,14 +3115,12 @@
     function sendContext(frame) {
       if (!S.ctx) return;
       const tabId = frame.dataset.tabId;
-      const memberId = frame.dataset.memberId || '';
       const tab = S.tabs.find(t => t.tabId === tabId);
       injectToolRuntime(frame, tabId);
       frame.dataset.ready = '1';
       clearTimeout(Number(frame.dataset.timeout));
-      const payloadKey = memberId ? `${tabId}::${memberId}` : tabId;
-      const launchData = tab ? S.launchPayloads[payloadKey] : null;
-      if (tab && launchData) delete S.launchPayloads[payloadKey];
+      const launchData = tab ? S.launchPayloads[tab.tabId] : null;
+      if (tab && launchData) delete S.launchPayloads[tab.tabId];
       const fullCtx = { ...S.ctx, sharedCss: SHARED_TOOL_CSS, launchData: launchData || null };
       if (Array.isArray(frame._dvReadyCbs)) {
         const cbs = frame._dvReadyCbs.splice(0);
@@ -3414,10 +3161,7 @@
           toast(payload?.message || '', payload?.level || 'info', payload?.duration || 3500);
           break;
         case 'SET_TITLE':
-          if (tabId && payload?.title) {
-            const st = S.tabs.find(t => t.tabId === tabId);
-            if (st && !st.suiteId) updateTabTitle(tabId, payload.title);
-          }
+          if (tabId && payload?.title) updateTabTitle(tabId, payload.title);
           break;
         case 'OPEN_TOOL':
           if (payload?.toolId) openTool(payload.toolId, payload.data || payload.launchData || null, { newTab: !!payload.newTab });
@@ -4258,7 +4002,6 @@
 
     function updateTabMeta(tabId, m) {
       const tab = S.tabs.find(t => t.tabId === tabId);
-      if (tab?.suiteId) return;
       if (m.name) updateTabTitle(tabId, m.name);
       if (m.icon) {
         if (tab) tab.icon = m.icon;
@@ -5021,26 +4764,10 @@
 
     function renderCommandPalette(query) {
       const q = query.trim().toLowerCase();
-      const catalog = getVisibleCatalog();
-      const memberEntries = [];
-      for (const item of catalog) {
-        if (item.isSuite) {
-          for (const m of item.members) {
-            const mt = S.tools.find(t => t.id === m.id);
-            if (!mt) continue;
-            memberEntries.push({
-              icon: mt.icon, label: mt.name, sub: `${item.name} · ${item.category}`,
-              search: `${mt.name} ${m.label} ${item.name} ${item.category} ${mt.description || ''}`,
-              run: () => openTool(mt.id)
-            });
-          }
-        }
-      }
       const all = [
         { icon: '🏠', label: 'Home & Task Launchpad', sub: 'Navigation', search: 'home launchpad tasks recent pinned', run: showHomeLaunchpad },
         ...S.tabs.map(t => ({ icon: t.icon, label: `Switch to ${t.name}`, sub: 'Open Tab', search: t.name, run: () => activate(t.tabId) })),
-        ...catalog.map(t => ({ icon: t.icon, label: t.name, sub: t.isSuite ? `${t.category} · Suite (${t.members.length})` : t.category, search: `${t.name} ${t.category} ${t.description || ''} ${t.memberSearch || ''}`, run: () => openTool(t.id) })),
-        ...(q ? memberEntries : []),
+        ...S.tools.map(t => ({ icon: t.icon, label: t.name, sub: t.category, search: `${t.name} ${t.category} ${t.description || ''}`, run: () => openTool(t.id) })),
         ...(S.isExternalMode ? [{ icon: '🔌', label: 'Connect to Dataverse (Direct Token / Proxy)', sub: 'External Mode', search: 'connect auth token proxy', run: openProxyModal }] : []),
         { icon: '🌙', label: 'Toggle Light / Dark Theme', sub: 'Command', search: 'theme dark light', run: () => document.getElementById('theme-btn').click() },
         { icon: '📡', label: 'Toggle Network Activity Console', sub: 'Command', search: 'network console api log', run: () => document.getElementById('network-drawer').classList.toggle('open') },
@@ -5131,20 +4858,6 @@
       const saved_tabs   = ls.get('tabs', []);
       const saved_active = ls.get('activeTab');
       for (const t of saved_tabs) {
-        if (t.suiteId) {
-          const suite = getActiveSuiteById(t.suiteId);
-          if (!suite) continue;
-          const activeMemberId = suite.members.some(m => m.id === t.activeMemberId) ? t.activeMemberId : suite.members[0].id;
-          const tab = {
-            tabId: t.tabId, toolId: suite.id, suiteId: suite.id,
-            name: t.name || suite.name, baseName: suite.name, icon: suite.icon,
-            type: 'suite', members: suite.members, activeMemberId
-          };
-          S.tabs.push(tab);
-          createSuitePane(tab);
-          await ensureSuiteSubFrame(tab, activeMemberId, null);
-          continue;
-        }
         const tool = S.tools.find(x => x.id === t.toolId);
         if (!tool) continue;
         if (shouldUseBlobFrame(tool)) {

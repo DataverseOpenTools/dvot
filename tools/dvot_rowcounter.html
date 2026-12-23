@@ -1,60 +1,79 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dataverse Row Counter</title>
-
-  <!-- ══ 1. MANIFEST ══════════════════════════════════════════
-       Discovered automatically by dvot_host.html
-  ═══════════════════════════════════════════════════════════ -->
+  <title>Table Stats & Storage</title>
   <script type="application/json" id="dvopentools-manifest">
-  {
-    "id":             "row-counter",
-    "name":           "Row Counter",
-    "version":        "1.0.1",
-    "description":    "Count records across Dataverse tables (Total, Active, Inactive, Custom Filter) with HTTP headers inspection & CSV export.",
-    "icon":           "📊",
-    "category":       "Data",
-    "author":         "Ashish Vishwakarma",
-    "minHostVersion": "2025.11.1"
-  }
+{
+  "id": "row-counter",
+  "name": "Table Stats & Storage",
+  "icon": "📊",
+  "category": "Data",
+  "version": "2.0.0",
+  "minHostVersion": "2025.11.1",
+  "description": "Count records across Dataverse tables (Total, Active, Inactive, Custom Filter) with HTTP headers inspection, CSV export, and log/file Storage Analyzer."
+}
   </script>
-
   <style>
-    :root {
-      --badge-custom-bg: var(--primary-subtle); --badge-custom-color: var(--primary);
+    html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    .dv-suite-shell { display: flex; flex-direction: column; height: 100%; width: 100%; overflow: hidden; background: var(--bg, #f5f5f5); }
+    .dv-suite-bar {
+      height: 34px; flex-shrink: 0; display: flex; align-items: stretch; gap: 2px;
+      padding: 0 10px; background: var(--bg-alt, #ececec); border-bottom: 1px solid var(--border, #d0d0d0);
+      overflow-x: auto; overflow-y: hidden;
+    }
+    .dv-suite-tab {
+      border: none; background: transparent; color: var(--text-sec, #555);
+      padding: 0 13px; font-size: 12px; font-weight: 500; font-family: inherit;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      border-bottom: 2px solid transparent; white-space: nowrap; flex-shrink: 0;
+    }
+    .dv-suite-tab:hover { color: var(--text, #1a1a1a); background: rgba(127,127,127,0.08); }
+    .dv-suite-tab.active {
+      color: var(--accent, #0078d4); font-weight: 600;
+      border-bottom-color: var(--accent, #0078d4); background: var(--bg, #fff);
+    }
+    .dv-suite-body { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+    .dv-sub-panel { position: absolute; inset: 0; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: auto; background: var(--bg, #fff); }
+    .dv-sub-panel:not(.active) { display: none !important; }
+    /* === dvot_rowcounter.html === */
+#dv-panel-counts { --badge-custom-bg: var(--primary-subtle); --badge-custom-color: var(--primary);
       --badge-std-bg: var(--border-subtle); --badge-std-color: var(--text-sec);
       --method-totalrec-bg: rgba(135, 100, 184, 0.15); --method-totalrec-color: #724b9f;
       --method-fetchxml-bg: var(--ok-bg); --method-fetchxml-color: var(--ok-color);
-      --method-fallback-bg: var(--warn-bg); --method-fallback-color: var(--warn-color);
-    }
-    body.dark {
-      --method-totalrec-bg: rgba(180, 140, 240, 0.2); --method-totalrec-color: #c49eff;
-    }
-    .rc-stat-label { color: var(--text-sec); }
-    .rc-stat-val { font-weight: 700; color: var(--text); }
-    .progress-bar-wrap { flex: 1; max-width: 200px; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; display: none; }
-    .progress-bar-fill { height: 100%; background: var(--primary); width: 0%; transition: width .2s ease; }
-    .dv-table th[data-sort] { cursor: pointer; }
-    .dv-table th[data-sort]:hover { color: var(--text); }
-    .dv-table td { white-space: nowrap; vertical-align: middle; }
-    .table-badge { display: inline-block; padding: 2px 6px; border-radius: 10px; font-size: 10px; font-weight: 600; }
-    .table-badge.custom { background: var(--badge-custom-bg); color: var(--badge-custom-color); }
-    .table-badge.standard { background: var(--badge-std-bg); color: var(--badge-std-color); }
-    .count-cell { font-family: var(--dv-mono); font-weight: 600; font-size: 12px; text-align: right; }
-    .count-cell.total { color: var(--primary); }
-    .count-cell.active { color: var(--status-success); }
-    .count-cell.inactive { color: var(--text-muted); }
-    .method-badge { display: inline-block; padding: 1px 6px; border-radius: 8px; font-size: 10px; font-weight: 600; white-space: nowrap; }
-    .method-badge.total-rec { background: var(--method-totalrec-bg); color: var(--method-totalrec-color); }
-    .method-badge.fetchxml { background: var(--method-fetchxml-bg); color: var(--method-fetchxml-color); }
-    .method-badge.count-fallback { background: var(--method-fallback-bg); color: var(--method-fallback-color); }
+      --method-fallback-bg: var(--warn-bg); --method-fallback-color: var(--warn-color); }
+body.dark #dv-panel-counts { --method-totalrec-bg: rgba(180, 140, 240, 0.2); --method-totalrec-color: #c49eff; }
+#dv-panel-counts .rc-stat-label { color: var(--text-sec); }
+#dv-panel-counts .rc-stat-val { font-weight: 700; color: var(--text); }
+#dv-panel-counts .progress-bar-wrap { flex: 1; max-width: 200px; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; display: none; }
+#dv-panel-counts .progress-bar-fill { height: 100%; background: var(--primary); width: 0%; transition: width .2s ease; }
+#dv-panel-counts .dv-table th[data-sort] { cursor: pointer; }
+#dv-panel-counts .dv-table th[data-sort]:hover { color: var(--text); }
+#dv-panel-counts .dv-table td { white-space: nowrap; vertical-align: middle; }
+#dv-panel-counts .table-badge { display: inline-block; padding: 2px 6px; border-radius: 10px; font-size: 10px; font-weight: 600; }
+#dv-panel-counts .table-badge.custom { background: var(--badge-custom-bg); color: var(--badge-custom-color); }
+#dv-panel-counts .table-badge.standard { background: var(--badge-std-bg); color: var(--badge-std-color); }
+#dv-panel-counts .count-cell { font-family: var(--dv-mono); font-weight: 600; font-size: 12px; text-align: right; }
+#dv-panel-counts .count-cell.total { color: var(--primary); }
+#dv-panel-counts .count-cell.active { color: var(--status-success); }
+#dv-panel-counts .count-cell.inactive { color: var(--text-muted); }
+#dv-panel-counts .method-badge { display: inline-block; padding: 1px 6px; border-radius: 8px; font-size: 10px; font-weight: 600; white-space: nowrap; }
+#dv-panel-counts .method-badge.total-rec { background: var(--method-totalrec-bg); color: var(--method-totalrec-color); }
+#dv-panel-counts .method-badge.fetchxml { background: var(--method-fetchxml-bg); color: var(--method-fetchxml-color); }
+#dv-panel-counts .method-badge.count-fallback { background: var(--method-fallback-bg); color: var(--method-fallback-color); }
+
   </style>
 </head>
+<body>
+  <div class="dv-suite-shell">
+    <nav class="dv-suite-bar" role="tablist" aria-label="Table Stats & Storage">
+      <button type="button" class="dv-suite-tab active" data-sub="counts"><span>📊</span><span>Row Counter</span></button>
+      <button type="button" class="dv-suite-tab" data-sub="storage"><span>💾</span><span>Storage Analyzer</span></button>
+    </nav>
+    <div class="dv-suite-body">
+    <section class="dv-sub-panel active" id="dv-panel-counts" data-sub="counts">
 
-<body class="dv-app">
 
   <!-- ══════════════ TOPBAR ══════════════ -->
   <header class="dv-topbar">
@@ -66,30 +85,30 @@
       <div class="dv-spacer"></div>
 
       <!-- Actions -->
-      <button class="dv-btn dv-btn-primary" id="btn-count-all" disabled title="Count all currently filtered tables">
-        <span>▶</span> Count Visible (<span id="btn-count-num">0</span>)
+      <button class="dv-btn dv-btn-primary" id="counts_btn-count-all" disabled title="Count all currently filtered tables">
+        <span>▶</span> Count Visible (<span id="counts_btn-count-num">0</span>)
       </button>
 
-      <button class="dv-btn" id="btn-count-custom" disabled title="Quick count all custom tables">
+      <button class="dv-btn" id="counts_btn-count-custom" disabled title="Quick count all custom tables">
         Count Custom Only
       </button>
 
-      <button class="dv-btn" id="btn-export-csv" title="Export counted tables to CSV">
+      <button class="dv-btn" id="counts_btn-export-csv" title="Export counted tables to CSV">
         📥 Export CSV
       </button>
 
-      <button class="dv-btn" id="btn-sample-toggle" title="Load sample table counts if testing locally">
+      <button class="dv-btn" id="counts_btn-sample-toggle" title="Load sample table counts if testing locally">
         🧪 Sample Data
       </button>
 
-      <button class="dv-btn" id="btn-toggle-inspector" title="View HTTP Response Headers & Telemetry">
-        🌐 HTTP Headers <span class="dv-badge-pill" id="http-status-pill">200 OK</span>
+      <button class="dv-btn" id="counts_btn-toggle-inspector" title="View HTTP Response Headers & Telemetry">
+        🌐 HTTP Headers <span class="dv-badge-pill" id="counts_http-status-pill">200 OK</span>
       </button>
     </div>
 
     <!-- Secondary Row: Filters -->
     <div class="dv-row" style="font-size:12px;">
-      <input type="text" id="search-input" style="width:220px;" placeholder="Search tables (name, logical name)…">
+      <input type="text" id="counts_search-input" style="width:220px;" placeholder="Search tables (name, logical name)…">
 
       <!-- Table Scope Segment -->
       <div class="dv-seg-group">
@@ -101,8 +120,8 @@
 
       <div class="dv-spacer"></div>
 
-      <button class="dv-btn dv-btn-icon" id="btn-reload-meta" title="Reload Entity Metadata from Dataverse">
-        <span id="spin-reload">↻</span>
+      <button class="dv-btn dv-btn-icon" id="counts_btn-reload-meta" title="Reload Entity Metadata from Dataverse">
+        <span id="counts_spin-reload">↻</span>
       </button>
     </div>
   </header>
@@ -111,26 +130,26 @@
   <div class="dv-strip" style="background:var(--bg-alt);gap:20px;">
     <div style="display:flex;align-items:center;gap:6px;">
       <span class="rc-stat-label">Tables:</span>
-      <span class="rc-stat-val" id="stat-total-tables">0</span>
+      <span class="rc-stat-val" id="counts_stat-total-tables">0</span>
     </div>
     <div style="display:flex;align-items:center;gap:6px;">
       <span class="rc-stat-label">Counted:</span>
-      <span class="rc-stat-val" id="stat-counted-tables">0</span>
+      <span class="rc-stat-val" id="counts_stat-counted-tables">0</span>
     </div>
     <div style="display:flex;align-items:center;gap:6px;">
       <span class="rc-stat-label">Total Rows:</span>
-      <span class="rc-stat-val" id="stat-total-rows">0</span>
+      <span class="rc-stat-val" id="counts_stat-total-rows">0</span>
     </div>
 
-    <div class="progress-bar-wrap" id="progress-wrap">
-      <div class="progress-bar-fill" id="progress-fill"></div>
+    <div class="progress-bar-wrap" id="counts_progress-wrap">
+      <div class="progress-bar-fill" id="counts_progress-fill"></div>
     </div>
 
     <div class="dv-spacer"></div>
 
-    <div id="stat-rate-limit" style="font-size:11px;color:var(--text-sec);display:none;align-items:center;gap:6px;">
+    <div id="counts_stat-rate-limit" style="font-size:11px;color:var(--text-sec);display:none;align-items:center;gap:6px;">
       <span>Rate Limit Remaining:</span>
-      <strong id="stat-rate-val">—</strong>
+      <strong id="counts_stat-rate-val">—</strong>
     </div>
   </div>
 
@@ -150,7 +169,7 @@
           <th style="text-align:center;width:90px;">Action</th>
         </tr>
       </thead>
-      <tbody id="table-body">
+      <tbody id="counts_table-body">
         <tr>
           <td colspan="9" style="text-align:center;padding:30px;color:var(--text-sec);">
             Connecting to Dataverse and loading table metadata…
@@ -160,7 +179,214 @@
     </table>
   </main>
 
+  
+
+    </section>
+    <section class="dv-sub-panel" id="dv-panel-storage" data-sub="storage">
+
+
+  <div class="dv-toolbar">
+    <strong>💾 Dataverse Storage &amp; Bloat Analyzer</strong>
+    <div class="dv-spacer"></div>
+    <button class="dv-btn dv-btn-primary" id="storage_btn-refresh">↻ Scan Environment</button>
+    <button class="dv-btn" id="storage_btn-export" disabled>📥 Export CSV</button>
+  </div>
+
+  <div class="dv-scroll dv-pad" id="storage_body-area">
+    <div class="dv-empty">Scanning capacity-heavy system tables…</div>
+  </div>
+
+  <footer class="dv-footer">
+    <span class="dv-pill" id="storage_tel-pill">Ready</span>
+    <span id="storage_tel-msg">Attachment &amp; Storage Bloat Analyzer</span>
+  </footer>
+
+  
+
+    </section>
+    </div>
+  </div>
   <script>
+
+  (function () {
+    const _realWin = window;
+    const _realDoc = document;
+    const _tabs = [{"key":"counts","label":"Row Counter","icon":"📊"},{"key":"storage","label":"Storage Analyzer","icon":"💾"}];
+    const _factories = Object.create(null);
+    const _booted = Object.create(null);
+    const _msgListeners = Object.create(null);
+    let _lastCtx = null;
+    let _activeKey = _tabs[0].key;
+    let _initialized = false;
+
+    const _escapeId = s => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : String(s).replace(/([^a-zA-Z0-9_-])/g, '\\$1'));
+
+    function _rewriteSel(sel, pfx, idSet) {
+      return String(sel || '').replace(/#([A-Za-z_][A-Za-z0-9_-]*)/g, (m, id) => (idSet.has(id) ? '#' + pfx + id : m));
+    }
+
+    function _makeScopedDoc(panel, pfx, idSet) {
+      const handler = {
+        get(target, prop) {
+          if (prop === 'getElementById') {
+            return id => _realDoc.getElementById(pfx + id) || panel.querySelector('[id="' + String(id).replace(/"/g, '\\"') + '"]');
+          }
+          if (prop === 'querySelector') {
+            return sel => panel.querySelector(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'querySelectorAll') {
+            return sel => panel.querySelectorAll(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'keydown' || type === 'keyup' || type === 'keypress') {
+                return _realDoc.addEventListener(type, ev => { if (panel.classList.contains('active')) fn(ev); }, opts);
+              }
+              return _realDoc.addEventListener(type, fn, opts);
+            };
+          }
+          const val = _realDoc[prop];
+          return typeof val === 'function' ? val.bind(_realDoc) : val;
+        },
+        set(target, prop, value) {
+          _realDoc[prop] = value;
+          return true;
+        }
+      };
+      return new Proxy({}, handler);
+    }
+
+    function _makeScopedWin(key) {
+      const fakeParent = {
+        postMessage(msg, origin) {
+          if (msg && msg.source === 'dvopentools-tool' && (msg.type === 'TOOL_READY' || msg.type === 'SET_TITLE')) return;
+          _realWin.parent?.postMessage(msg, origin);
+        }
+      };
+      return new Proxy({}, {
+        get(target, prop) {
+          if (prop === 'parent') return fakeParent;
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message') {
+                (_msgListeners[key] ||= []).push(fn);
+                return;
+              }
+              return _realWin.addEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'removeEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message' && _msgListeners[key]) {
+                _msgListeners[key] = _msgListeners[key].filter(f => f !== fn);
+                return;
+              }
+              return _realWin.removeEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'document') return undefined;
+          const val = _realWin[prop];
+          return typeof val === 'function' && prop !== 'URL' && prop !== 'Blob' && prop !== 'Response' && prop !== 'Request' && prop !== 'Headers' && prop !== 'FormData' && prop !== 'DOMParser' && prop !== 'CompressionStream' && prop !== 'DecompressionStream' && prop !== 'TextEncoder' && prop !== 'TextDecoder' && prop !== 'MutationObserver' && prop !== 'ResizeObserver' && prop !== 'XMLSerializer' && prop !== 'FileReader' && prop !== 'CustomEvent' && prop !== 'Event' && prop !== 'MessageEvent' && prop !== 'Date' && prop !== 'Map' && prop !== 'Set' && prop !== 'RegExp' && prop !== 'Promise' && prop !== 'Array' && prop !== 'Object' && prop !== 'Error' && prop !== 'TypeError' && prop !== 'Uint8Array' && prop !== 'Int8Array' && prop !== 'DataView' && prop !== 'ArrayBuffer' && prop !== 'URLSearchParams' && prop !== 'AbortController' && prop !== 'Image'
+            ? val.bind(_realWin)
+            : val;
+        },
+        set(target, prop, value) {
+          _realWin[prop] = value;
+          return true;
+        }
+      });
+    }
+
+    function _dispatchToSub(key, type, payload) {
+      const listeners = _msgListeners[key] || [];
+      const ev = { origin: _realWin.location.origin, data: { source: 'dvopentools-host', type, payload } };
+      for (const fn of listeners) {
+        try { fn(ev); } catch (err) { console.error('[dv-suite:' + key + ']', err); }
+      }
+    }
+
+    _realWin.__dvRegisterSub = function (key, prefix, idList, factory) {
+      _factories[key] = { prefix, idSet: new Set(idList), factory };
+    };
+
+    function _bootSub(key, launchData) {
+      if (_booted[key]) {
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+        return;
+      }
+      const entry = _factories[key];
+      const panel = _realDoc.getElementById('dv-panel-' + key);
+      if (!entry || !panel) return;
+      _booted[key] = true;
+      const scopedDoc = _makeScopedDoc(panel, entry.prefix, entry.idSet);
+      const scopedWin = _makeScopedWin(key);
+      entry.factory(scopedWin, scopedDoc);
+      if (_lastCtx) {
+        const ctxForSub = { ..._lastCtx, launchData: launchData || null };
+        _dispatchToSub(key, 'CONTEXT_INIT', ctxForSub);
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+      }
+    }
+
+    function _activateSub(key, launchData) {
+      if (!_tabs.some(t => t.key === key)) key = _tabs[0].key;
+      _activeKey = key;
+      _realDoc.querySelectorAll('.dv-suite-tab').forEach(b => b.classList.toggle('active', b.dataset.sub === key));
+      _realDoc.querySelectorAll('.dv-sub-panel').forEach(p => p.classList.toggle('active', p.dataset.sub === key));
+      _bootSub(key, launchData || null);
+      if (_realWin.DV && _realWin.DV.ui && _realWin.DV.ui.enableColumnResize) {
+        const p = _realDoc.getElementById('dv-panel-' + key);
+        if (p) p.querySelectorAll('table').forEach(t => _realWin.DV.ui.enableColumnResize(t));
+      }
+    }
+
+    _realWin.__dvActivateSub = _activateSub;
+    _realDoc.querySelectorAll('.dv-suite-tab').forEach(btn => {
+      btn.addEventListener('click', () => _activateSub(btn.dataset.sub, null));
+    });
+
+    const _hostOrigin = _realWin.location.origin === 'null' ? '*' : _realWin.location.origin;
+    _realWin.addEventListener('message', e => {
+      if (e.origin !== _realWin.location.origin && !(_realWin.location.origin === 'null' && e.origin === 'null')) return;
+      const msg = e.data || {};
+      if (msg.source !== 'dvopentools-host') return;
+      if (msg.type === 'CONTEXT_INIT') { if (window.DV && typeof window.DV.setTitle === 'function') window.DV.setTitle = () => {};
+        _lastCtx = msg.payload || {};
+        _initialized = true;
+        const ld = _lastCtx.launchData || null;
+        const target = (ld && ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        const alreadyBooted = !!_booted[target];
+        _activateSub(target, ld);
+        if (alreadyBooted) {
+          for (const k of Object.keys(_booted)) {
+            if (_booted[k]) _dispatchToSub(k, 'CONTEXT_INIT', { ..._lastCtx, launchData: k === target ? ld : null });
+          }
+          if (ld) _dispatchToSub(target, 'TOOL_LAUNCH', ld);
+        }
+      } else if (msg.type === 'TOOL_LAUNCH') {
+        const ld = msg.payload || {};
+        const target = (ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        _activateSub(target, ld);
+      } else if (msg.type === 'THEME_CHANGE') {
+        for (const k of Object.keys(_booted)) {
+          if (_booted[k]) _dispatchToSub(k, 'THEME_CHANGE', msg.payload);
+        }
+      }
+    });
+
+    _realWin.__dvBootSuite = function () {
+      _realWin.addEventListener('DOMContentLoaded', () => {
+        if (!_initialized) _activateSub(_activeKey, null);
+      });
+      _realWin.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, _hostOrigin);
+      if (_realDoc.readyState !== 'loading' && !_initialized) {
+        _activateSub(_activeKey, null);
+      }
+    };
+    void _escapeId;
+  })();
+  window.__dvRegisterSub("counts", "counts_", ["btn-count-all","btn-count-num","btn-count-custom","btn-export-csv","btn-sample-toggle","btn-toggle-inspector","http-status-pill","search-input","btn-reload-meta","spin-reload","stat-total-tables","stat-counted-tables","stat-total-rows","progress-wrap","progress-fill","stat-rate-limit","stat-rate-val","table-body"], function (window, document) {
+
     'use strict';
 
     /* ─── 1. Constants & State ──────────────────────────────── */
@@ -191,7 +417,7 @@
     window.addEventListener('message', e => {
       if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
       const { type, payload } = e.data;
-      if (type === 'CONTEXT_INIT') { context = payload; onContextReady(); }
+      if (type === 'CONTEXT_INIT') { if (window.DV && typeof window.DV.setTitle === 'function') window.DV.setTitle = () => {}; context = payload; onContextReady(); }
       if (type === 'THEME_CHANGE') document.body.classList.toggle('dark', payload?.theme === 'dark');
     });
 
@@ -667,7 +893,84 @@
     });
 
     document.getElementById('btn-toggle-inspector').addEventListener('click', () => DV.showHeaders());
+  
+  });
+  window.__dvRegisterSub("storage", "storage_", ["btn-refresh","btn-export","body-area","tel-pill","tel-msg"], function (window, document) {
+
+    'use strict';
+
+    const HOST_ORIGIN = window.location.origin;
+    const WATCH_TABLES = ['asyncoperation', 'plugintracelog', 'audit', 'annotation', 'activitymimeattachment', 'mailboxtrackingfolder', 'bulkdeleteoperation'];
+    let lastAttachments = [];
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') scanStorage();
+    });
+
+    function fmtBytes(b) {
+      const n = Number(b) || 0;
+      if (n >= 1048576) return `${(n / 1048576).toFixed(2)} MB`;
+      if (n >= 1024) return `${(n / 1024).toFixed(1)} KB`;
+      return `${n} B`;
+    }
+
+    async function scanStorage() {
+      const area = document.getElementById('body-area');
+      area.innerHTML = DV.ui.empty('Scanning table snapshots, largest attachments, and bulk delete jobs…');
+
+      const [countsRes, notesRes, emailAttRes, jobsRes] = await Promise.allSettled([
+        DV.fetch(`/RetrieveTotalRecordCount(EntityNames=@e)?@e=${encodeURIComponent(JSON.stringify(WATCH_TABLES))}`),
+        DV.fetch('/annotations?$select=annotationid,subject,filename,filesize,mimetype,objecttypecode,createdon&$filter=isdocument eq true&$orderby=filesize desc&$top=40'),
+        DV.fetch('/activitymimeattachments?$select=activitymimeattachmentid,filename,filesize,mimetype&$orderby=filesize desc&$top=25'),
+        DV.fetch('/bulkdeleteoperations?$select=bulkdeleteoperationid,name,statuscode,successcount,failurecount,createdon&$orderby=createdon desc&$top=25')
+      ]);
+
+      const counts = new Map();
+      const coll = countsRes.status === 'fulfilled' ? countsRes.value?.EntityRecordCountCollection : null;
+      if (coll?.Keys && coll?.Values) coll.Keys.forEach((k, i) => counts.set(k.toLowerCase(), coll.Values[i]));
+
+      const notes = (notesRes.status === 'fulfilled' ? notesRes.value.value : []) || [];
+      const emails = (emailAttRes.status === 'fulfilled' ? emailAttRes.value.value : []) || [];
+      const jobs = (jobsRes.status === 'fulfilled' ? jobsRes.value.value : []) || [];
+
+      lastAttachments = [
+        ...notes.map(n => ({ source: 'Note (annotation)', file: n.filename || n.subject || '—', size: n.filesize || 0, mime: n.mimetype || '—', parent: n.objecttypecode || '—', created: n.createdon })),
+        ...emails.map(e => ({ source: 'Email Attachment', file: e.filename || '—', size: e.filesize || 0, mime: e.mimetype || '—', parent: 'email', created: '' }))
+      ].sort((a, b) => b.size - a.size);
+
+      document.getElementById('btn-export').disabled = !lastAttachments.length;
+
+      area.innerHTML = `
+        <div class="dv-kv-grid">
+          ${WATCH_TABLES.map(t => `<div class="dv-kv-card"><div class="dv-kv-label">${DV.esc(t)}</div><div class="dv-kv-val">${counts.has(t) ? Number(counts.get(t)).toLocaleString() : '—'} rows</div></div>`).join('')}
+        </div>
+
+        <div class="dv-card">
+          <div class="dv-card-hdr">📎 Top Largest File Attachments (${lastAttachments.length})</div>
+          <div class="dv-card-body" style="padding:0;">${lastAttachments.length ? `<table class="dv-table"><thead><tr><th>Source</th><th>File Name</th><th>Size</th><th>MIME Type</th><th>Parent Table</th></tr></thead><tbody>
+            ${lastAttachments.map(a => `<tr><td>${DV.ui.badge(a.source, 'info')}</td><td>${DV.esc(a.file)}</td><td><strong>${fmtBytes(a.size)}</strong></td><td><code>${DV.esc(a.mime)}</code></td><td><code>${DV.esc(a.parent)}</code></td></tr>`).join('')}
+          </tbody></table>` : '<div style="padding:12px;color:var(--text-sec);">No large note or email attachments found.</div>'}</div>
+        </div>
+
+        <div class="dv-card">
+          <div class="dv-card-hdr">🗑️ Recent Bulk Delete Operations (${jobs.length})</div>
+          <div class="dv-card-body" style="padding:0;">${jobs.length ? `<table class="dv-table"><thead><tr><th>Created</th><th>Job Name</th><th>Status</th><th>Deleted</th><th>Failures</th></tr></thead><tbody>
+            ${jobs.map(j => `<tr><td>${j.createdon ? new Date(j.createdon).toLocaleString() : '—'}</td><td><strong>${DV.esc(j.name || 'Bulk Delete')}</strong></td><td>${DV.ui.badge(j['statuscode@OData.Community.Display.V1.FormattedValue'] || j.statuscode, j.failurecount > 0 ? 'warn' : 'ok')}</td><td>${j.successcount ?? 0}</td><td>${j.failurecount ?? 0}</td></tr>`).join('')}
+          </tbody></table>` : '<div style="padding:12px;color:var(--text-sec);">No bulk delete jobs recorded.</div>'}</div>
+        </div>
+      `;
+    }
+
+    document.getElementById('btn-refresh').addEventListener('click', scanStorage);
+    document.getElementById('btn-export').addEventListener('click', () => {
+      DV.exportCsv(`storage_attachments_${new Date().toISOString().slice(0, 10)}.csv`, ['Source', 'FileName', 'SizeBytes', 'MimeType', 'ParentTable'],
+        lastAttachments.map(a => [a.source, a.file, a.size, a.mime, a.parent]));
+    });
+  
+  });
+  window.__dvBootSuite();
   </script>
 </body>
-
 </html>

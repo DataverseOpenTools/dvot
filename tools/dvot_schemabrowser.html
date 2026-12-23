@@ -3,47 +3,80 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Metadata &amp; Schema Browser</title>
-
+  <title>Schema & Metadata</title>
   <script type="application/json" id="dvopentools-manifest">
-  {
-    "id":             "schema-browser",
-    "name":           "Schema Browser",
-    "version":        "1.1.0",
-    "description":    "Explore Dataverse EntityDefinitions, columns, OptionSet integer mappings, relationships, keys, and Global Option Sets.",
-    "icon":           "📖",
-    "category":       "Metadata",
-    "author":         "Ashish Vishwakarma",
-    "minHostVersion": "2025.11.1"
-  }
+{
+  "id": "schema-browser",
+  "name": "Schema & Metadata",
+  "icon": "📖",
+  "category": "Metadata",
+  "version": "2.0.0",
+  "minHostVersion": "2025.11.1",
+  "description": "Explore EntityDefinitions, columns, OptionSets, Relationships, Keys, multi-language Display Labels/translations, and interactive SVG/Mermaid ERD diagrams."
+}
   </script>
-
   <style>
-    .sb-opt-box { margin-top: 6px; padding: 6px 8px; background: var(--bg-alt); border: 1px solid var(--border); border-radius: 4px; font-size: 11px; }
-    .sb-opt-row { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; border-bottom: 1px dashed var(--border-subtle); }
-    .sb-opt-row:last-child { border-bottom: none; }
+    html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    .dv-suite-shell { display: flex; flex-direction: column; height: 100%; width: 100%; overflow: hidden; background: var(--bg, #f5f5f5); }
+    .dv-suite-bar {
+      height: 34px; flex-shrink: 0; display: flex; align-items: stretch; gap: 2px;
+      padding: 0 10px; background: var(--bg-alt, #ececec); border-bottom: 1px solid var(--border, #d0d0d0);
+      overflow-x: auto; overflow-y: hidden;
+    }
+    .dv-suite-tab {
+      border: none; background: transparent; color: var(--text-sec, #555);
+      padding: 0 13px; font-size: 12px; font-weight: 500; font-family: inherit;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      border-bottom: 2px solid transparent; white-space: nowrap; flex-shrink: 0;
+    }
+    .dv-suite-tab:hover { color: var(--text, #1a1a1a); background: rgba(127,127,127,0.08); }
+    .dv-suite-tab.active {
+      color: var(--accent, #0078d4); font-weight: 600;
+      border-bottom-color: var(--accent, #0078d4); background: var(--bg, #fff);
+    }
+    .dv-suite-body { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+    .dv-sub-panel { position: absolute; inset: 0; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: auto; background: var(--bg, #fff); }
+    .dv-sub-panel:not(.active) { display: none !important; }
+    /* === dvot_schemabrowser.html === */
+#dv-panel-schema .sb-opt-box { margin-top: 6px; padding: 6px 8px; background: var(--bg-alt); border: 1px solid var(--border); border-radius: 4px; font-size: 11px; }
+#dv-panel-schema .sb-opt-row { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; border-bottom: 1px dashed var(--border-subtle); }
+#dv-panel-schema .sb-opt-row:last-child { border-bottom: none; }
+
+    /* === dvot_erd.html === */
+#dv-panel-erd .erd-canvas { flex: 1; background: var(--bg); overflow: auto; position: relative; }
+#dv-panel-erd .erd-node { cursor: move; }
+
   </style>
 </head>
-<body class="dv-app">
+<body>
+  <div class="dv-suite-shell">
+    <nav class="dv-suite-bar" role="tablist" aria-label="Schema & Metadata">
+      <button type="button" class="dv-suite-tab active" data-sub="schema"><span>📖</span><span>Schema Browser</span></button>
+      <button type="button" class="dv-suite-tab" data-sub="labels"><span>🌍</span><span>Labels & Translations</span></button>
+      <button type="button" class="dv-suite-tab" data-sub="erd"><span>📐</span><span>ERD Diagram</span></button>
+    </nav>
+    <div class="dv-suite-body">
+    <section class="dv-sub-panel active" id="dv-panel-schema" data-sub="schema">
+
 
   <div class="dv-split">
     <aside class="dv-pane-left" style="width:300px;">
       <div class="dv-toolbar" style="flex-direction:column;align-items:stretch;gap:7px;">
         <div style="display:flex;gap:6px;">
-          <input type="text" id="entity-search" placeholder="Search tables / OTC…" style="flex:1;">
-          <button class="dv-btn" id="btn-refresh" title="Refresh Metadata">↻</button>
+          <input type="text" id="schema_entity-search" placeholder="Search tables / OTC…" style="flex:1;">
+          <button class="dv-btn" id="schema_btn-refresh" title="Refresh Metadata">↻</button>
         </div>
         <div style="display:flex;gap:6px;align-items:center;">
-          <select id="entity-scope" style="flex:1;">
+          <select id="schema_entity-scope" style="flex:1;">
             <option value="ALL">All Tables</option>
             <option value="CUSTOM">Custom Only</option>
             <option value="STANDARD">Standard Only</option>
             <option value="AUDITED">Audit Enabled</option>
           </select>
-          <span id="entity-count" style="font-size:11px;color:var(--text-sec);">0</span>
+          <span id="schema_entity-count" style="font-size:11px;color:var(--text-sec);">0</span>
         </div>
       </div>
-      <div class="dv-scroll" id="entity-list">
+      <div class="dv-scroll" id="schema_entity-list">
         <div class="dv-empty">Waiting for context…</div>
       </div>
     </aside>
@@ -51,12 +84,12 @@
     <main class="dv-pane-right">
       <div class="dv-toolbar">
         <div>
-          <strong id="sel-title" style="font-size:15px;">Select a Table</strong>
-          <div id="sel-subtitle" style="font-size:11px;color:var(--text-sec);font-family:monospace;">Choose an entity on the left or inspect Global Option Sets</div>
+          <strong id="schema_sel-title" style="font-size:15px;">Select a Table</strong>
+          <div id="schema_sel-subtitle" style="font-size:11px;color:var(--text-sec);font-family:monospace;">Choose an entity on the left or inspect Global Option Sets</div>
         </div>
         <div class="dv-spacer"></div>
-        <button class="dv-btn dv-btn-primary" id="btn-open-fetchxml" disabled>🔍 Query in FetchXML</button>
-        <button class="dv-btn" id="btn-export-cols" disabled>📥 Export Schema CSV</button>
+        <button class="dv-btn dv-btn-primary" id="schema_btn-open-fetchxml" disabled>🔍 Query in FetchXML</button>
+        <button class="dv-btn" id="schema_btn-export-cols" disabled>📥 Export Schema CSV</button>
       </div>
 
       <div class="dv-tabs">
@@ -67,31 +100,291 @@
       </div>
 
       <div class="dv-strip">
-        <input type="text" id="detail-search" placeholder="Filter columns, relationships, or choices…" style="width:260px;">
-        <select id="col-type-filter">
+        <input type="text" id="schema_detail-search" placeholder="Filter columns, relationships, or choices…" style="width:260px;">
+        <select id="schema_col-type-filter">
           <option value="ALL">All Column Types</option>
           <option value="CUSTOM">Custom Columns Only</option>
           <option value="PICKLIST">OptionSets / Status / Boolean</option>
           <option value="LOOKUP">Lookups</option>
         </select>
         <div class="dv-spacer"></div>
-        <span id="detail-stats" style="font-size:11px;color:var(--text-sec);">—</span>
+        <span id="schema_detail-stats" style="font-size:11px;color:var(--text-sec);">—</span>
       </div>
 
-      <div class="dv-scroll" id="content-body">
+      <div class="dv-scroll" id="schema_content-body">
         <div class="dv-empty">Select a Dataverse table from the directory to explore its schema.</div>
       </div>
     </main>
   </div>
 
   <footer class="dv-footer">
-    <span class="dv-pill" id="tel-pill">Ready</span>
-    <span id="tel-msg">Schema Browser initialized</span>
+    <span class="dv-pill" id="schema_tel-pill">Ready</span>
+    <span id="schema_tel-msg">Schema Browser initialized</span>
     <div class="dv-spacer"></div>
-    <span id="tel-store">Storage: —</span>
+    <span id="schema_tel-store">Storage: —</span>
   </footer>
 
+  
+
+    </section>
+    <section class="dv-sub-panel" id="dv-panel-labels" data-sub="labels">
+
+
+  <div class="dv-toolbar">
+    <strong>🌍 Label &amp; Translation Explorer</strong>
+    <div id="labels_lang-pills" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+    <div class="dv-spacer"></div>
+    <button class="dv-btn" id="labels_btn-export" disabled>📥 Export Column Translations CSV</button>
+  </div>
+
+  <div class="dv-split">
+    <aside class="dv-pane-left" style="width:300px;">
+      <div class="dv-toolbar"><input type="text" id="labels_ent-search" placeholder="Search tables…" style="width:100%;"></div>
+      <div class="dv-scroll" id="labels_ent-list"><div class="dv-empty">Loading languages &amp; tables…</div></div>
+    </aside>
+
+    <main class="dv-pane-right">
+      <div class="dv-toolbar">
+        <strong id="labels_sel-ent">Select a Table</strong>
+        <div class="dv-spacer"></div>
+        <input type="text" id="labels_col-search" placeholder="Filter columns…" style="width:210px;">
+      </div>
+      <div class="dv-scroll" id="labels_labels-body">
+        <div class="dv-empty">Select a table on the left to inspect all localized column labels across installed languages.</div>
+      </div>
+    </main>
+  </div>
+
+  <footer class="dv-footer">
+    <span class="dv-pill" id="labels_tel-pill">Ready</span>
+    <span id="labels_tel-msg">Uses RetrieveProvisionedLanguages + LocalizedLabels</span>
+  </footer>
+
+  
+
+    </section>
+    <section class="dv-sub-panel" id="dv-panel-erd" data-sub="erd">
+
+
+  <div class="dv-toolbar">
+    <strong>📐 ERD Visualizer</strong>
+    <span style="font-size:11px;color:var(--text-sec);">Check 2–12 tables on the left, then drag nodes on the SVG canvas</span>
+    <div class="dv-spacer"></div>
+    <button class="dv-btn dv-btn-primary" id="erd_btn-render" disabled>📐 Draw Diagram</button>
+    <button class="dv-btn" id="erd_btn-copy-mermaid" disabled>📋 Copy Mermaid</button>
+    <button class="dv-btn" id="erd_btn-export-svg" disabled>📥 Export SVG</button>
+  </div>
+
+  <div class="dv-split">
+    <aside class="dv-pane-left" style="width:280px;">
+      <div class="dv-toolbar" style="flex-direction:column;align-items:stretch;gap:6px;">
+        <input type="text" id="erd_tbl-search" placeholder="Filter tables…">
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-sec);">
+          <span id="erd_sel-cnt">0 selected (max 12)</span>
+          <button class="dv-btn dv-btn-sm" id="erd_btn-clear">Clear</button>
+        </div>
+      </div>
+      <div class="dv-scroll" id="erd_tbl-list"><div class="dv-empty">Loading tables…</div></div>
+    </aside>
+
+    <main class="dv-pane-right">
+      <div class="erd-canvas" id="erd_canvas-wrap">
+        <div class="dv-empty">Select 2 or more tables (e.g., <code>account</code>, <code>contact</code>, <code>opportunity</code>) and click <strong>Draw Diagram</strong>.</div>
+      </div>
+    </main>
+  </div>
+
+  <footer class="dv-footer">
+    <span class="dv-pill" id="erd_tel-pill">Ready</span>
+    <span id="erd_tel-msg">Pure-SVG Entity Relationship Visualizer</span>
+  </footer>
+
+  
+
+    </section>
+    </div>
+  </div>
   <script>
+
+  (function () {
+    const _realWin = window;
+    const _realDoc = document;
+    const _tabs = [{"key":"schema","label":"Schema Browser","icon":"📖"},{"key":"labels","label":"Labels & Translations","icon":"🌍"},{"key":"erd","label":"ERD Diagram","icon":"📐"}];
+    const _factories = Object.create(null);
+    const _booted = Object.create(null);
+    const _msgListeners = Object.create(null);
+    let _lastCtx = null;
+    let _activeKey = _tabs[0].key;
+    let _initialized = false;
+
+    const _escapeId = s => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : String(s).replace(/([^a-zA-Z0-9_-])/g, '\\$1'));
+
+    function _rewriteSel(sel, pfx, idSet) {
+      return String(sel || '').replace(/#([A-Za-z_][A-Za-z0-9_-]*)/g, (m, id) => (idSet.has(id) ? '#' + pfx + id : m));
+    }
+
+    function _makeScopedDoc(panel, pfx, idSet) {
+      const handler = {
+        get(target, prop) {
+          if (prop === 'getElementById') {
+            return id => _realDoc.getElementById(pfx + id) || panel.querySelector('[id="' + String(id).replace(/"/g, '\\"') + '"]');
+          }
+          if (prop === 'querySelector') {
+            return sel => panel.querySelector(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'querySelectorAll') {
+            return sel => panel.querySelectorAll(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'keydown' || type === 'keyup' || type === 'keypress') {
+                return _realDoc.addEventListener(type, ev => { if (panel.classList.contains('active')) fn(ev); }, opts);
+              }
+              return _realDoc.addEventListener(type, fn, opts);
+            };
+          }
+          const val = _realDoc[prop];
+          return typeof val === 'function' ? val.bind(_realDoc) : val;
+        },
+        set(target, prop, value) {
+          _realDoc[prop] = value;
+          return true;
+        }
+      };
+      return new Proxy({}, handler);
+    }
+
+    function _makeScopedWin(key) {
+      const fakeParent = {
+        postMessage(msg, origin) {
+          if (msg && msg.source === 'dvopentools-tool' && (msg.type === 'TOOL_READY' || msg.type === 'SET_TITLE')) return;
+          _realWin.parent?.postMessage(msg, origin);
+        }
+      };
+      return new Proxy({}, {
+        get(target, prop) {
+          if (prop === 'parent') return fakeParent;
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message') {
+                (_msgListeners[key] ||= []).push(fn);
+                return;
+              }
+              return _realWin.addEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'removeEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message' && _msgListeners[key]) {
+                _msgListeners[key] = _msgListeners[key].filter(f => f !== fn);
+                return;
+              }
+              return _realWin.removeEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'document') return undefined;
+          const val = _realWin[prop];
+          return typeof val === 'function' && prop !== 'URL' && prop !== 'Blob' && prop !== 'Response' && prop !== 'Request' && prop !== 'Headers' && prop !== 'FormData' && prop !== 'DOMParser' && prop !== 'CompressionStream' && prop !== 'DecompressionStream' && prop !== 'TextEncoder' && prop !== 'TextDecoder' && prop !== 'MutationObserver' && prop !== 'ResizeObserver' && prop !== 'XMLSerializer' && prop !== 'FileReader' && prop !== 'CustomEvent' && prop !== 'Event' && prop !== 'MessageEvent' && prop !== 'Date' && prop !== 'Map' && prop !== 'Set' && prop !== 'RegExp' && prop !== 'Promise' && prop !== 'Array' && prop !== 'Object' && prop !== 'Error' && prop !== 'TypeError' && prop !== 'Uint8Array' && prop !== 'Int8Array' && prop !== 'DataView' && prop !== 'ArrayBuffer' && prop !== 'URLSearchParams' && prop !== 'AbortController' && prop !== 'Image'
+            ? val.bind(_realWin)
+            : val;
+        },
+        set(target, prop, value) {
+          _realWin[prop] = value;
+          return true;
+        }
+      });
+    }
+
+    function _dispatchToSub(key, type, payload) {
+      const listeners = _msgListeners[key] || [];
+      const ev = { origin: _realWin.location.origin, data: { source: 'dvopentools-host', type, payload } };
+      for (const fn of listeners) {
+        try { fn(ev); } catch (err) { console.error('[dv-suite:' + key + ']', err); }
+      }
+    }
+
+    _realWin.__dvRegisterSub = function (key, prefix, idList, factory) {
+      _factories[key] = { prefix, idSet: new Set(idList), factory };
+    };
+
+    function _bootSub(key, launchData) {
+      if (_booted[key]) {
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+        return;
+      }
+      const entry = _factories[key];
+      const panel = _realDoc.getElementById('dv-panel-' + key);
+      if (!entry || !panel) return;
+      _booted[key] = true;
+      const scopedDoc = _makeScopedDoc(panel, entry.prefix, entry.idSet);
+      const scopedWin = _makeScopedWin(key);
+      entry.factory(scopedWin, scopedDoc);
+      if (_lastCtx) {
+        const ctxForSub = { ..._lastCtx, launchData: launchData || null };
+        _dispatchToSub(key, 'CONTEXT_INIT', ctxForSub);
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+      }
+    }
+
+    function _activateSub(key, launchData) {
+      if (!_tabs.some(t => t.key === key)) key = _tabs[0].key;
+      _activeKey = key;
+      _realDoc.querySelectorAll('.dv-suite-tab').forEach(b => b.classList.toggle('active', b.dataset.sub === key));
+      _realDoc.querySelectorAll('.dv-sub-panel').forEach(p => p.classList.toggle('active', p.dataset.sub === key));
+      _bootSub(key, launchData || null);
+      if (_realWin.DV && _realWin.DV.ui && _realWin.DV.ui.enableColumnResize) {
+        const p = _realDoc.getElementById('dv-panel-' + key);
+        if (p) p.querySelectorAll('table').forEach(t => _realWin.DV.ui.enableColumnResize(t));
+      }
+    }
+
+    _realWin.__dvActivateSub = _activateSub;
+    _realDoc.querySelectorAll('.dv-suite-tab').forEach(btn => {
+      btn.addEventListener('click', () => _activateSub(btn.dataset.sub, null));
+    });
+
+    const _hostOrigin = _realWin.location.origin === 'null' ? '*' : _realWin.location.origin;
+    _realWin.addEventListener('message', e => {
+      if (e.origin !== _realWin.location.origin && !(_realWin.location.origin === 'null' && e.origin === 'null')) return;
+      const msg = e.data || {};
+      if (msg.source !== 'dvopentools-host') return;
+      if (msg.type === 'CONTEXT_INIT') { if (window.DV && typeof window.DV.setTitle === 'function') window.DV.setTitle = () => {};
+        _lastCtx = msg.payload || {};
+        _initialized = true;
+        const ld = _lastCtx.launchData || null;
+        const target = (ld && ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        const alreadyBooted = !!_booted[target];
+        _activateSub(target, ld);
+        if (alreadyBooted) {
+          for (const k of Object.keys(_booted)) {
+            if (_booted[k]) _dispatchToSub(k, 'CONTEXT_INIT', { ..._lastCtx, launchData: k === target ? ld : null });
+          }
+          if (ld) _dispatchToSub(target, 'TOOL_LAUNCH', ld);
+        }
+      } else if (msg.type === 'TOOL_LAUNCH') {
+        const ld = msg.payload || {};
+        const target = (ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        _activateSub(target, ld);
+      } else if (msg.type === 'THEME_CHANGE') {
+        for (const k of Object.keys(_booted)) {
+          if (_booted[k]) _dispatchToSub(k, 'THEME_CHANGE', msg.payload);
+        }
+      }
+    });
+
+    _realWin.__dvBootSuite = function () {
+      _realWin.addEventListener('DOMContentLoaded', () => {
+        if (!_initialized) _activateSub(_activeKey, null);
+      });
+      _realWin.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, _hostOrigin);
+      if (_realDoc.readyState !== 'loading' && !_initialized) {
+        _activateSub(_activeKey, null);
+      }
+    };
+    void _escapeId;
+  })();
+  window.__dvRegisterSub("schema", "schema_", ["entity-search","btn-refresh","entity-scope","entity-count","entity-list","sel-title","sel-subtitle","btn-open-fetchxml","btn-export-cols","detail-search","col-type-filter","detail-stats","content-body","tel-pill","tel-msg","tel-store"], function (window, document) {
+
     'use strict';
 
     const HOST_ORIGIN = window.location.origin;
@@ -332,6 +625,244 @@
           a.RequiredLevel?.Value || '', (detail.optionMaps.get(a.LogicalName) || []).map(o => `${o.value}:${o.label}`).join('; ')
         ]));
     });
+  
+  });
+  window.__dvRegisterSub("labels", "labels_", ["lang-pills","btn-export","ent-search","ent-list","sel-ent","col-search","labels-body","tel-pill","tel-msg"], function (window, document) {
+
+    'use strict';
+
+    const HOST_ORIGIN = window.location.origin;
+    const LCID_NAMES = { 1033: 'English (1033)', 1031: 'German (1031)', 1036: 'French (1036)', 1034: 'Spanish (1034)', 1041: 'Japanese (1041)', 1043: 'Dutch (1043)', 1040: 'Italian (1040)', 1046: 'Portuguese (1046)', 2052: 'Chinese SC (2052)', 1081: 'Hindi (1081)' };
+    let lcids = [1033], entities = [], selectedEntity = null, currentAttrs = [];
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') initTool();
+    });
+
+    async function initTool() {
+      try {
+        const [langRes, entRes] = await Promise.all([
+          DV.fetch('/RetrieveProvisionedLanguages()'),
+          DV.fetch('/EntityDefinitions?$select=LogicalName,DisplayName')
+        ]);
+        lcids = (langRes.RetrieveProvisionedLanguages || [1033]).sort((a, b) => a - b);
+        document.getElementById('lang-pills').innerHTML = lcids.map(id => DV.ui.badge(LCID_NAMES[id] || `LCID ${id}`, 'info')).join(' ');
+        entities = (entRes.value || []).map(e => ({
+          logicalName: e.LogicalName,
+          display: e.DisplayName?.UserLocalizedLabel?.Label || e.LogicalName,
+          labels: e.DisplayName?.LocalizedLabels || []
+        })).sort((a, b) => a.display.localeCompare(b.display));
+        renderEntities();
+      } catch (err) { DV.notify(err.message, 'error'); }
+    }
+
+    function renderEntities() {
+      const q = document.getElementById('ent-search').value.trim().toLowerCase();
+      const list = entities.filter(e => !q || e.display.toLowerCase().includes(q) || e.logicalName.toLowerCase().includes(q));
+      const el = document.getElementById('ent-list');
+      el.innerHTML = list.map(e => `<div class="dv-list-item${selectedEntity?.logicalName === e.logicalName ? ' active' : ''}" data-ln="${DV.esc(e.logicalName)}">
+        <div style="font-weight:600;">${DV.esc(e.display)}</div>
+        <div style="font-size:11px;color:var(--text-sec);font-family:monospace;">${DV.esc(e.logicalName)}</div>
+      </div>`).join('');
+      el.querySelectorAll('.dv-list-item').forEach(n => n.addEventListener('click', () => loadAttributes(n.dataset.ln)));
+    }
+
+    async function loadAttributes(ln) {
+      selectedEntity = entities.find(e => e.logicalName === ln);
+      renderEntities();
+      document.getElementById('sel-ent').textContent = `${selectedEntity.display} (${ln})`;
+      document.getElementById('labels-body').innerHTML = DV.ui.empty('Loading localized labels…');
+      try {
+        const res = await DV.fetch(`/EntityDefinitions(LogicalName='${encodeURIComponent(ln)}')/Attributes?$select=LogicalName,DisplayName`);
+        currentAttrs = (res.value || []).sort((a, b) => a.LogicalName.localeCompare(b.LogicalName));
+        document.getElementById('btn-export').disabled = false;
+        renderLabels();
+      } catch (err) {
+        document.getElementById('labels-body').innerHTML = DV.ui.error(err.message);
+      }
+    }
+
+    function getLabel(labelsArr, lcid) {
+      return (labelsArr || []).find(l => l.LanguageCode === lcid)?.Label || '';
+    }
+
+    function renderLabels() {
+      if (!selectedEntity) return;
+      const q = document.getElementById('col-search').value.trim().toLowerCase();
+      const filtered = currentAttrs.filter(a => !q || a.LogicalName.toLowerCase().includes(q) || (a.DisplayName?.LocalizedLabels || []).some(l => (l.Label || '').toLowerCase().includes(q)));
+      document.getElementById('labels-body').innerHTML = `<table class="dv-table"><thead><tr><th>Column Logical Name</th>${lcids.map(id => `<th>${DV.esc(LCID_NAMES[id] || `LCID ${id}`)}</th>`).join('')}</tr></thead><tbody>
+        ${filtered.map(a => `<tr><td><code>${DV.esc(a.LogicalName)}</code></td>${lcids.map(id => {
+          const val = getLabel(a.DisplayName?.LocalizedLabels, id);
+          return `<td>${val ? DV.esc(val) : '<span style="color:var(--err-color);font-size:11px;">(missing)</span>'}</td>`;
+        }).join('')}</tr>`).join('')}
+      </tbody></table>`;
+    }
+
+    document.getElementById('ent-search').addEventListener('input', renderEntities);
+    document.getElementById('col-search').addEventListener('input', renderLabels);
+    document.getElementById('btn-export').addEventListener('click', () => {
+      if (!selectedEntity) return;
+      DV.exportCsv(`${selectedEntity.logicalName}_labels.csv`, ['LogicalName', ...lcids.map(id => `LCID_${id}`)],
+        currentAttrs.map(a => [a.LogicalName, ...lcids.map(id => getLabel(a.DisplayName?.LocalizedLabels, id))]));
+    });
+  
+  });
+  window.__dvRegisterSub("erd", "erd_", ["btn-render","btn-copy-mermaid","btn-export-svg","tbl-search","sel-cnt","btn-clear","tbl-list","canvas-wrap","tel-pill","tel-msg"], function (window, document) {
+
+    'use strict';
+
+    const HOST_ORIGIN = window.location.origin;
+    let entities = [], selectedSet = new Set(['account', 'contact']), nodeBoxes = [], edges = [], mermaidText = '';
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') initTool();
+    });
+
+    async function initTool() {
+      try {
+        const res = await DV.fetch('/EntityDefinitions?$select=LogicalName,DisplayName,PrimaryIdAttribute,PrimaryNameAttribute,IsCustomEntity&$filter=IsIntersect eq false');
+        entities = (res.value || []).map(e => ({
+          logicalName: e.LogicalName, displayName: e.DisplayName?.UserLocalizedLabel?.Label || e.LogicalName,
+          pk: e.PrimaryIdAttribute || '', pn: e.PrimaryNameAttribute || '', isCustom: !!e.IsCustomEntity
+        })).sort((a, b) => a.displayName.localeCompare(b.displayName));
+        if (!entities.some(e => e.logicalName === 'account')) selectedSet.clear();
+        renderTableList();
+        document.getElementById('btn-render').disabled = false;
+      } catch (err) { DV.notify(err.message, 'error'); }
+    }
+
+    function renderTableList() {
+      const q = document.getElementById('tbl-search').value.trim().toLowerCase();
+      document.getElementById('sel-cnt').textContent = `${selectedSet.size} selected (max 12)`;
+      const list = entities.filter(e => !q || e.displayName.toLowerCase().includes(q) || e.logicalName.toLowerCase().includes(q));
+      const el = document.getElementById('tbl-list');
+      el.innerHTML = list.map(e => `
+        <label class="dv-list-item" style="display:flex;align-items:center;gap:8px;">
+          <input type="checkbox" class="t-chk" value="${DV.esc(e.logicalName)}" ${selectedSet.has(e.logicalName) ? 'checked' : ''}>
+          <div><div style="font-weight:600;">${DV.esc(e.displayName)}</div><div style="font-size:11px;color:var(--text-sec);font-family:monospace;">${DV.esc(e.logicalName)}</div></div>
+        </label>
+      `).join('');
+      el.querySelectorAll('.t-chk').forEach(chk => chk.addEventListener('change', e => {
+        if (e.target.checked) {
+          if (selectedSet.size >= 12) { e.target.checked = false; DV.notify('Max 12 tables in diagram', 'warning'); return; }
+          selectedSet.add(e.target.value);
+        } else selectedSet.delete(e.target.value);
+        document.getElementById('sel-cnt').textContent = `${selectedSet.size} selected (max 12)`;
+      }));
+    }
+
+    async function drawDiagram() {
+      const chosen = [...selectedSet];
+      if (!chosen.length) { DV.notify('Select at least 1 table', 'warning'); return; }
+      document.getElementById('canvas-wrap').innerHTML = DV.ui.empty('Loading relationships…');
+
+      const relResults = await Promise.allSettled(chosen.map(ln =>
+        Promise.all([
+          DV.fetch(`/EntityDefinitions(LogicalName='${encodeURIComponent(ln)}')/OneToManyRelationships?$select=SchemaName,ReferencedEntity,ReferencingEntity,ReferencingAttribute`),
+          DV.fetch(`/EntityDefinitions(LogicalName='${encodeURIComponent(ln)}')/ManyToManyRelationships?$select=SchemaName,Entity1LogicalName,Entity2LogicalName`)
+        ])
+      ));
+
+      const edgeSet = new Map();
+      chosen.forEach((ln, idx) => {
+        const res = relResults[idx];
+        if (res.status !== 'fulfilled') return;
+        for (const r of (res.value[0].value || [])) {
+          if (selectedSet.has(r.ReferencedEntity) && selectedSet.has(r.ReferencingEntity)) {
+            edgeSet.set(`1N:${r.SchemaName}`, { kind: '1:N', from: r.ReferencedEntity, to: r.ReferencingEntity, label: r.ReferencingAttribute });
+          }
+        }
+        for (const r of (res.value[1].value || [])) {
+          if (selectedSet.has(r.Entity1LogicalName) && selectedSet.has(r.Entity2LogicalName)) {
+            edgeSet.set(`NN:${r.SchemaName}`, { kind: 'N:N', from: r.Entity1LogicalName, to: r.Entity2LogicalName, label: r.SchemaName });
+          }
+        }
+      });
+
+      edges = [...edgeSet.values()];
+      const cols = Math.min(3, Math.ceil(Math.sqrt(chosen.length)));
+      nodeBoxes = chosen.map((ln, idx) => {
+        const meta = entities.find(e => e.logicalName === ln) || { displayName: ln, pk: '', pn: '' };
+        return {
+          ln, display: meta.displayName, pk: meta.pk, pn: meta.pn,
+          x: 40 + (idx % cols) * 300, y: 40 + Math.floor(idx / cols) * 175, w: 220, h: 96
+        };
+      });
+
+      mermaidText = 'erDiagram\n' +
+        chosen.map(ln => {
+          const m = entities.find(e => e.logicalName === ln);
+          return `  ${ln} {\n    guid ${m?.pk || ln + 'id'} PK\n    string ${m?.pn || 'name'}\n  }`;
+        }).join('\n') + '\n' +
+        edges.map(e => `  ${e.from} ${e.kind === 'N:N' ? '}o--o{' : '||--o{'} ${e.to} : "${e.label}"`).join('\n');
+
+      document.getElementById('btn-copy-mermaid').disabled = false;
+      document.getElementById('btn-export-svg').disabled = false;
+      paintSvg();
+    }
+
+    function paintSvg() {
+      const wrap = document.getElementById('canvas-wrap');
+      const maxX = Math.max(960, ...nodeBoxes.map(b => b.x + b.w + 60));
+      const maxY = Math.max(580, ...nodeBoxes.map(b => b.y + b.h + 60));
+
+      const edgeSvg = edges.map(e => {
+        const a = nodeBoxes.find(b => b.ln === e.from), b = nodeBoxes.find(b => b.ln === e.to);
+        if (!a || !b) return '';
+        const x1 = a.x + a.w / 2, y1 = a.y + a.h / 2, x2 = b.x + b.w / 2, y2 = b.y + b.h / 2;
+        const mx = (x1 + x2) / 2, my = (y1 + y2) / 2 - 12;
+        return `<g>
+          <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--primary)" stroke-width="1.6" stroke-dasharray="${e.kind === 'N:N' ? '5,4' : ''}" opacity="0.7" />
+          <rect x="${mx - 42}" y="${my - 9}" width="84" height="16" rx="3" fill="var(--bg)" stroke="var(--border)" />
+          <text x="${mx}" y="${my + 2}" font-size="10" text-anchor="middle" fill="var(--text-sec)" font-family="monospace">${DV.esc(e.kind)} ${DV.esc(e.label.slice(0, 12))}</text>
+        </g>`;
+      }).join('');
+
+      const nodeSvg = nodeBoxes.map((b, i) => `
+        <g class="erd-node" data-idx="${i}" transform="translate(${b.x},${b.y})">
+          <rect width="${b.w}" height="${b.h}" rx="6" fill="var(--bg-card)" stroke="var(--primary)" stroke-width="1.5" />
+          <rect width="${b.w}" height="28" rx="6" fill="var(--primary)" />
+          <text x="10" y="18" font-size="12" font-weight="700" fill="#fff">${DV.esc(b.display.slice(0, 26))}</text>
+          <text x="10" y="46" font-size="11" fill="var(--text-sec)" font-family="monospace">${DV.esc(b.ln)}</text>
+          <text x="10" y="66" font-size="10" fill="var(--text-muted)" font-family="monospace">PK: ${DV.esc(b.pk)}</text>
+          <text x="10" y="82" font-size="10" fill="var(--text-muted)" font-family="monospace">Name: ${DV.esc(b.pn || '—')}</text>
+        </g>
+      `).join('');
+
+      wrap.innerHTML = `<svg id="erd-svg" width="${maxX}" height="${maxY}" xmlns="http://www.w3.org/2000/svg">${edgeSvg}${nodeSvg}</svg>`;
+
+      let dragIdx = null, ox = 0, oy = 0;
+      wrap.querySelectorAll('.erd-node').forEach(g => g.addEventListener('mousedown', e => {
+        dragIdx = Number(g.dataset.idx);
+        ox = e.clientX - nodeBoxes[dragIdx].x;
+        oy = e.clientY - nodeBoxes[dragIdx].y;
+      }));
+      wrap.onmousemove = e => {
+        if (dragIdx === null) return;
+        nodeBoxes[dragIdx].x = Math.max(10, e.clientX - ox);
+        nodeBoxes[dragIdx].y = Math.max(10, e.clientY - oy);
+        paintSvg();
+      };
+      window.onmouseup = () => { dragIdx = null; };
+    }
+
+    document.getElementById('tbl-search').addEventListener('input', renderTableList);
+    document.getElementById('btn-clear').addEventListener('click', () => { selectedSet.clear(); renderTableList(); });
+    document.getElementById('btn-render').addEventListener('click', drawDiagram);
+    document.getElementById('btn-copy-mermaid').addEventListener('click', () => DV.copyText(mermaidText, 'Mermaid erDiagram copied'));
+    document.getElementById('btn-export-svg').addEventListener('click', () => {
+      const svg = document.getElementById('erd-svg')?.outerHTML; if (!svg) return;
+      const blob = new Blob([svg], { type: 'image/svg+xml' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'dataverse_erd.svg'; a.click(); URL.revokeObjectURL(url);
+    });
+  
+  });
+  window.__dvBootSuite();
   </script>
 </body>
 </html>

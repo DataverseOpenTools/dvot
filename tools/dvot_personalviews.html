@@ -3,54 +3,67 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Personal Views</title>
+  <title>Views & User Settings</title>
   <script type="application/json" id="dvopentools-manifest">
-  {
-    "id": "personal-views",
-    "name": "Personal Views",
-    "icon": "🔭",
-    "category": "Configuration",
-    "version": "1.1.0",
-    "minHostVersion": "2025.11.1",
-    "description": "Discover, run FetchXML + LayoutXML, edit XML, manage sharing (GrantAccess/RevokeAccess), reassign, clone to users, or promote personal views, charts, and dashboards to System Views across all enabled users."
-  }
+{
+  "id": "personal-views",
+  "name": "Views & User Settings",
+  "icon": "🔭",
+  "category": "Configuration",
+  "version": "2.0.0",
+  "minHostVersion": "2025.11.1",
+  "description": "Discover, run FetchXML + LayoutXML, edit, share, reassign, clone, or promote Personal Views/Charts/Dashboards to System Views, and bulk-update User Settings."
+}
   </script>
   <style>
-    .pv-toolbar { gap: 8px; flex-wrap: wrap; }
-    .pv-split {
-      display: grid;
+    html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    .dv-suite-shell { display: flex; flex-direction: column; height: 100%; width: 100%; overflow: hidden; background: var(--bg, #f5f5f5); }
+    .dv-suite-bar {
+      height: 34px; flex-shrink: 0; display: flex; align-items: stretch; gap: 2px;
+      padding: 0 10px; background: var(--bg-alt, #ececec); border-bottom: 1px solid var(--border, #d0d0d0);
+      overflow-x: auto; overflow-y: hidden;
+    }
+    .dv-suite-tab {
+      border: none; background: transparent; color: var(--text-sec, #555);
+      padding: 0 13px; font-size: 12px; font-weight: 500; font-family: inherit;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      border-bottom: 2px solid transparent; white-space: nowrap; flex-shrink: 0;
+    }
+    .dv-suite-tab:hover { color: var(--text, #1a1a1a); background: rgba(127,127,127,0.08); }
+    .dv-suite-tab.active {
+      color: var(--accent, #0078d4); font-weight: 600;
+      border-bottom-color: var(--accent, #0078d4); background: var(--bg, #fff);
+    }
+    .dv-suite-body { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+    .dv-sub-panel { position: absolute; inset: 0; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: auto; background: var(--bg, #fff); }
+    .dv-sub-panel:not(.active) { display: none !important; }
+    /* === dvot_personalviews.html === */
+#dv-panel-views .pv-toolbar { gap: 8px; flex-wrap: wrap; }
+#dv-panel-views .pv-split { display: grid;
       grid-template-columns: minmax(360px, 43%) minmax(0, 1fr);
       gap: 12px;
-      align-items: start;
-    }
-    @media (max-width: 1080px) {
-      .pv-split { grid-template-columns: 1fr; }
-    }
-    .pv-panel {
-      background: var(--dv-surface);
+      align-items: start; }
+@media (max-width: 1080px) {
+#dv-panel-views .pv-split { grid-template-columns: 1fr; }
+}
+#dv-panel-views .pv-panel { background: var(--dv-surface);
       border: 1px solid var(--dv-border);
       border-radius: var(--dv-radius);
       display: flex;
       flex-direction: column;
-      overflow: hidden;
-    }
-    .pv-panel-head {
-      padding: 10px 12px;
+      overflow: hidden; }
+#dv-panel-views .pv-panel-head { padding: 10px 12px;
       border-bottom: 1px solid var(--dv-border);
       background: var(--dv-surface-2);
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      flex-wrap: wrap;
-    }
-    .pv-tabs {
-      display: flex;
+      flex-wrap: wrap; }
+#dv-panel-views .pv-tabs { display: flex;
       gap: 4px;
-      flex-wrap: wrap;
-    }
-    .pv-tab {
-      background: transparent;
+      flex-wrap: wrap; }
+#dv-panel-views .pv-tab { background: transparent;
       border: 1px solid transparent;
       color: var(--dv-muted);
       padding: 5px 10px;
@@ -60,50 +73,38 @@
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-    }
-    .pv-tab:hover { color: var(--dv-text); background: var(--dv-surface); }
-    .pv-tab.active {
-      color: var(--dv-text);
+      gap: 5px; }
+#dv-panel-views .pv-tab:hover { color: var(--dv-text); background: var(--dv-surface); }
+#dv-panel-views .pv-tab.active { color: var(--dv-text);
       background: var(--dv-surface);
       border-color: var(--dv-border);
-      box-shadow: 0 1px 2px rgba(0,0,0,0.06);
-    }
-    .pv-list-scroll {
-      max-height: calc(100vh - 290px);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+#dv-panel-views .pv-list-scroll { max-height: calc(100vh - 290px);
       min-height: 320px;
-      overflow: auto;
-    }
-    .pv-row-selected { background: rgba(0, 120, 212, 0.11) !important; }
-    .pv-item-title { font-weight: 600; color: var(--dv-text); line-height: 1.3; }
-    .pv-item-sub { font-size: 11px; color: var(--dv-muted); margin-top: 2px; }
-    .pv-progress {
-      display: none;
+      overflow: auto; }
+#dv-panel-views .pv-row-selected { background: rgba(0, 120, 212, 0.11) !important; }
+#dv-panel-views .pv-item-title { font-weight: 600; color: var(--dv-text); line-height: 1.3; }
+#dv-panel-views .pv-item-sub { font-size: 11px; color: var(--dv-muted); margin-top: 2px; }
+#dv-panel-views .pv-progress { display: none;
       align-items: center;
       gap: 10px;
       padding: 8px 12px;
       background: rgba(0, 120, 212, 0.08);
       border: 1px solid rgba(0, 120, 212, 0.25);
       border-radius: 6px;
-      font-size: 12px;
-    }
-    .pv-progress.active { display: flex; }
-    .pv-progress-bar {
-      flex: 1;
+      font-size: 12px; }
+#dv-panel-views .pv-progress.active { display: flex; }
+#dv-panel-views .pv-progress-bar { flex: 1;
       height: 7px;
       background: var(--dv-surface-2);
       border-radius: 99px;
       overflow: hidden;
-      min-width: 120px;
-    }
-    .pv-progress-fill {
-      height: 100%;
+      min-width: 120px; }
+#dv-panel-views .pv-progress-fill { height: 100%;
       width: 0%;
       background: var(--dv-primary);
-      transition: width 0.15s ease;
-    }
-    .pv-bulk-bar {
-      display: none;
+      transition: width 0.15s ease; }
+#dv-panel-views .pv-bulk-bar { display: none;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
@@ -112,78 +113,60 @@
       background: rgba(202, 80, 16, 0.08);
       border: 1px solid rgba(202, 80, 16, 0.3);
       border-radius: 6px;
-      font-size: 12px;
-    }
-    .pv-bulk-bar.active { display: flex; }
-    .pv-detail-body { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
-    .pv-meta-grid {
-      display: grid;
+      font-size: 12px; }
+#dv-panel-views .pv-bulk-bar.active { display: flex; }
+#dv-panel-views .pv-detail-body { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+#dv-panel-views .pv-meta-grid { display: grid;
       grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
       gap: 8px;
       background: var(--dv-surface-2);
       border: 1px solid var(--dv-border);
       border-radius: 6px;
       padding: 9px 11px;
-      font-size: 12px;
-    }
-    .pv-meta-lbl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--dv-muted); }
-    .pv-meta-val { font-weight: 600; color: var(--dv-text); word-break: break-all; margin-top: 2px; }
-    .pv-code {
-      font-family: var(--dv-mono);
+      font-size: 12px; }
+#dv-panel-views .pv-meta-lbl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--dv-muted); }
+#dv-panel-views .pv-meta-val { font-weight: 600; color: var(--dv-text); word-break: break-all; margin-top: 2px; }
+#dv-panel-views .pv-code { font-family: var(--dv-mono);
       font-size: 12px;
       line-height: 1.45;
       min-height: 190px;
       resize: vertical;
       white-space: pre;
-      tab-size: 2;
-    }
-    .pv-results-wrap {
-      max-height: 460px;
+      tab-size: 2; }
+#dv-panel-views .pv-results-wrap { max-height: 460px;
       overflow: auto;
       border: 1px solid var(--dv-border);
-      border-radius: 6px;
-    }
-    .pv-results-table th {
-      position: sticky;
+      border-radius: 6px; }
+#dv-panel-views .pv-results-table th { position: sticky;
       top: 0;
       z-index: 2;
       background: var(--dv-surface-2);
       cursor: pointer;
       user-select: none;
-      white-space: nowrap;
-    }
-    .pv-results-table:not(.dv-res-table) td {
-      max-width: 280px;
+      white-space: nowrap; }
+#dv-panel-views .pv-results-table:not(.dv-res-table) td { max-width: 280px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      font-size: 12px;
-    }
-    .pv-results-table.dv-res-table td {
-      overflow: hidden;
+      font-size: 12px; }
+#dv-panel-views .pv-results-table.dv-res-table td { overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      font-size: 12px;
-    }
-    .pv-cell-copy:hover { text-decoration: underline; cursor: pointer; }
-    .pv-section-card {
-      border: 1px solid var(--dv-border);
+      font-size: 12px; }
+#dv-panel-views .pv-cell-copy:hover { text-decoration: underline; cursor: pointer; }
+#dv-panel-views .pv-section-card { border: 1px solid var(--dv-border);
       border-radius: 6px;
       padding: 12px;
       background: var(--dv-surface-2);
       display: flex;
       flex-direction: column;
-      gap: 10px;
-    }
-    .pv-section-title { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
-    .pv-perm-grid {
-      display: flex;
+      gap: 10px; }
+#dv-panel-views .pv-section-title { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+#dv-panel-views .pv-perm-grid { display: flex;
       flex-wrap: wrap;
       gap: 10px;
-      font-size: 12px;
-    }
-    .pv-perm-chip {
-      display: inline-block;
+      font-size: 12px; }
+#dv-panel-views .pv-perm-chip { display: inline-block;
       padding: 2px 6px;
       border-radius: 4px;
       font-size: 10px;
@@ -191,28 +174,20 @@
       background: var(--dv-surface-2);
       border: 1px solid var(--dv-border);
       margin-right: 3px;
-      margin-bottom: 2px;
-    }
-    .pv-form-row {
-      display: grid;
+      margin-bottom: 2px; }
+#dv-panel-views .pv-form-row { display: grid;
       grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 10px;
-    }
-    .pv-field label {
-      display: block;
+      gap: 10px; }
+#dv-panel-views .pv-field label { display: block;
       font-size: 11px;
       font-weight: 600;
       color: var(--dv-muted);
-      margin-bottom: 4px;
-    }
-    .pv-empty {
-      padding: 36px 20px;
+      margin-bottom: 4px; }
+#dv-panel-views .pv-empty { padding: 36px 20px;
       text-align: center;
       color: var(--dv-muted);
-      font-size: 13px;
-    }
-    .pv-multi-users {
-      max-height: 150px;
+      font-size: 13px; }
+#dv-panel-views .pv-multi-users { max-height: 150px;
       overflow: auto;
       border: 1px solid var(--dv-border);
       border-radius: 6px;
@@ -221,64 +196,81 @@
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
       gap: 4px 10px;
-      font-size: 12px;
-    }
+      font-size: 12px; }
+
+    /* === dvot_usersettings.html === */
+#dv-panel-settings .tab-bar { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+#dv-panel-settings .tab-btn { border: none; background: var(--bg-header); color: var(--text-sec);
+      padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+#dv-panel-settings .tab-btn + .tab-btn { border-left: 1px solid var(--border); }
+#dv-panel-settings .tab-btn.active { background: var(--accent, #0078d4); color: #fff; }
+#dv-panel-settings .bulk-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--bg-card); font-size: 12px; }
+
   </style>
 </head>
-<body class="dv-app">
+<body>
+  <div class="dv-suite-shell">
+    <nav class="dv-suite-bar" role="tablist" aria-label="Views & User Settings">
+      <button type="button" class="dv-suite-tab active" data-sub="views"><span>🔭</span><span>Personal Views</span></button>
+      <button type="button" class="dv-suite-tab" data-sub="settings"><span>👤</span><span>User Settings</span></button>
+    </nav>
+    <div class="dv-suite-body">
+    <section class="dv-sub-panel active" id="dv-panel-views" data-sub="views">
+
 
   <div class="dv-header">
     <div>
       <h1>
         🔭 Personal Views
-        <span class="dv-badge dv-badge-info" id="hdr-scope-badge">Initializing…</span>
-        <span class="dv-badge" id="hdr-count-badge">0 items</span>
+        <span class="dv-badge dv-badge-info" id="views_hdr-scope-badge">Initializing…</span>
+        <span class="dv-badge" id="views_hdr-count-badge">0 items</span>
       </h1>
       <div class="dv-subtitle">Discover, run, edit, share, reassign, clone, or promote personal views, charts &amp; dashboards across users via MSCRMCallerID</div>
     </div>
     <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-      <button class="dv-btn" id="btn-sample" title="Load rich offline sample users, personal views, charts &amp; dashboards">🧪 Sample</button>
-      <button class="dv-btn" id="btn-export-list" title="Export filtered personal items list to CSV">📥 Export List CSV</button>
-      <button class="dv-btn dv-btn-primary" id="btn-load">↻ Scan / Load</button>
+      <button class="dv-btn" id="views_btn-sample" title="Load rich offline sample users, personal views, charts &amp; dashboards">🧪 Sample</button>
+      <button class="dv-btn" id="views_btn-export-list" title="Export filtered personal items list to CSV">📥 Export List CSV</button>
+      <button class="dv-btn dv-btn-primary" id="views_btn-load">↻ Scan / Load</button>
     </div>
   </div>
 
   <!-- Scope & Filter Controls -->
   <div class="dv-toolbar pv-toolbar">
-    <select class="dv-select" id="sel-scope" title="How personal items are discovered across Dataverse" style="min-width:190px;">
+    <select class="dv-select" id="views_sel-scope" title="How personal items are discovered across Dataverse" style="min-width:190px;">
       <option value="all">🌐 Scan All Enabled Users</option>
       <option value="user">👤 Pick Specific User (Impersonate)</option>
       <option value="me">🙋 Visible to Current Caller</option>
     </select>
 
-    <select class="dv-select" id="sel-target-user" style="min-width:220px; display:none;" title="Impersonate this user via MSCRMCallerID"></select>
+    <select class="dv-select" id="views_sel-target-user" style="min-width:220px; display:none;" title="Impersonate this user via MSCRMCallerID"></select>
 
-    <label id="lbl-conc" style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--dv-muted);" title="Parallel MSCRMCallerID user requests during full scan">
+    <label id="views_lbl-conc" style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--dv-muted);" title="Parallel MSCRMCallerID user requests during full scan">
       Batch:
-      <select class="dv-select" id="sel-concurrency" style="width:62px;">
+      <select class="dv-select" id="views_sel-concurrency" style="width:62px;">
         <option value="2">2</option>
         <option value="4" selected>4</option>
         <option value="8">8</option>
       </select>
     </label>
 
-    <div class="pv-tabs" id="type-tabs" role="tablist">
-      <button class="pv-tab active" data-type="view">📋 Views <span class="dv-badge" id="cnt-view">0</span></button>
-      <button class="pv-tab" data-type="chart">📊 Charts <span class="dv-badge" id="cnt-chart">0</span></button>
-      <button class="pv-tab" data-type="dashboard">🖼️ Dashboards <span class="dv-badge" id="cnt-dashboard">0</span></button>
+    <div class="pv-tabs" id="views_type-tabs" role="tablist">
+      <button class="pv-tab active" data-type="view">📋 Views <span class="dv-badge" id="views_cnt-view">0</span></button>
+      <button class="pv-tab" data-type="chart">📊 Charts <span class="dv-badge" id="views_cnt-chart">0</span></button>
+      <button class="pv-tab" data-type="dashboard">🖼️ Dashboards <span class="dv-badge" id="views_cnt-dashboard">0</span></button>
     </div>
 
-    <input class="dv-input" id="txt-search" placeholder="Search name, table, owner, FetchXML, GUID…" style="flex:1; min-width:200px;">
+    <input class="dv-input" id="views_txt-search" placeholder="Search name, table, owner, FetchXML, GUID…" style="flex:1; min-width:200px;">
 
-    <select class="dv-select" id="sel-entity" style="min-width:145px;">
+    <select class="dv-select" id="views_sel-entity" style="min-width:145px;">
       <option value="">All Tables</option>
     </select>
 
-    <select class="dv-select" id="sel-owner" style="min-width:160px;">
+    <select class="dv-select" id="views_sel-owner" style="min-width:160px;">
       <option value="">All Owners</option>
     </select>
 
-    <select class="dv-select" id="sel-state" style="width:110px;">
+    <select class="dv-select" id="views_sel-state" style="width:110px;">
       <option value="all">All States</option>
       <option value="0">Active</option>
       <option value="1">Inactive</option>
@@ -286,24 +278,24 @@
   </div>
 
   <!-- Progress Bar -->
-  <div class="pv-progress" id="scan-progress">
-    <span id="scan-progress-text">Scanning users…</span>
-    <div class="pv-progress-bar"><div class="pv-progress-fill" id="scan-progress-fill"></div></div>
-    <button class="dv-btn dv-btn-sm" id="btn-stop-scan">⏹ Stop</button>
+  <div class="pv-progress" id="views_scan-progress">
+    <span id="views_scan-progress-text">Scanning users…</span>
+    <div class="pv-progress-bar"><div class="pv-progress-fill" id="views_scan-progress-fill"></div></div>
+    <button class="dv-btn dv-btn-sm" id="views_btn-stop-scan">⏹ Stop</button>
   </div>
 
   <!-- Bulk Operations Bar -->
-  <div class="pv-bulk-bar" id="bulk-bar">
+  <div class="pv-bulk-bar" id="views_bulk-bar">
     <div style="display:flex; align-items:center; gap:8px;">
-      <strong id="bulk-count">0 selected</strong>
-      <button class="dv-btn dv-btn-sm" id="btn-clear-sel">Clear</button>
+      <strong id="views_bulk-count">0 selected</strong>
+      <button class="dv-btn dv-btn-sm" id="views_btn-clear-sel">Clear</button>
     </div>
     <div style="display:flex; gap:6px; flex-wrap:wrap;">
-      <button class="dv-btn dv-btn-sm" id="btn-bulk-share">👥 Bulk Share</button>
-      <button class="dv-btn dv-btn-sm" id="btn-bulk-reassign">🔄 Bulk Reassign</button>
-      <button class="dv-btn dv-btn-sm" id="btn-bulk-activate">✅ Activate</button>
-      <button class="dv-btn dv-btn-sm" id="btn-bulk-deactivate">⏸️ Deactivate</button>
-      <button class="dv-btn dv-btn-sm dv-btn-danger" id="btn-bulk-delete">🗑️ Bulk Delete</button>
+      <button class="dv-btn dv-btn-sm" id="views_btn-bulk-share">👥 Bulk Share</button>
+      <button class="dv-btn dv-btn-sm" id="views_btn-bulk-reassign">🔄 Bulk Reassign</button>
+      <button class="dv-btn dv-btn-sm" id="views_btn-bulk-activate">✅ Activate</button>
+      <button class="dv-btn dv-btn-sm" id="views_btn-bulk-deactivate">⏸️ Deactivate</button>
+      <button class="dv-btn dv-btn-sm dv-btn-danger" id="views_btn-bulk-delete">🗑️ Bulk Delete</button>
     </div>
   </div>
 
@@ -312,14 +304,14 @@
     <!-- Left List Pane -->
     <div class="pv-panel">
       <div class="pv-panel-head">
-        <span style="font-size:12px; font-weight:700;" id="list-summary">0 items shown</span>
-        <span style="font-size:11px; color:var(--dv-muted);" id="list-tip">Click a row to inspect or run</span>
+        <span style="font-size:12px; font-weight:700;" id="views_list-summary">0 items shown</span>
+        <span style="font-size:11px; color:var(--dv-muted);" id="views_list-tip">Click a row to inspect or run</span>
       </div>
       <div class="pv-list-scroll">
-        <table class="dv-table" id="tbl-items">
+        <table class="dv-table" id="views_tbl-items">
           <thead>
             <tr>
-              <th style="width:28px;"><input type="checkbox" id="chk-all" title="Select all visible rows"></th>
+              <th style="width:28px;"><input type="checkbox" id="views_chk-all" title="Select all visible rows"></th>
               <th>Name</th>
               <th>Table</th>
               <th>Owner</th>
@@ -327,7 +319,7 @@
               <th style="width:74px;">Quick</th>
             </tr>
           </thead>
-          <tbody id="tbody-items">
+          <tbody id="views_tbody-items">
             <tr><td colspan="6" class="pv-empty">Click <strong>↻ Scan / Load</strong> (or <strong>🧪 Sample</strong>) to discover personal views across users.</td></tr>
           </tbody>
         </table>
@@ -335,69 +327,69 @@
     </div>
 
     <!-- Right Detail & Runner Pane -->
-    <div class="pv-panel" id="detail-panel">
+    <div class="pv-panel" id="views_detail-panel">
       <div class="pv-panel-head">
-        <div class="pv-tabs" id="detail-tabs">
+        <div class="pv-tabs" id="views_detail-tabs">
           <button class="pv-tab active" data-tab="run">▶ Run Results</button>
           <button class="pv-tab" data-tab="xml">📝 XML &amp; Details</button>
-          <button class="pv-tab" data-tab="share">👥 Sharing <span class="dv-badge" id="cnt-shares">–</span></button>
+          <button class="pv-tab" data-tab="share">👥 Sharing <span class="dv-badge" id="views_cnt-shares">–</span></button>
           <button class="pv-tab" data-tab="actions">🛠️ Actions</button>
         </div>
-        <div style="display:flex; gap:6px; flex-wrap:wrap;" id="detail-quick-btns">
-          <button class="dv-btn dv-btn-sm dv-btn-primary" id="btn-run-view" disabled>▶ Run View</button>
-          <button class="dv-btn dv-btn-sm" id="btn-open-fetchxml" disabled title="Open this view's FetchXML in FetchXML Runner">🔍 Open in FetchXML</button>
-          <button class="dv-btn dv-btn-sm dv-btn-danger" id="btn-delete-one" disabled>🗑️ Delete</button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;" id="views_detail-quick-btns">
+          <button class="dv-btn dv-btn-sm dv-btn-primary" id="views_btn-run-view" disabled>▶ Run View</button>
+          <button class="dv-btn dv-btn-sm" id="views_btn-open-fetchxml" disabled title="Open this view's FetchXML in FetchXML Runner">🔍 Open in FetchXML</button>
+          <button class="dv-btn dv-btn-sm dv-btn-danger" id="views_btn-delete-one" disabled>🗑️ Delete</button>
         </div>
       </div>
 
-      <div class="pv-detail-body" id="detail-empty">
+      <div class="pv-detail-body" id="views_detail-empty">
         <div class="pv-empty">Select any personal view, chart, or dashboard on the left to inspect its XML, run its query with formatted columns, manage sharing, clone, reassign, or promote it to a System View.</div>
       </div>
 
-      <div class="pv-detail-body" id="detail-content" style="display:none;">
+      <div class="pv-detail-body" id="views_detail-content" style="display:none;">
         <!-- Metadata Header Card -->
         <div class="pv-meta-grid">
           <div>
             <div class="pv-meta-lbl">Name</div>
-            <div class="pv-meta-val" id="det-name">–</div>
+            <div class="pv-meta-val" id="views_det-name">–</div>
           </div>
           <div>
             <div class="pv-meta-lbl">Target Table</div>
-            <div class="pv-meta-val" id="det-entity">–</div>
+            <div class="pv-meta-val" id="views_det-entity">–</div>
           </div>
           <div>
             <div class="pv-meta-lbl">Owner</div>
-            <div class="pv-meta-val" id="det-owner">–</div>
+            <div class="pv-meta-val" id="views_det-owner">–</div>
           </div>
           <div>
             <div class="pv-meta-lbl">State &amp; Modified</div>
-            <div class="pv-meta-val" id="det-state-mod">–</div>
+            <div class="pv-meta-val" id="views_det-state-mod">–</div>
           </div>
           <div>
-            <div class="pv-meta-lbl">Record GUID <span class="pv-cell-copy" id="btn-copy-id" style="color:var(--dv-primary);">(copy)</span></div>
-            <div class="pv-meta-val" style="font-family:var(--dv-mono); font-size:11px;" id="det-id">–</div>
+            <div class="pv-meta-lbl">Record GUID <span class="pv-cell-copy" id="views_btn-copy-id" style="color:var(--dv-primary);">(copy)</span></div>
+            <div class="pv-meta-val" style="font-family:var(--dv-mono); font-size:11px;" id="views_det-id">–</div>
           </div>
-          <div id="det-shared-via-wrap" style="display:none;">
+          <div id="views_det-shared-via-wrap" style="display:none;">
             <div class="pv-meta-lbl">Seen Via Impersonation</div>
-            <div class="pv-meta-val" id="det-seen-via">–</div>
+            <div class="pv-meta-val" id="views_det-seen-via">–</div>
           </div>
         </div>
 
         <!-- TAB: Run Results -->
-        <div id="tab-run" style="display:flex; flex-direction:column; gap:10px;">
+        <div id="views_tab-run" style="display:flex; flex-direction:column; gap:10px;">
           <div class="pv-section-card" style="padding:9px 11px;">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
               <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:12px;">
                 <label style="display:inline-flex; align-items:center; gap:4px;">
                   Run as:
-                  <select class="dv-select" id="sel-run-as" style="width:175px;">
+                  <select class="dv-select" id="views_sel-run-as" style="width:175px;">
                     <option value="owner">Owner (MSCRMCallerID)</option>
                     <option value="me">Current Admin Caller</option>
                   </select>
                 </label>
                 <label style="display:inline-flex; align-items:center; gap:4px;">
                   Page size:
-                  <select class="dv-select" id="sel-page-size" style="width:92px;">
+                  <select class="dv-select" id="views_sel-page-size" style="width:92px;">
                     <option value="">View default</option>
                     <option value="25">25</option>
                     <option value="50" selected>50</option>
@@ -405,87 +397,87 @@
                     <option value="250">250</option>
                   </select>
                 </label>
-                <input class="dv-input" id="txt-filter-rows" placeholder="Filter current page rows…" style="width:170px;">
+                <input class="dv-input" id="views_txt-filter-rows" placeholder="Filter current page rows…" style="width:170px;">
               </div>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button class="dv-btn dv-btn-sm" id="btn-export-rows-csv" disabled>📥 CSV</button>
-                <button class="dv-btn dv-btn-sm" id="btn-export-rows-json" disabled>📥 JSON</button>
+                <button class="dv-btn dv-btn-sm" id="views_btn-export-rows-csv" disabled>📥 CSV</button>
+                <button class="dv-btn dv-btn-sm" id="views_btn-export-rows-json" disabled>📥 JSON</button>
               </div>
             </div>
-            <div id="run-status" style="font-size:12px; color:var(--dv-muted);">Click <strong>▶ Run View</strong> to execute this view's FetchXML and render its LayoutXML columns.</div>
+            <div id="views_run-status" style="font-size:12px; color:var(--dv-muted);">Click <strong>▶ Run View</strong> to execute this view's FetchXML and render its LayoutXML columns.</div>
           </div>
 
-          <div class="pv-results-wrap" id="run-results-wrap" style="display:none;">
-            <table class="dv-table pv-results-table" id="tbl-results">
-              <thead id="thead-results"></thead>
-              <tbody id="tbody-results"></tbody>
+          <div class="pv-results-wrap" id="views_run-results-wrap" style="display:none;">
+            <table class="dv-table pv-results-table" id="views_tbl-results">
+              <thead id="views_thead-results"></thead>
+              <tbody id="views_tbody-results"></tbody>
             </table>
           </div>
 
-          <div id="run-pager" style="display:none; justify-content:space-between; align-items:center; font-size:12px;">
-            <span id="run-page-info">Page 1</span>
+          <div id="views_run-pager" style="display:none; justify-content:space-between; align-items:center; font-size:12px;">
+            <span id="views_run-page-info">Page 1</span>
             <div style="display:flex; gap:6px;">
-              <button class="dv-btn dv-btn-sm" id="btn-prev-page" disabled>← Prev</button>
-              <button class="dv-btn dv-btn-sm" id="btn-next-page" disabled>Next →</button>
+              <button class="dv-btn dv-btn-sm" id="views_btn-prev-page" disabled>← Prev</button>
+              <button class="dv-btn dv-btn-sm" id="views_btn-next-page" disabled>Next →</button>
             </div>
           </div>
         </div>
 
         <!-- TAB: XML & Details -->
-        <div id="tab-xml" style="display:none; flex-direction:column; gap:10px;">
+        <div id="views_tab-xml" style="display:none; flex-direction:column; gap:10px;">
           <div class="pv-form-row">
             <div class="pv-field">
-              <label for="edit-name">Display Name</label>
-              <input class="dv-input" id="edit-name" style="width:100%;">
+              <label for="views_edit-name">Display Name</label>
+              <input class="dv-input" id="views_edit-name" style="width:100%;">
             </div>
             <div class="pv-field">
-              <label for="edit-state">Status</label>
-              <select class="dv-select" id="edit-state" style="width:100%;">
+              <label for="views_edit-state">Status</label>
+              <select class="dv-select" id="views_edit-state" style="width:100%;">
                 <option value="0">Active</option>
                 <option value="1">Inactive</option>
               </select>
             </div>
           </div>
           <div class="pv-field">
-            <label for="edit-desc">Description</label>
-            <input class="dv-input" id="edit-desc" style="width:100%;">
+            <label for="views_edit-desc">Description</label>
+            <input class="dv-input" id="views_edit-desc" style="width:100%;">
           </div>
 
-          <div class="pv-field" id="wrap-xml-1">
+          <div class="pv-field" id="views_wrap-xml-1">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-              <label for="edit-xml-1" id="lbl-xml-1" style="margin:0;">FetchXML</label>
+              <label for="views_edit-xml-1" id="views_lbl-xml-1" style="margin:0;">FetchXML</label>
               <div style="display:flex; gap:6px;">
-                <button class="dv-btn dv-btn-sm" id="btn-fmt-xml-1">✨ Format XML</button>
-                <button class="dv-btn dv-btn-sm" id="btn-copy-xml-1">📋 Copy</button>
+                <button class="dv-btn dv-btn-sm" id="views_btn-fmt-xml-1">✨ Format XML</button>
+                <button class="dv-btn dv-btn-sm" id="views_btn-copy-xml-1">📋 Copy</button>
               </div>
             </div>
-            <textarea class="dv-textarea pv-code" id="edit-xml-1" spellcheck="false" style="width:100%;"></textarea>
+            <textarea class="dv-textarea pv-code" id="views_edit-xml-1" spellcheck="false" style="width:100%;"></textarea>
           </div>
 
-          <div class="pv-field" id="wrap-xml-2">
+          <div class="pv-field" id="views_wrap-xml-2">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-              <label for="edit-xml-2" id="lbl-xml-2" style="margin:0;">LayoutXML</label>
+              <label for="views_edit-xml-2" id="views_lbl-xml-2" style="margin:0;">LayoutXML</label>
               <div style="display:flex; gap:6px;">
-                <button class="dv-btn dv-btn-sm" id="btn-fmt-xml-2">✨ Format XML</button>
-                <button class="dv-btn dv-btn-sm" id="btn-copy-xml-2">📋 Copy</button>
+                <button class="dv-btn dv-btn-sm" id="views_btn-fmt-xml-2">✨ Format XML</button>
+                <button class="dv-btn dv-btn-sm" id="views_btn-copy-xml-2">📋 Copy</button>
               </div>
             </div>
-            <textarea class="dv-textarea pv-code" id="edit-xml-2" spellcheck="false" style="width:100%; min-height:140px;"></textarea>
+            <textarea class="dv-textarea pv-code" id="views_edit-xml-2" spellcheck="false" style="width:100%; min-height:140px;"></textarea>
           </div>
 
           <div style="display:flex; justify-content:flex-end; gap:8px;">
-            <button class="dv-btn dv-btn-primary" id="btn-save-xml">💾 Save Changes</button>
+            <button class="dv-btn dv-btn-primary" id="views_btn-save-xml">💾 Save Changes</button>
           </div>
         </div>
 
         <!-- TAB: Sharing -->
-        <div id="tab-share" style="display:none; flex-direction:column; gap:12px;">
+        <div id="views_tab-share" style="display:none; flex-direction:column; gap:12px;">
           <div class="pv-section-card">
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <div class="pv-section-title">Shared Principals &amp; Access Rights</div>
-              <button class="dv-btn dv-btn-sm" id="btn-refresh-shares">↻ Refresh</button>
+              <button class="dv-btn dv-btn-sm" id="views_btn-refresh-shares">↻ Refresh</button>
             </div>
-            <table class="dv-table" id="tbl-shares">
+            <table class="dv-table" id="views_tbl-shares">
               <thead>
                 <tr>
                   <th>Principal</th>
@@ -494,7 +486,7 @@
                   <th style="width:85px;">Action</th>
                 </tr>
               </thead>
-              <tbody id="tbody-shares">
+              <tbody id="views_tbody-shares">
                 <tr><td colspan="4" class="pv-empty">Open the Sharing tab or click Refresh to query <code>RetrieveSharedPrincipalsAndAccess</code>.</td></tr>
               </tbody>
             </table>
@@ -504,31 +496,31 @@
             <div class="pv-section-title">➕ Grant or Update Access (<code>GrantAccess</code>)</div>
             <div class="pv-form-row">
               <div class="pv-field">
-                <label for="share-principal-type">Principal Type</label>
-                <select class="dv-select" id="share-principal-type" style="width:100%;">
+                <label for="views_share-principal-type">Principal Type</label>
+                <select class="dv-select" id="views_share-principal-type" style="width:100%;">
                   <option value="systemuser">User (systemuser)</option>
                   <option value="team">Team (team)</option>
                 </select>
               </div>
               <div class="pv-field">
-                <label for="share-principal-filter">Filter User / Team</label>
-                <input class="dv-input" id="share-principal-filter" placeholder="Type name to filter…" style="width:100%;">
+                <label for="views_share-principal-filter">Filter User / Team</label>
+                <input class="dv-input" id="views_share-principal-filter" placeholder="Type name to filter…" style="width:100%;">
               </div>
               <div class="pv-field">
-                <label for="share-principal-select">Select Principal</label>
-                <select class="dv-select" id="share-principal-select" style="width:100%;"></select>
+                <label for="views_share-principal-select">Select Principal</label>
+                <select class="dv-select" id="views_share-principal-select" style="width:100%;"></select>
               </div>
             </div>
             <div>
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; flex-wrap:wrap; gap:6px;">
                 <span style="font-size:11px; font-weight:600; color:var(--dv-muted);">Access Mask Permissions</span>
                 <div style="display:flex; gap:5px;">
-                  <button class="dv-btn dv-btn-sm" type="button" id="btn-preset-read">Read Only</button>
-                  <button class="dv-btn dv-btn-sm" type="button" id="btn-preset-rw">Read + Write</button>
-                  <button class="dv-btn dv-btn-sm" type="button" id="btn-preset-full">Full Collab</button>
+                  <button class="dv-btn dv-btn-sm" type="button" id="views_btn-preset-read">Read Only</button>
+                  <button class="dv-btn dv-btn-sm" type="button" id="views_btn-preset-rw">Read + Write</button>
+                  <button class="dv-btn dv-btn-sm" type="button" id="views_btn-preset-full">Full Collab</button>
                 </div>
               </div>
-              <div class="pv-perm-grid" id="share-perm-boxes">
+              <div class="pv-perm-grid" id="views_share-perm-boxes">
                 <label><input type="checkbox" value="ReadAccess" checked> Read</label>
                 <label><input type="checkbox" value="WriteAccess"> Write</label>
                 <label><input type="checkbox" value="DeleteAccess"> Delete</label>
@@ -539,32 +531,32 @@
               </div>
             </div>
             <div style="display:flex; justify-content:flex-end;">
-              <button class="dv-btn dv-btn-primary" id="btn-grant-share">🔑 Grant Access</button>
+              <button class="dv-btn dv-btn-primary" id="views_btn-grant-share">🔑 Grant Access</button>
             </div>
           </div>
         </div>
 
         <!-- TAB: Actions (Reassign / Clone / Promote) -->
-        <div id="tab-actions" style="display:none; flex-direction:column; gap:12px;">
+        <div id="views_tab-actions" style="display:none; flex-direction:column; gap:12px;">
           <!-- Reassign -->
           <div class="pv-section-card">
             <div class="pv-section-title">🔄 Reassign Owner</div>
             <div style="font-size:12px; color:var(--dv-muted);">Transfers ownership via <code>ownerid@odata.bind</code> while impersonating the current owner.</div>
             <div class="pv-form-row">
               <div class="pv-field">
-                <label for="reassign-type">New Owner Type</label>
-                <select class="dv-select" id="reassign-type" style="width:100%;">
+                <label for="views_reassign-type">New Owner Type</label>
+                <select class="dv-select" id="views_reassign-type" style="width:100%;">
                   <option value="systemuser">User</option>
                   <option value="team">Team</option>
                 </select>
               </div>
               <div class="pv-field">
-                <label for="reassign-target">Select New Owner</label>
-                <select class="dv-select" id="reassign-target" style="width:100%;"></select>
+                <label for="views_reassign-target">Select New Owner</label>
+                <select class="dv-select" id="views_reassign-target" style="width:100%;"></select>
               </div>
             </div>
             <div style="display:flex; justify-content:flex-end;">
-              <button class="dv-btn dv-btn-primary" id="btn-reassign-one">🔄 Reassign Ownership</button>
+              <button class="dv-btn dv-btn-primary" id="views_btn-reassign-one">🔄 Reassign Ownership</button>
             </div>
           </div>
 
@@ -574,32 +566,32 @@
             <div style="font-size:12px; color:var(--dv-muted);">Creates an independent copy owned by each selected user using target <code>MSCRMCallerID</code>.</div>
             <div class="pv-form-row">
               <div class="pv-field">
-                <label for="clone-name">Cloned View Name</label>
-                <input class="dv-input" id="clone-name" style="width:100%;">
+                <label for="views_clone-name">Cloned View Name</label>
+                <input class="dv-input" id="views_clone-name" style="width:100%;">
               </div>
               <div class="pv-field">
-                <label for="clone-user-filter">Filter Target Users</label>
-                <input class="dv-input" id="clone-user-filter" placeholder="Filter users…" style="width:100%;">
+                <label for="views_clone-user-filter">Filter Target Users</label>
+                <input class="dv-input" id="views_clone-user-filter" placeholder="Filter users…" style="width:100%;">
               </div>
             </div>
-            <div class="pv-multi-users" id="clone-users-box"></div>
+            <div class="pv-multi-users" id="views_clone-users-box"></div>
             <div style="display:flex; justify-content:flex-end;">
-              <button class="dv-btn dv-btn-primary" id="btn-clone-users">🧬 Clone to Selected Users</button>
+              <button class="dv-btn dv-btn-primary" id="views_btn-clone-users">🧬 Clone to Selected Users</button>
             </div>
           </div>
 
           <!-- Promote to System View -->
-          <div class="pv-section-card" id="card-promote">
+          <div class="pv-section-card" id="views_card-promote">
             <div class="pv-section-title">🚀 Promote Personal View to System View (<code>savedquery</code>)</div>
-            <div style="font-size:12px; color:var(--dv-muted);">Creates a public/system <code>savedquery</code> on <strong id="promote-entity-lbl">–</strong>, optionally adds it to an unmanaged solution, and publishes table customizations.</div>
+            <div style="font-size:12px; color:var(--dv-muted);">Creates a public/system <code>savedquery</code> on <strong id="views_promote-entity-lbl">–</strong>, optionally adds it to an unmanaged solution, and publishes table customizations.</div>
             <div class="pv-form-row">
               <div class="pv-field">
-                <label for="promote-name">System View Name</label>
-                <input class="dv-input" id="promote-name" style="width:100%;">
+                <label for="views_promote-name">System View Name</label>
+                <input class="dv-input" id="views_promote-name" style="width:100%;">
               </div>
               <div class="pv-field">
-                <label for="promote-qtype">System View Type</label>
-                <select class="dv-select" id="promote-qtype" style="width:100%;">
+                <label for="views_promote-qtype">System View Type</label>
+                <select class="dv-select" id="views_promote-qtype" style="width:100%;">
                   <option value="0">Public View (0)</option>
                   <option value="2">Associated View (2)</option>
                   <option value="4">Quick Find View (4)</option>
@@ -607,21 +599,21 @@
                 </select>
               </div>
               <div class="pv-field">
-                <label for="promote-solution">Add to Unmanaged Solution (optional)</label>
-                <select class="dv-select" id="promote-solution" style="width:100%;">
+                <label for="views_promote-solution">Add to Unmanaged Solution (optional)</label>
+                <select class="dv-select" id="views_promote-solution" style="width:100%;">
                   <option value="">Default Solution Only</option>
                 </select>
               </div>
             </div>
             <div class="pv-field">
-              <label for="promote-desc">System View Description</label>
-              <input class="dv-input" id="promote-desc" style="width:100%;">
+              <label for="views_promote-desc">System View Description</label>
+              <input class="dv-input" id="views_promote-desc" style="width:100%;">
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
               <label style="font-size:12px; display:inline-flex; align-items:center; gap:6px;">
-                <input type="checkbox" id="chk-promote-publish" checked> Publish table XML after creating (<code>PublishXml</code>)
+                <input type="checkbox" id="views_chk-promote-publish" checked> Publish table XML after creating (<code>PublishXml</code>)
               </label>
-              <button class="dv-btn dv-btn-primary" id="btn-promote-sys">🚀 Create System View</button>
+              <button class="dv-btn dv-btn-primary" id="views_btn-promote-sys">🚀 Create System View</button>
             </div>
           </div>
         </div>
@@ -630,21 +622,321 @@
   </div>
 
   <!-- Action Confirmation / Bulk Prompt Modal -->
-  <div class="dv-modal-backdrop" id="pv-modal-backdrop" style="display:none;">
+  <div class="dv-modal-backdrop" id="views_pv-modal-backdrop" style="display:none;">
     <div class="dv-modal" style="max-width:480px; width:92%;">
       <div class="dv-modal-head">
-        <h3 id="pv-modal-title" style="margin:0; font-size:15px;">Confirm Action</h3>
-        <button class="dv-btn dv-btn-sm" id="pv-modal-close">✕</button>
+        <h3 id="views_pv-modal-title" style="margin:0; font-size:15px;">Confirm Action</h3>
+        <button class="dv-btn dv-btn-sm" id="views_pv-modal-close">✕</button>
       </div>
-      <div class="dv-modal-body" id="pv-modal-body" style="padding:14px;font-size:13px;"></div>
+      <div class="dv-modal-body" id="views_pv-modal-body" style="padding:14px;font-size:13px;"></div>
       <div class="dv-modal-foot">
-        <button class="dv-btn" id="pv-modal-cancel">Cancel</button>
-        <button class="dv-btn dv-btn-primary" id="pv-modal-confirm">Confirm</button>
+        <button class="dv-btn" id="views_pv-modal-cancel">Cancel</button>
+        <button class="dv-btn dv-btn-primary" id="views_pv-modal-confirm">Confirm</button>
       </div>
     </div>
   </div>
 
+  
+
+    </section>
+    <section class="dv-sub-panel" id="dv-panel-settings" data-sub="settings">
+
+
+  <div class="dv-toolbar">
+    <strong>👤 User Settings &amp; Personal Views</strong>
+    <div class="tab-bar">
+      <button type="button" class="tab-btn active" id="settings_tab-us-btn">⚙️ User Settings (<span id="settings_cnt-us">0</span>)</button>
+      <button type="button" class="tab-btn" id="settings_tab-pv-btn">📋 Personal Views &amp; Dashboards (<span id="settings_cnt-pv">0</span>)</button>
+    </div>
+    <input type="text" id="settings_f-search" placeholder="Filter by user, email, view name, table…" style="min-width:240px;">
+    <div class="dv-spacer"></div>
+    <button class="dv-btn" id="settings_btn-sample">🧪 Sample</button>
+    <button class="dv-btn" id="settings_btn-refresh">↻ Refresh</button>
+    <button class="dv-btn dv-btn-primary" id="settings_btn-export">📥 Export CSV</button>
+  </div>
+
+  <!-- User Settings Tab -->
+  <div id="settings_panel-us" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+    <div class="bulk-bar">
+      <span><strong>Selected:</strong> <span id="settings_us-sel-count">0</span> users</span>
+      <label>Paging Limit:
+        <select id="settings_upd-paging" style="width:90px;">
+          <option value="">(unchanged)</option>
+          <option value="25">25</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+          <option value="250">250</option>
+        </select>
+      </label>
+      <label>TimeZone Code:
+        <input type="number" id="settings_upd-tz" placeholder="e.g. 190 (IST), 85 (GMT)" style="width:165px;">
+      </label>
+      <label>UI Lang (LCID):
+        <input type="number" id="settings_upd-lang" placeholder="e.g. 1033" style="width:105px;">
+      </label>
+      <button class="dv-btn dv-btn-primary" id="settings_btn-apply-us" disabled>💾 Update Selected Users</button>
+    </div>
+    <div class="dv-scroll">
+      <table class="dv-table">
+        <thead>
+          <tr>
+            <th style="width:34px;"><input type="checkbox" id="settings_chk-us-all"></th>
+            <th style="min-width:200px;">User</th>
+            <th style="min-width:200px;">Email</th>
+            <th style="width:100px;">Paging</th>
+            <th style="width:160px;">TimeZone Code</th>
+            <th style="width:110px;">UI Language</th>
+            <th style="width:110px;">Help Language</th>
+            <th style="width:120px;">Adv. Find Mode</th>
+          </tr>
+        </thead>
+        <tbody id="settings_us-tbody">
+          <tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text-sec);">Connecting to Dataverse…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Personal Views & Dashboards Tab -->
+  <div id="settings_panel-pv" style="display:none;flex-direction:column;flex:1;min-height:0;">
+    <div class="bulk-bar">
+      <span><strong>Selected:</strong> <span id="settings_pv-sel-count">0</span> items</span>
+      <label>Reassign To User:
+        <select id="settings_reassign-user" style="min-width:220px;"><option value="">Choose target user…</option></select>
+      </label>
+      <button class="dv-btn dv-btn-primary" id="settings_btn-reassign-pv" disabled>🔁 Reassign Selected</button>
+      <div class="dv-spacer"></div>
+      <select id="settings_pv-kind">
+        <option value="ALL">Views + Dashboards</option>
+        <option value="view">Personal Views Only</option>
+        <option value="dash">Personal Dashboards Only</option>
+      </select>
+    </div>
+    <div class="dv-scroll">
+      <table class="dv-table">
+        <thead>
+          <tr>
+            <th style="width:34px;"><input type="checkbox" id="settings_chk-pv-all"></th>
+            <th style="width:120px;">Type</th>
+            <th style="min-width:220px;">Name</th>
+            <th style="width:140px;">Table / Entity</th>
+            <th style="min-width:170px;">Current Owner</th>
+            <th style="width:100px;">State</th>
+            <th style="width:140px;">Modified</th>
+            <th style="width:85px;text-align:center;">Inspect</th>
+          </tr>
+        </thead>
+        <tbody id="settings_pv-tbody">
+          <tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text-sec);">Connecting to Dataverse…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer class="dv-footer">
+    <span class="dv-pill" id="settings_tel-pill">Ready</span>
+    <span id="settings_tel-msg">User Settings &amp; Personal Views Manager</span>
+  </footer>
+
+  <div class="dv-overlay" id="settings_xml-modal">
+    <div class="dv-modal" style="width:800px;max-width:94vw;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong id="settings_xm-title">Personal View Definition</strong>
+        <button class="dv-btn dv-btn-sm" id="settings_xm-close">✕</button>
+      </div>
+      <pre class="dv-code" id="settings_xm-body" style="max-height:55vh;overflow:auto;"></pre>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="dv-btn dv-btn-primary" id="settings_xm-ok">Close</button>
+      </div>
+    </div>
+  </div>
+
+  
+
+    </section>
+    </div>
+  </div>
   <script>
+
+  (function () {
+    const _realWin = window;
+    const _realDoc = document;
+    const _tabs = [{"key":"views","label":"Personal Views","icon":"🔭"},{"key":"settings","label":"User Settings","icon":"👤"}];
+    const _factories = Object.create(null);
+    const _booted = Object.create(null);
+    const _msgListeners = Object.create(null);
+    let _lastCtx = null;
+    let _activeKey = _tabs[0].key;
+    let _initialized = false;
+
+    const _escapeId = s => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : String(s).replace(/([^a-zA-Z0-9_-])/g, '\\$1'));
+
+    function _rewriteSel(sel, pfx, idSet) {
+      return String(sel || '').replace(/#([A-Za-z_][A-Za-z0-9_-]*)/g, (m, id) => (idSet.has(id) ? '#' + pfx + id : m));
+    }
+
+    function _makeScopedDoc(panel, pfx, idSet) {
+      const handler = {
+        get(target, prop) {
+          if (prop === 'getElementById') {
+            return id => _realDoc.getElementById(pfx + id) || panel.querySelector('[id="' + String(id).replace(/"/g, '\\"') + '"]');
+          }
+          if (prop === 'querySelector') {
+            return sel => panel.querySelector(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'querySelectorAll') {
+            return sel => panel.querySelectorAll(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'keydown' || type === 'keyup' || type === 'keypress') {
+                return _realDoc.addEventListener(type, ev => { if (panel.classList.contains('active')) fn(ev); }, opts);
+              }
+              return _realDoc.addEventListener(type, fn, opts);
+            };
+          }
+          const val = _realDoc[prop];
+          return typeof val === 'function' ? val.bind(_realDoc) : val;
+        },
+        set(target, prop, value) {
+          _realDoc[prop] = value;
+          return true;
+        }
+      };
+      return new Proxy({}, handler);
+    }
+
+    function _makeScopedWin(key) {
+      const fakeParent = {
+        postMessage(msg, origin) {
+          if (msg && msg.source === 'dvopentools-tool' && (msg.type === 'TOOL_READY' || msg.type === 'SET_TITLE')) return;
+          _realWin.parent?.postMessage(msg, origin);
+        }
+      };
+      return new Proxy({}, {
+        get(target, prop) {
+          if (prop === 'parent') return fakeParent;
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message') {
+                (_msgListeners[key] ||= []).push(fn);
+                return;
+              }
+              return _realWin.addEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'removeEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message' && _msgListeners[key]) {
+                _msgListeners[key] = _msgListeners[key].filter(f => f !== fn);
+                return;
+              }
+              return _realWin.removeEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'document') return undefined;
+          const val = _realWin[prop];
+          return typeof val === 'function' && prop !== 'URL' && prop !== 'Blob' && prop !== 'Response' && prop !== 'Request' && prop !== 'Headers' && prop !== 'FormData' && prop !== 'DOMParser' && prop !== 'CompressionStream' && prop !== 'DecompressionStream' && prop !== 'TextEncoder' && prop !== 'TextDecoder' && prop !== 'MutationObserver' && prop !== 'ResizeObserver' && prop !== 'XMLSerializer' && prop !== 'FileReader' && prop !== 'CustomEvent' && prop !== 'Event' && prop !== 'MessageEvent' && prop !== 'Date' && prop !== 'Map' && prop !== 'Set' && prop !== 'RegExp' && prop !== 'Promise' && prop !== 'Array' && prop !== 'Object' && prop !== 'Error' && prop !== 'TypeError' && prop !== 'Uint8Array' && prop !== 'Int8Array' && prop !== 'DataView' && prop !== 'ArrayBuffer' && prop !== 'URLSearchParams' && prop !== 'AbortController' && prop !== 'Image'
+            ? val.bind(_realWin)
+            : val;
+        },
+        set(target, prop, value) {
+          _realWin[prop] = value;
+          return true;
+        }
+      });
+    }
+
+    function _dispatchToSub(key, type, payload) {
+      const listeners = _msgListeners[key] || [];
+      const ev = { origin: _realWin.location.origin, data: { source: 'dvopentools-host', type, payload } };
+      for (const fn of listeners) {
+        try { fn(ev); } catch (err) { console.error('[dv-suite:' + key + ']', err); }
+      }
+    }
+
+    _realWin.__dvRegisterSub = function (key, prefix, idList, factory) {
+      _factories[key] = { prefix, idSet: new Set(idList), factory };
+    };
+
+    function _bootSub(key, launchData) {
+      if (_booted[key]) {
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+        return;
+      }
+      const entry = _factories[key];
+      const panel = _realDoc.getElementById('dv-panel-' + key);
+      if (!entry || !panel) return;
+      _booted[key] = true;
+      const scopedDoc = _makeScopedDoc(panel, entry.prefix, entry.idSet);
+      const scopedWin = _makeScopedWin(key);
+      entry.factory(scopedWin, scopedDoc);
+      if (_lastCtx) {
+        const ctxForSub = { ..._lastCtx, launchData: launchData || null };
+        _dispatchToSub(key, 'CONTEXT_INIT', ctxForSub);
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+      }
+    }
+
+    function _activateSub(key, launchData) {
+      if (!_tabs.some(t => t.key === key)) key = _tabs[0].key;
+      _activeKey = key;
+      _realDoc.querySelectorAll('.dv-suite-tab').forEach(b => b.classList.toggle('active', b.dataset.sub === key));
+      _realDoc.querySelectorAll('.dv-sub-panel').forEach(p => p.classList.toggle('active', p.dataset.sub === key));
+      _bootSub(key, launchData || null);
+      if (_realWin.DV && _realWin.DV.ui && _realWin.DV.ui.enableColumnResize) {
+        const p = _realDoc.getElementById('dv-panel-' + key);
+        if (p) p.querySelectorAll('table').forEach(t => _realWin.DV.ui.enableColumnResize(t));
+      }
+    }
+
+    _realWin.__dvActivateSub = _activateSub;
+    _realDoc.querySelectorAll('.dv-suite-tab').forEach(btn => {
+      btn.addEventListener('click', () => _activateSub(btn.dataset.sub, null));
+    });
+
+    const _hostOrigin = _realWin.location.origin === 'null' ? '*' : _realWin.location.origin;
+    _realWin.addEventListener('message', e => {
+      if (e.origin !== _realWin.location.origin && !(_realWin.location.origin === 'null' && e.origin === 'null')) return;
+      const msg = e.data || {};
+      if (msg.source !== 'dvopentools-host') return;
+      if (msg.type === 'CONTEXT_INIT') { if (window.DV && typeof window.DV.setTitle === 'function') window.DV.setTitle = () => {};
+        _lastCtx = msg.payload || {};
+        _initialized = true;
+        const ld = _lastCtx.launchData || null;
+        const target = (ld && ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        const alreadyBooted = !!_booted[target];
+        _activateSub(target, ld);
+        if (alreadyBooted) {
+          for (const k of Object.keys(_booted)) {
+            if (_booted[k]) _dispatchToSub(k, 'CONTEXT_INIT', { ..._lastCtx, launchData: k === target ? ld : null });
+          }
+          if (ld) _dispatchToSub(target, 'TOOL_LAUNCH', ld);
+        }
+      } else if (msg.type === 'TOOL_LAUNCH') {
+        const ld = msg.payload || {};
+        const target = (ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        _activateSub(target, ld);
+      } else if (msg.type === 'THEME_CHANGE') {
+        for (const k of Object.keys(_booted)) {
+          if (_booted[k]) _dispatchToSub(k, 'THEME_CHANGE', msg.payload);
+        }
+      }
+    });
+
+    _realWin.__dvBootSuite = function () {
+      _realWin.addEventListener('DOMContentLoaded', () => {
+        if (!_initialized) _activateSub(_activeKey, null);
+      });
+      _realWin.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, _hostOrigin);
+      if (_realDoc.readyState !== 'loading' && !_initialized) {
+        _activateSub(_activeKey, null);
+      }
+    };
+    void _escapeId;
+  })();
+  window.__dvRegisterSub("views", "views_", ["hdr-scope-badge","hdr-count-badge","btn-sample","btn-export-list","btn-load","sel-scope","sel-target-user","lbl-conc","sel-concurrency","type-tabs","cnt-view","cnt-chart","cnt-dashboard","txt-search","sel-entity","sel-owner","sel-state","scan-progress","scan-progress-text","scan-progress-fill","btn-stop-scan","bulk-bar","bulk-count","btn-clear-sel","btn-bulk-share","btn-bulk-reassign","btn-bulk-activate","btn-bulk-deactivate","btn-bulk-delete","list-summary","list-tip","tbl-items","chk-all","tbody-items","detail-panel","detail-tabs","cnt-shares","detail-quick-btns","btn-run-view","btn-open-fetchxml","btn-delete-one","detail-empty","detail-content","det-name","det-entity","det-owner","det-state-mod","btn-copy-id","det-id","det-shared-via-wrap","det-seen-via","tab-run","sel-run-as","sel-page-size","txt-filter-rows","btn-export-rows-csv","btn-export-rows-json","run-status","run-results-wrap","tbl-results","thead-results","tbody-results","run-pager","run-page-info","btn-prev-page","btn-next-page","tab-xml","edit-name","edit-state","edit-desc","wrap-xml-1","lbl-xml-1","btn-fmt-xml-1","btn-copy-xml-1","edit-xml-1","wrap-xml-2","lbl-xml-2","btn-fmt-xml-2","btn-copy-xml-2","edit-xml-2","btn-save-xml","tab-share","btn-refresh-shares","tbl-shares","tbody-shares","share-principal-type","share-principal-filter","share-principal-select","btn-preset-read","btn-preset-rw","btn-preset-full","share-perm-boxes","btn-grant-share","tab-actions","reassign-type","reassign-target","btn-reassign-one","clone-name","clone-user-filter","clone-users-box","btn-clone-users","card-promote","promote-entity-lbl","promote-name","promote-qtype","promote-solution","promote-desc","chk-promote-publish","btn-promote-sys","pv-modal-backdrop","pv-modal-title","pv-modal-close","pv-modal-body","pv-modal-cancel","pv-modal-confirm"], function (window, document) {
+
   (function () {
     'use strict';
 
@@ -2279,6 +2571,323 @@
       if (e.data.type === 'CONTEXT_INIT') onContextReady(e.data.payload);
     });
   })();
+  
+  });
+  window.__dvRegisterSub("settings", "settings_", ["tab-us-btn","cnt-us","tab-pv-btn","cnt-pv","f-search","btn-sample","btn-refresh","btn-export","panel-us","us-sel-count","upd-paging","upd-tz","upd-lang","btn-apply-us","chk-us-all","us-tbody","panel-pv","pv-sel-count","reassign-user","btn-reassign-pv","pv-kind","chk-pv-all","pv-tbody","tel-pill","tel-msg","xml-modal","xm-title","xm-close","xm-body","xm-ok"], function (window, document) {
+
+    'use strict';
+
+    const HOST_ORIGIN = window.location.origin;
+    let context = null;
+    let activeTab = 'us';
+    let userRows = [];
+    let pvRows = [];
+    const selectedUs = new Set();
+    const selectedPv = new Set();
+
+    const TZ_HINTS = { 35: 'EST (UTC-5)', 4: 'PST (UTC-8)', 20: 'CST (UTC-6)', 85: 'GMT/UTC', 110: 'CET (UTC+1)', 190: 'IST (UTC+5:30)', 215: 'Singapore (UTC+8)', 255: 'AUS Eastern (UTC+10)' };
+
+    function toHost(type, payload = {}) {
+      window.parent?.postMessage({ source: 'dvopentools-tool', type, payload }, HOST_ORIGIN);
+    }
+
+    toHost('TOOL_READY');
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') {
+        context = e.data.payload;
+        loadAllData();
+      }
+    });
+
+    async function fetchAllPages(path, cap = 1500) {
+      const all = [];
+      let next = path;
+      while (next && all.length < cap) {
+        const res = await DV.fetch(next);
+        all.push(...(res.value || []));
+        next = res['@odata.nextLink'] || '';
+      }
+      return all;
+    }
+
+    async function loadAllData() {
+      try {
+        const [users, settings, uQueries, uForms] = await Promise.all([
+          fetchAllPages('/systemusers?$select=systemuserid,fullname,internalemailaddress,isdisabled&$filter=isdisabled eq false&$orderby=fullname asc'),
+          fetchAllPages('/usersettingscollection?$select=systemuserid,paginglimit,timezonecode,uilanguageid,helplanguageid,advancedfindstartupmode').catch(() => []),
+          fetchAllPages('/userqueries?$select=userqueryid,name,returnedtypecode,querytype,statecode,_ownerid_value,modifiedon,fetchxml,layoutxml&$orderby=name asc').catch(() => []),
+          fetchAllPages('/userforms?$select=userformid,name,objecttypecode,type,_ownerid_value,modifiedon,formxml&$orderby=name asc').catch(() => [])
+        ]);
+
+        const usByUser = new Map(settings.map(s => [String(s.systemuserid).toLowerCase(), s]));
+        userRows = users.map(u => {
+          const s = usByUser.get(String(u.systemuserid).toLowerCase()) || {};
+          return {
+            userId: u.systemuserid,
+            fullName: u.fullname || 'Unnamed User',
+            email: u.internalemailaddress || '—',
+            pagingLimit: s.paginglimit ?? null,
+            timeZoneCode: s.timezonecode ?? null,
+            uiLanguageId: s.uilanguageid ?? null,
+            helpLanguageId: s.helplanguageid ?? null,
+            advFindMode: s.advancedfindstartupmode ?? null
+          };
+        });
+
+        pvRows = [
+          ...uQueries.map(q => ({
+            id: q.userqueryid, kind: 'view', kindLabel: 'Personal View',
+            entitySet: 'userqueries',
+            name: q.name || 'Untitled View',
+            table: q.returnedtypecode || '—',
+            ownerId: q._ownerid_value || '',
+            ownerName: q['_ownerid_value@OData.Community.Display.V1.FormattedValue'] || q._ownerid_value || '—',
+            stateLabel: q.statecode === 0 ? 'Active' : 'Inactive',
+            modifiedon: q.modifiedon || '',
+            xml: `<!-- FetchXML -->\n${q.fetchxml || ''}\n\n<!-- LayoutXML -->\n${q.layoutxml || ''}`
+          })),
+          ...uForms.map(f => ({
+            id: f.userformid, kind: 'dash', kindLabel: 'Personal Dashboard',
+            entitySet: 'userforms',
+            name: f.name || 'Untitled Dashboard',
+            table: f.objecttypecode || 'system',
+            ownerId: f._ownerid_value || '',
+            ownerName: f['_ownerid_value@OData.Community.Display.V1.FormattedValue'] || f._ownerid_value || '—',
+            stateLabel: 'Active',
+            modifiedon: f.modifiedon || '',
+            xml: f.formxml || ''
+          }))
+        ];
+
+        populateReassignUsers();
+        renderCurrentTab();
+        DV.notify(`Loaded ${userRows.length} users & ${pvRows.length} personal views/dashboards.`, 'success');
+      } catch (err) {
+        DV.notify(err.message, 'error');
+      }
+    }
+
+    function loadSampleData() {
+      userRows = [
+        { userId: 'u1', fullName: 'Ashish Vishwakarma', email: 'ashish@contoso.com', pagingLimit: 250, timeZoneCode: 190, uiLanguageId: 1033, helpLanguageId: 1033, advFindMode: 1 },
+        { userId: 'u2', fullName: 'Priya Sharma', email: 'priya@contoso.com', pagingLimit: 50, timeZoneCode: 35, uiLanguageId: 1033, helpLanguageId: 1033, advFindMode: 2 },
+        { userId: 'u3', fullName: 'Alex Mercer', email: 'alex@contoso.com', pagingLimit: 50, timeZoneCode: 85, uiLanguageId: 1033, helpLanguageId: 1033, advFindMode: 1 }
+      ];
+      pvRows = [
+        { id: 'v1', kind: 'view', kindLabel: 'Personal View', entitySet: 'userqueries', name: 'My High Value Open Deals', table: 'opportunity', ownerId: 'u2', ownerName: 'Priya Sharma', stateLabel: 'Active', modifiedon: new Date().toISOString(), xml: '<fetch><entity name="opportunity"><filter><condition attribute="estimatedvalue" operator="gt" value="50000"/></filter></entity></fetch>' },
+        { id: 'd1', kind: 'dash', kindLabel: 'Personal Dashboard', entitySet: 'userforms', name: 'Q4 Sales Exec Overview', table: 'system', ownerId: 'u1', ownerName: 'Ashish Vishwakarma', stateLabel: 'Active', modifiedon: new Date().toISOString(), xml: '<form><tabs><tab name="tab_main"/></tabs></form>' }
+      ];
+      populateReassignUsers();
+      renderCurrentTab();
+      DV.notify('Loaded sample user settings & personal views.', 'info');
+    }
+
+    function populateReassignUsers() {
+      document.getElementById('reassign-user').innerHTML = '<option value="">Choose target user…</option>' +
+        userRows.map(u => `<option value="${DV.esc(u.userId)}">${DV.esc(u.fullName)} (${DV.esc(u.email)})</option>`).join('');
+    }
+
+    function getFilteredUsers() {
+      const q = document.getElementById('f-search').value.trim().toLowerCase();
+      return !q ? userRows : userRows.filter(u => `${u.fullName} ${u.email} ${u.timeZoneCode}`.toLowerCase().includes(q));
+    }
+
+    function getFilteredPv() {
+      const q = document.getElementById('f-search').value.trim().toLowerCase();
+      const kind = document.getElementById('pv-kind').value;
+      return pvRows.filter(p => {
+        if (kind !== 'ALL' && p.kind !== kind) return false;
+        if (!q) return true;
+        return `${p.name} ${p.table} ${p.ownerName} ${p.kindLabel}`.toLowerCase().includes(q);
+      });
+    }
+
+    function renderCurrentTab() {
+      document.getElementById('cnt-us').textContent = userRows.length;
+      document.getElementById('cnt-pv').textContent = pvRows.length;
+      DV.setTitle(`User Settings (${userRows.length})`);
+      if (activeTab === 'us') renderUsersTable();
+      else renderPvTable();
+    }
+
+    function renderUsersTable() {
+      const rows = getFilteredUsers();
+      const tbody = document.getElementById('us-tbody');
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text-sec);">No matching users.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map(u => {
+        const tzHint = TZ_HINTS[u.timeZoneCode] ? ` · ${TZ_HINTS[u.timeZoneCode]}` : '';
+        return `<tr>
+          <td><input type="checkbox" class="us-chk" data-id="${DV.esc(u.userId)}" ${selectedUs.has(u.userId) ? 'checked' : ''}></td>
+          <td><strong>${DV.esc(u.fullName)}</strong></td>
+          <td>${DV.esc(u.email)}</td>
+          <td><strong>${u.pagingLimit ?? '—'}</strong></td>
+          <td><code>${u.timeZoneCode ?? '—'}</code><span style="font-size:11px;color:var(--text-sec);">${DV.esc(tzHint)}</span></td>
+          <td>${u.uiLanguageId ?? '—'}</td>
+          <td>${u.helpLanguageId ?? '—'}</td>
+          <td>${u.advFindMode === 1 ? 'Simple' : u.advFindMode === 2 ? 'Detailed' : (u.advFindMode ?? '—')}</td>
+        </tr>`;
+      }).join('');
+
+      tbody.querySelectorAll('.us-chk').forEach(chk => {
+        chk.addEventListener('change', () => {
+          if (chk.checked) selectedUs.add(chk.dataset.id);
+          else selectedUs.delete(chk.dataset.id);
+          updateUsButtons();
+        });
+      });
+      updateUsButtons();
+    }
+
+    function renderPvTable() {
+      const rows = getFilteredPv();
+      const tbody = document.getElementById('pv-tbody');
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text-sec);">No personal views or dashboards found.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map((p, idx) => `<tr>
+        <td><input type="checkbox" class="pv-chk" data-id="${DV.esc(p.id)}" ${selectedPv.has(p.id) ? 'checked' : ''}></td>
+        <td>${DV.ui.badge(p.kindLabel, p.kind === 'view' ? 'info' : 'ok')}</td>
+        <td><strong>${DV.esc(p.name)}</strong></td>
+        <td><code>${DV.esc(p.table)}</code></td>
+        <td>${DV.esc(p.ownerName)}</td>
+        <td>${DV.ui.badge(p.stateLabel, p.stateLabel === 'Active' ? 'ok' : 'warn')}</td>
+        <td style="font-size:11px;font-family:monospace;">${p.modifiedon ? new Date(p.modifiedon).toLocaleDateString() : '—'}</td>
+        <td style="text-align:center;"><button class="dv-btn dv-btn-sm btn-xml" data-idx="${idx}">📄 XML</button></td>
+      </tr>`).join('');
+
+      tbody.querySelectorAll('.pv-chk').forEach(chk => {
+        chk.addEventListener('change', () => {
+          if (chk.checked) selectedPv.add(chk.dataset.id);
+          else selectedPv.delete(chk.dataset.id);
+          updatePvButtons();
+        });
+      });
+      tbody.querySelectorAll('.btn-xml').forEach(b => {
+        b.addEventListener('click', () => {
+          const item = rows[Number(b.dataset.idx)];
+          if (!item) return;
+          document.getElementById('xm-title').textContent = `${item.kindLabel}: ${item.name}`;
+          document.getElementById('xm-body').textContent = item.xml || '(empty)';
+          document.getElementById('xml-modal').classList.add('open');
+        });
+      });
+      updatePvButtons();
+    }
+
+    function updateUsButtons() {
+      document.getElementById('us-sel-count').textContent = selectedUs.size;
+      document.getElementById('btn-apply-us').disabled = selectedUs.size === 0;
+    }
+
+    function updatePvButtons() {
+      document.getElementById('pv-sel-count').textContent = selectedPv.size;
+      document.getElementById('btn-reassign-pv').disabled = selectedPv.size === 0 || !document.getElementById('reassign-user').value;
+    }
+
+    document.getElementById('btn-apply-us').addEventListener('click', async () => {
+      if (!selectedUs.size || !context) return;
+      const body = {};
+      const pg = document.getElementById('upd-paging').value;
+      const tz = document.getElementById('upd-tz').value.trim();
+      const lg = document.getElementById('upd-lang').value.trim();
+      if (pg) body.paginglimit = Number(pg);
+      if (tz !== '') body.timezonecode = Number(tz);
+      if (lg !== '') body.uilanguageid = Number(lg);
+      if (!Object.keys(body).length) { DV.notify('Choose at least one field value to update.', 'warning'); return; }
+
+      let ok = 0;
+      for (const uid of selectedUs) {
+        try {
+          await DV.fetch(`/usersettingscollection(${uid})`, { method: 'PATCH', body });
+          ok++;
+        } catch (err) {
+          DV.notify(`Failed updating ${uid}: ${err.message}`, 'error');
+        }
+      }
+      if (ok) {
+        DV.notify(`Updated settings for ${ok} user(s).`, 'success');
+        loadAllData();
+      }
+    });
+
+    document.getElementById('btn-reassign-pv').addEventListener('click', async () => {
+      const targetUserId = document.getElementById('reassign-user').value;
+      if (!targetUserId || !selectedPv.size || !context) return;
+      let ok = 0;
+      for (const id of selectedPv) {
+        const item = pvRows.find(p => p.id === id);
+        if (!item) continue;
+        try {
+          await DV.fetch(`/${item.entitySet}(${id})`, {
+            method: 'PATCH',
+            body: { 'ownerid@odata.bind': `/systemusers(${targetUserId})` }
+          });
+          ok++;
+        } catch (err) {
+          DV.notify(`Reassign failed for ${item.name}: ${err.message}`, 'error');
+        }
+      }
+      if (ok) {
+        selectedPv.clear();
+        DV.notify(`Reassigned ${ok} item(s).`, 'success');
+        loadAllData();
+      }
+    });
+
+    document.getElementById('tab-us-btn').addEventListener('click', () => {
+      activeTab = 'us';
+      document.getElementById('tab-us-btn').classList.add('active');
+      document.getElementById('tab-pv-btn').classList.remove('active');
+      document.getElementById('panel-us').style.display = 'flex';
+      document.getElementById('panel-pv').style.display = 'none';
+      renderCurrentTab();
+    });
+    document.getElementById('tab-pv-btn').addEventListener('click', () => {
+      activeTab = 'pv';
+      document.getElementById('tab-pv-btn').classList.add('active');
+      document.getElementById('tab-us-btn').classList.remove('active');
+      document.getElementById('panel-pv').style.display = 'flex';
+      document.getElementById('panel-us').style.display = 'none';
+      renderCurrentTab();
+    });
+
+    document.getElementById('chk-us-all').addEventListener('change', e => {
+      getFilteredUsers().forEach(u => e.target.checked ? selectedUs.add(u.userId) : selectedUs.delete(u.userId));
+      renderUsersTable();
+    });
+    document.getElementById('chk-pv-all').addEventListener('change', e => {
+      getFilteredPv().forEach(p => e.target.checked ? selectedPv.add(p.id) : selectedPv.delete(p.id));
+      renderPvTable();
+    });
+
+    document.getElementById('reassign-user').addEventListener('change', updatePvButtons);
+    document.getElementById('f-search').addEventListener('input', renderCurrentTab);
+    document.getElementById('pv-kind').addEventListener('change', renderCurrentTab);
+    document.getElementById('btn-sample').addEventListener('click', loadSampleData);
+    document.getElementById('btn-refresh').addEventListener('click', () => context ? loadAllData() : loadSampleData());
+    document.getElementById('xm-close').addEventListener('click', () => document.getElementById('xml-modal').classList.remove('open'));
+    document.getElementById('xm-ok').addEventListener('click', () => document.getElementById('xml-modal').classList.remove('open'));
+    document.getElementById('btn-export').addEventListener('click', () => {
+      if (activeTab === 'us') {
+        const rows = getFilteredUsers();
+        DV.exportCsv(`user_settings_${new Date().toISOString().slice(0, 10)}.csv`,
+          ['FullName', 'Email', 'PagingLimit', 'TimeZoneCode', 'UILanguageId', 'HelpLanguageId', 'AdvFindMode', 'UserId'],
+          rows.map(u => [u.fullName, u.email, u.pagingLimit, u.timeZoneCode, u.uiLanguageId, u.helpLanguageId, u.advFindMode, u.userId]));
+      } else {
+        const rows = getFilteredPv();
+        DV.exportCsv(`personal_views_${new Date().toISOString().slice(0, 10)}.csv`,
+          ['Type', 'Name', 'Table', 'Owner', 'State', 'Modified', 'Id'],
+          rows.map(p => [p.kindLabel, p.name, p.table, p.ownerName, p.stateLabel, p.modifiedon, p.id]));
+      }
+    });
+  
+  });
+  window.__dvBootSuite();
   </script>
 </body>
 </html>

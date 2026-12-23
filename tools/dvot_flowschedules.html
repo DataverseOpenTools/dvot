@@ -3,119 +3,120 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Scheduled Cloud Flows</title>
-
+  <title>Flow Schedules & Connections</title>
   <script type="application/json" id="dvopentools-manifest">
-  {
-    "id":             "flow-schedules",
-    "name":           "Scheduled Flows",
-    "version":        "1.1.0",
-    "description":    "List all Scheduled Power Automate Cloud Flows by Solution with decoded recurrence timing, time zone, state, and a chronological Timeline view of upcoming runs.",
-    "icon":           "⏰",
-    "category":       "Flow",
-    "author":         "Ashish Vishwakarma",
-    "minHostVersion": "2025.11.1"
-  }
+{
+  "id": "flow-schedules",
+  "name": "Flow Schedules & Connections",
+  "icon": "⏰",
+  "category": "Flow",
+  "version": "2.0.0",
+  "minHostVersion": "2025.11.1",
+  "description": "List Scheduled Cloud Flows by Solution with recurrence timelines and audit Connection References, dependent Cloud Flows, and disconnected references."
+}
   </script>
-
   <style>
-    .sched-main { font-weight: 600; color: var(--text); }
-    .sched-sub { font-size: 11px; color: var(--text-sec); margin-top: 2px; }
-    .tz-chip {
-      display: inline-block; font-family: ui-monospace, monospace; font-size: 11px;
-      padding: 2px 6px; border-radius: 4px; background: var(--bg-header); border: 1px solid var(--border);
+    html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    .dv-suite-shell { display: flex; flex-direction: column; height: 100%; width: 100%; overflow: hidden; background: var(--bg, #f5f5f5); }
+    .dv-suite-bar {
+      height: 34px; flex-shrink: 0; display: flex; align-items: stretch; gap: 2px;
+      padding: 0 10px; background: var(--bg-alt, #ececec); border-bottom: 1px solid var(--border, #d0d0d0);
+      overflow-x: auto; overflow-y: hidden;
     }
-    .sol-chip {
-      display: inline-block; font-size: 10.5px; font-weight: 600;
+    .dv-suite-tab {
+      border: none; background: transparent; color: var(--text-sec, #555);
+      padding: 0 13px; font-size: 12px; font-weight: 500; font-family: inherit;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      border-bottom: 2px solid transparent; white-space: nowrap; flex-shrink: 0;
+    }
+    .dv-suite-tab:hover { color: var(--text, #1a1a1a); background: rgba(127,127,127,0.08); }
+    .dv-suite-tab.active {
+      color: var(--accent, #0078d4); font-weight: 600;
+      border-bottom-color: var(--accent, #0078d4); background: var(--bg, #fff);
+    }
+    .dv-suite-body { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+    .dv-sub-panel { position: absolute; inset: 0; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: auto; background: var(--bg, #fff); }
+    .dv-sub-panel:not(.active) { display: none !important; }
+    /* === dvot_flowschedules.html === */
+#dv-panel-schedules .sched-main { font-weight: 600; color: var(--text); }
+#dv-panel-schedules .sched-sub { font-size: 11px; color: var(--text-sec); margin-top: 2px; }
+#dv-panel-schedules .tz-chip { display: inline-block; font-family: ui-monospace, monospace; font-size: 11px;
+      padding: 2px 6px; border-radius: 4px; background: var(--bg-header); border: 1px solid var(--border); }
+#dv-panel-schedules .sol-chip { display: inline-block; font-size: 10.5px; font-weight: 600;
       padding: 1px 6px; border-radius: 999px;
       background: rgba(0, 120, 212, 0.1); color: var(--accent, #0078d4);
-      border: 1px solid rgba(0, 120, 212, 0.25); margin-right: 4px; margin-top: 2px;
-    }
-    .row-click { cursor: pointer; }
-
-    /* View Segmented Switcher & Timeline */
-    .dv-seg-group { border-radius: 6px; }
-    .dv-seg-btn { padding: 5px 10px; background: var(--bg-header); }
-    .dv-seg-btn + .dv-seg-btn { border-left: 1px solid var(--border); }
-
-    .tl-wrap { display: none; flex-direction: column; gap: 14px; padding: 14px; }
-    .tl-bar {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-      padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card);
-    }
-    .tl-card {
-      border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); overflow: hidden;
-    }
-    .tl-card-head {
-      padding: 9px 12px; background: var(--bg-header); border-bottom: 1px solid var(--border);
+      border: 1px solid rgba(0, 120, 212, 0.25); margin-right: 4px; margin-top: 2px; }
+#dv-panel-schedules .row-click { cursor: pointer; }
+#dv-panel-schedules .dv-seg-group { border-radius: 6px; }
+#dv-panel-schedules .dv-seg-btn { padding: 5px 10px; background: var(--bg-header); }
+#dv-panel-schedules .dv-seg-btn + .dv-seg-btn { border-left: 1px solid var(--border); }
+#dv-panel-schedules .tl-wrap { display: none; flex-direction: column; gap: 14px; padding: 14px; }
+#dv-panel-schedules .tl-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); }
+#dv-panel-schedules .tl-card { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); overflow: hidden; }
+#dv-panel-schedules .tl-card-head { padding: 9px 12px; background: var(--bg-header); border-bottom: 1px solid var(--border);
       display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-      font-size: 12px; font-weight: 700;
-    }
-    .tl-axis-row {
-      display: grid; grid-template-columns: 270px 1fr; align-items: center;
+      font-size: 12px; font-weight: 700; }
+#dv-panel-schedules .tl-axis-row { display: grid; grid-template-columns: 270px 1fr; align-items: center;
       border-bottom: 1px solid var(--border); background: var(--bg-header);
-      font-size: 10.5px; color: var(--text-sec); font-family: ui-monospace, monospace;
-    }
-    .tl-axis-label { padding: 6px 12px; font-weight: 700; border-right: 1px solid var(--border); }
-    .tl-axis-ticks { position: relative; height: 24px; }
-    .tl-tick {
-      position: absolute; top: 4px; transform: translateX(-50%); white-space: nowrap;
-    }
-    .tl-tick:first-child { transform: none; left: 4px !important; }
-    .tl-tick:last-child { transform: translateX(-100%); }
-    .tl-lane {
-      display: grid; grid-template-columns: 270px 1fr; align-items: center;
-      border-bottom: 1px solid var(--border); cursor: pointer;
-    }
-    .tl-lane:hover { background: var(--row-hover, rgba(0, 120, 212, 0.05)); }
-    .tl-lane-meta {
-      padding: 8px 12px; border-right: 1px solid var(--border); min-width: 0;
-    }
-    .tl-lane-name { font-weight: 600; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .tl-lane-sub { font-size: 10.5px; color: var(--text-sec); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .tl-track { position: relative; height: 38px; overflow: hidden; }
-    .tl-gridline { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border); opacity: 0.45; pointer-events: none; }
-    .tl-dot {
-      position: absolute; top: 50%; transform: translate(-50%, -50%);
+      font-size: 10.5px; color: var(--text-sec); font-family: ui-monospace, monospace; }
+#dv-panel-schedules .tl-axis-label { padding: 6px 12px; font-weight: 700; border-right: 1px solid var(--border); }
+#dv-panel-schedules .tl-axis-ticks { position: relative; height: 24px; }
+#dv-panel-schedules .tl-tick { position: absolute; top: 4px; transform: translateX(-50%); white-space: nowrap; }
+#dv-panel-schedules .tl-tick:first-child { transform: none; left: 4px !important; }
+#dv-panel-schedules .tl-tick:last-child { transform: translateX(-100%); }
+#dv-panel-schedules .tl-lane { display: grid; grid-template-columns: 270px 1fr; align-items: center;
+      border-bottom: 1px solid var(--border); cursor: pointer; }
+#dv-panel-schedules .tl-lane:hover { background: var(--row-hover, rgba(0, 120, 212, 0.05)); }
+#dv-panel-schedules .tl-lane-meta { padding: 8px 12px; border-right: 1px solid var(--border); min-width: 0; }
+#dv-panel-schedules .tl-lane-name { font-weight: 600; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#dv-panel-schedules .tl-lane-sub { font-size: 10.5px; color: var(--text-sec); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#dv-panel-schedules .tl-track { position: relative; height: 38px; overflow: hidden; }
+#dv-panel-schedules .tl-gridline { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border); opacity: 0.45; pointer-events: none; }
+#dv-panel-schedules .tl-dot { position: absolute; top: 50%; transform: translate(-50%, -50%);
       width: 10px; height: 10px; border-radius: 50%;
       background: var(--accent, #0078d4); border: 2px solid var(--bg-card);
-      box-shadow: 0 0 0 1px rgba(0, 120, 212, 0.45);
-    }
-    .tl-dot.off { background: var(--warn-color, #d97706); box-shadow: 0 0 0 1px rgba(217, 119, 6, 0.45); opacity: 0.7; }
-    .tl-dot.high { background: var(--err-color, #d13438); width: 7px; height: 7px; }
-    .tl-seq-badge {
-      display: inline-block; min-width: 28px; text-align: center;
+      box-shadow: 0 0 0 1px rgba(0, 120, 212, 0.45); }
+#dv-panel-schedules .tl-dot.off { background: var(--warn-color, #d97706); box-shadow: 0 0 0 1px rgba(217, 119, 6, 0.45); opacity: 0.7; }
+#dv-panel-schedules .tl-dot.high { background: var(--err-color, #d13438); width: 7px; height: 7px; }
+#dv-panel-schedules .tl-seq-badge { display: inline-block; min-width: 28px; text-align: center;
       font-family: ui-monospace, monospace; font-size: 11px; font-weight: 700;
-      padding: 2px 6px; border-radius: 4px; background: var(--bg-header); border: 1px solid var(--border);
-    }
-    .tl-countdown {
-      font-family: ui-monospace, monospace; font-size: 11px; font-weight: 600;
-      color: var(--ok-color, #107c10);
-    }
-    @media (max-width: 780px) {
-      .tl-axis-row, .tl-lane { grid-template-columns: 180px 1fr; }
-    }
+      padding: 2px 6px; border-radius: 4px; background: var(--bg-header); border: 1px solid var(--border); }
+#dv-panel-schedules .tl-countdown { font-family: ui-monospace, monospace; font-size: 11px; font-weight: 600;
+      color: var(--ok-color, #107c10); }
+@media (max-width: 780px) {
+#dv-panel-schedules .tl-axis-row, #dv-panel-schedules .tl-lane { grid-template-columns: 180px 1fr; }
+}
+
   </style>
 </head>
-<body class="dv-app">
+<body>
+  <div class="dv-suite-shell">
+    <nav class="dv-suite-bar" role="tablist" aria-label="Flow Schedules & Connections">
+      <button type="button" class="dv-suite-tab active" data-sub="schedules"><span>⏰</span><span>Scheduled Flows</span></button>
+      <button type="button" class="dv-suite-tab" data-sub="connections"><span>🔗</span><span>Connection Audit</span></button>
+    </nav>
+    <div class="dv-suite-body">
+    <section class="dv-sub-panel active" id="dv-panel-schedules" data-sub="schedules">
+
 
   <div class="dv-toolbar">
     <strong>⏰ Scheduled Cloud Flows</strong>
     <div class="dv-seg-group" role="group" aria-label="View mode">
-      <button type="button" class="dv-seg-btn active" id="view-table-btn">📋 Table</button>
-      <button type="button" class="dv-seg-btn" id="view-tl-btn">📈 Timeline</button>
+      <button type="button" class="dv-seg-btn active" id="schedules_view-table-btn">📋 Table</button>
+      <button type="button" class="dv-seg-btn" id="schedules_view-tl-btn">📈 Timeline</button>
     </div>
-    <input type="text" id="f-search" placeholder="Filter by flow, solution, timing, timezone…" style="min-width:220px;">
-    <select id="f-solution" style="max-width:200px;">
+    <input type="text" id="schedules_f-search" placeholder="Filter by flow, solution, timing, timezone…" style="min-width:220px;">
+    <select id="schedules_f-solution" style="max-width:200px;">
       <option value="ALL">All Solutions</option>
     </select>
-    <select id="f-state">
+    <select id="schedules_f-state">
       <option value="ALL">All States</option>
       <option value="1">Activated (On)</option>
       <option value="0">Draft (Off)</option>
       <option value="2">Suspended</option>
     </select>
-    <select id="f-freq">
+    <select id="schedules_f-freq">
       <option value="ALL">All Frequencies</option>
       <option value="Minute">Minute</option>
       <option value="Hour">Hour</option>
@@ -124,26 +125,26 @@
       <option value="Month">Month</option>
       <option value="Second">Second</option>
     </select>
-    <select id="f-tz" style="max-width:170px;">
+    <select id="schedules_f-tz" style="max-width:170px;">
       <option value="ALL">All Time Zones</option>
     </select>
     <div class="dv-spacer"></div>
-    <button class="dv-btn" id="btn-sample" title="Load sample scheduled flows">🧪 Sample</button>
-    <button class="dv-btn" id="btn-refresh">↻ Refresh</button>
-    <button class="dv-btn dv-btn-primary" id="btn-export">📥 Export CSV</button>
+    <button class="dv-btn" id="schedules_btn-sample" title="Load sample scheduled flows">🧪 Sample</button>
+    <button class="dv-btn" id="schedules_btn-refresh">↻ Refresh</button>
+    <button class="dv-btn dv-btn-primary" id="schedules_btn-export">📥 Export CSV</button>
   </div>
 
   <div class="dv-strip">
-    <span>Scheduled Flows: <strong id="st-total">0</strong></span>
-    <span>Active (On): <strong id="st-on" style="color:var(--ok-color)">0</strong></span>
-    <span>Draft / Off: <strong id="st-off" style="color:var(--warn-color)">0</strong></span>
-    <span>High-Freq (&lt; Hourly): <strong id="st-high" style="color:var(--err-color)">0</strong></span>
-    <span>Total Cloud Flows Scanned: <strong id="st-all">0</strong></span>
+    <span>Scheduled Flows: <strong id="schedules_st-total">0</strong></span>
+    <span>Active (On): <strong id="schedules_st-on" style="color:var(--ok-color)">0</strong></span>
+    <span>Draft / Off: <strong id="schedules_st-off" style="color:var(--warn-color)">0</strong></span>
+    <span>High-Freq (&lt; Hourly): <strong id="schedules_st-high" style="color:var(--err-color)">0</strong></span>
+    <span>Total Cloud Flows Scanned: <strong id="schedules_st-all">0</strong></span>
     <div class="dv-spacer"></div>
     <span style="font-size:11px;color:var(--text-sec);">Click any row or swimlane to inspect raw recurrence JSON</span>
   </div>
 
-  <div class="dv-scroll" id="table-view">
+  <div class="dv-scroll" id="schedules_table-view">
     <table class="dv-table">
       <thead>
         <tr>
@@ -157,28 +158,28 @@
           <th style="width:70px;text-align:center;">Open</th>
         </tr>
       </thead>
-      <tbody id="sched-tbody">
+      <tbody id="schedules_sched-tbody">
         <tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text-sec);">Connecting to Dataverse…</td></tr>
       </tbody>
     </table>
   </div>
 
-  <div class="dv-scroll tl-wrap" id="timeline-view">
+  <div class="dv-scroll tl-wrap" id="schedules_timeline-view">
     <div class="tl-bar">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         <strong style="font-size:12.5px;">Projection Window:</strong>
-        <select id="tl-horizon">
+        <select id="schedules_tl-horizon">
           <option value="6">Next 6 Hours</option>
           <option value="24" selected>Next 24 Hours</option>
           <option value="168">Next 7 Days</option>
           <option value="720">Next 30 Days</option>
         </select>
         <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;">
-          <input type="checkbox" id="tl-only-on" checked>
+          <input type="checkbox" id="schedules_tl-only-on" checked>
           Activated flows only
         </label>
       </div>
-      <div id="tl-summary" style="font-size:12px;color:var(--text-sec);">—</div>
+      <div id="schedules_tl-summary" style="font-size:12px;color:var(--text-sec);">—</div>
     </div>
 
     <div class="tl-card">
@@ -186,13 +187,13 @@
         <span>📊 Visual Schedule Swimlanes (Ordered by Soonest Next Run)</span>
         <span style="font-size:11px;font-weight:400;color:var(--text-sec);">Markers show projected fire times in local browser time</span>
       </div>
-      <div id="tl-swimlanes"></div>
+      <div id="schedules_tl-swimlanes"></div>
     </div>
 
     <div class="tl-card">
       <div class="tl-card-head">
         <span>🕒 Chronological Run Sequence (Upcoming Executions)</span>
-        <span id="tl-seq-count" style="font-size:11px;font-weight:500;color:var(--text-sec);">—</span>
+        <span id="schedules_tl-seq-count" style="font-size:11px;font-weight:500;color:var(--text-sec);">—</span>
       </div>
       <div style="max-height:360px;overflow-y:auto;">
         <table class="dv-table">
@@ -207,35 +208,258 @@
               <th style="width:140px;">Time Zone</th>
             </tr>
           </thead>
-          <tbody id="tl-seq-tbody"></tbody>
+          <tbody id="schedules_tl-seq-tbody"></tbody>
         </table>
       </div>
     </div>
   </div>
 
   <footer class="dv-footer">
-    <span class="dv-pill" id="tel-pill">Ready</span>
-    <span id="tel-msg">Scheduled Cloud Flows Inspector</span>
+    <span class="dv-pill" id="schedules_tel-pill">Ready</span>
+    <span id="schedules_tel-msg">Scheduled Cloud Flows Inspector</span>
   </footer>
 
-  <div class="dv-overlay" id="detail-modal">
+  <div class="dv-overlay" id="schedules_detail-modal">
     <div class="dv-modal">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-        <strong id="md-title" style="font-size:14px;">Flow Schedule Details</strong>
-        <button class="dv-btn dv-btn-sm" id="md-close">✕</button>
+        <strong id="schedules_md-title" style="font-size:14px;">Flow Schedule Details</strong>
+        <button class="dv-btn dv-btn-sm" id="schedules_md-close">✕</button>
       </div>
-      <div id="md-meta" style="font-size:12px;color:var(--text-sec);line-height:1.6;"></div>
+      <div id="schedules_md-meta" style="font-size:12px;color:var(--text-sec);line-height:1.6;"></div>
       <div style="font-size:11px;font-weight:600;color:var(--text-sec);">Trigger Recurrence Definition (`clientdata`):</div>
-      <pre class="dv-code" id="md-json" style="max-height:280px;overflow:auto;"></pre>
+      <pre class="dv-code" id="schedules_md-json" style="max-height:280px;overflow:auto;"></pre>
       <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
-        <button class="dv-btn" id="md-copy-id">📋 Copy Flow ID</button>
-        <button class="dv-btn" id="md-open-cal">📅 Open in Flow Calendar</button>
-        <a href="#" target="_blank" rel="noopener noreferrer" class="dv-btn dv-btn-primary" id="md-open-pa" style="text-decoration:none;">🚀 Open in Power Automate ↗</a>
+        <button class="dv-btn" id="schedules_md-copy-id">📋 Copy Flow ID</button>
+        <button class="dv-btn" id="schedules_md-open-cal">📅 Open in Flow Calendar</button>
+        <a href="#" target="_blank" rel="noopener noreferrer" class="dv-btn dv-btn-primary" id="schedules_md-open-pa" style="text-decoration:none;">🚀 Open in Power Automate ↗</a>
       </div>
     </div>
   </div>
 
+  
+
+    </section>
+    <section class="dv-sub-panel" id="dv-panel-connections" data-sub="connections">
+
+
+  <div class="dv-toolbar">
+    <input type="text" id="connections_f-search" placeholder="Filter connection reference, connector, owner, flow…" style="width:290px;">
+    <select id="connections_f-health">
+      <option value="ALL">All Connection Refs</option>
+      <option value="DISCONNECTED">Disconnected (No Connection ID)</option>
+      <option value="UNUSED">Unused by Any Flow</option>
+      <option value="CONNECTED">Healthy (Connected)</option>
+    </select>
+    <div class="dv-spacer"></div>
+    <button class="dv-btn dv-btn-primary" id="connections_btn-refresh">↻ Refresh</button>
+    <button class="dv-btn" id="connections_btn-export">📥 Export CSV</button>
+  </div>
+
+  <div class="dv-strip">
+    <span>Connection Refs: <strong id="connections_st-total">0</strong></span>
+    <span>Disconnected: <strong id="connections_st-disc" style="color:var(--err-color);">0</strong></span>
+    <span>Unused: <strong id="connections_st-unused" style="color:var(--warn-color);">0</strong></span>
+    <span>Cloud Flows Scanned: <strong id="connections_st-flows">0</strong></span>
+  </div>
+
+  <div class="dv-scroll">
+    <table class="dv-table">
+      <thead><tr><th>Connection Reference</th><th>Connector</th><th>Status</th><th>Connection ID</th><th>Owner</th><th>Dependent Cloud Flows</th></tr></thead>
+      <tbody id="connections_cr-tbody"><tr><td colspan="6" style="text-align:center;padding:30px;color:var(--text-sec);">Connecting to Dataverse…</td></tr></tbody>
+    </table>
+  </div>
+
+  <footer class="dv-footer">
+    <span class="dv-pill" id="connections_tel-pill">Ready</span>
+    <span id="connections_tel-msg">Connection Reference &amp; Flow Auditor</span>
+  </footer>
+
+  
+
+    </section>
+    </div>
+  </div>
   <script>
+
+  (function () {
+    const _realWin = window;
+    const _realDoc = document;
+    const _tabs = [{"key":"schedules","label":"Scheduled Flows","icon":"⏰"},{"key":"connections","label":"Connection Audit","icon":"🔗"}];
+    const _factories = Object.create(null);
+    const _booted = Object.create(null);
+    const _msgListeners = Object.create(null);
+    let _lastCtx = null;
+    let _activeKey = _tabs[0].key;
+    let _initialized = false;
+
+    const _escapeId = s => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : String(s).replace(/([^a-zA-Z0-9_-])/g, '\\$1'));
+
+    function _rewriteSel(sel, pfx, idSet) {
+      return String(sel || '').replace(/#([A-Za-z_][A-Za-z0-9_-]*)/g, (m, id) => (idSet.has(id) ? '#' + pfx + id : m));
+    }
+
+    function _makeScopedDoc(panel, pfx, idSet) {
+      const handler = {
+        get(target, prop) {
+          if (prop === 'getElementById') {
+            return id => _realDoc.getElementById(pfx + id) || panel.querySelector('[id="' + String(id).replace(/"/g, '\\"') + '"]');
+          }
+          if (prop === 'querySelector') {
+            return sel => panel.querySelector(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'querySelectorAll') {
+            return sel => panel.querySelectorAll(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'keydown' || type === 'keyup' || type === 'keypress') {
+                return _realDoc.addEventListener(type, ev => { if (panel.classList.contains('active')) fn(ev); }, opts);
+              }
+              return _realDoc.addEventListener(type, fn, opts);
+            };
+          }
+          const val = _realDoc[prop];
+          return typeof val === 'function' ? val.bind(_realDoc) : val;
+        },
+        set(target, prop, value) {
+          _realDoc[prop] = value;
+          return true;
+        }
+      };
+      return new Proxy({}, handler);
+    }
+
+    function _makeScopedWin(key) {
+      const fakeParent = {
+        postMessage(msg, origin) {
+          if (msg && msg.source === 'dvopentools-tool' && (msg.type === 'TOOL_READY' || msg.type === 'SET_TITLE')) return;
+          _realWin.parent?.postMessage(msg, origin);
+        }
+      };
+      return new Proxy({}, {
+        get(target, prop) {
+          if (prop === 'parent') return fakeParent;
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message') {
+                (_msgListeners[key] ||= []).push(fn);
+                return;
+              }
+              return _realWin.addEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'removeEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message' && _msgListeners[key]) {
+                _msgListeners[key] = _msgListeners[key].filter(f => f !== fn);
+                return;
+              }
+              return _realWin.removeEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'document') return undefined;
+          const val = _realWin[prop];
+          return typeof val === 'function' && prop !== 'URL' && prop !== 'Blob' && prop !== 'Response' && prop !== 'Request' && prop !== 'Headers' && prop !== 'FormData' && prop !== 'DOMParser' && prop !== 'CompressionStream' && prop !== 'DecompressionStream' && prop !== 'TextEncoder' && prop !== 'TextDecoder' && prop !== 'MutationObserver' && prop !== 'ResizeObserver' && prop !== 'XMLSerializer' && prop !== 'FileReader' && prop !== 'CustomEvent' && prop !== 'Event' && prop !== 'MessageEvent' && prop !== 'Date' && prop !== 'Map' && prop !== 'Set' && prop !== 'RegExp' && prop !== 'Promise' && prop !== 'Array' && prop !== 'Object' && prop !== 'Error' && prop !== 'TypeError' && prop !== 'Uint8Array' && prop !== 'Int8Array' && prop !== 'DataView' && prop !== 'ArrayBuffer' && prop !== 'URLSearchParams' && prop !== 'AbortController' && prop !== 'Image'
+            ? val.bind(_realWin)
+            : val;
+        },
+        set(target, prop, value) {
+          _realWin[prop] = value;
+          return true;
+        }
+      });
+    }
+
+    function _dispatchToSub(key, type, payload) {
+      const listeners = _msgListeners[key] || [];
+      const ev = { origin: _realWin.location.origin, data: { source: 'dvopentools-host', type, payload } };
+      for (const fn of listeners) {
+        try { fn(ev); } catch (err) { console.error('[dv-suite:' + key + ']', err); }
+      }
+    }
+
+    _realWin.__dvRegisterSub = function (key, prefix, idList, factory) {
+      _factories[key] = { prefix, idSet: new Set(idList), factory };
+    };
+
+    function _bootSub(key, launchData) {
+      if (_booted[key]) {
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+        return;
+      }
+      const entry = _factories[key];
+      const panel = _realDoc.getElementById('dv-panel-' + key);
+      if (!entry || !panel) return;
+      _booted[key] = true;
+      const scopedDoc = _makeScopedDoc(panel, entry.prefix, entry.idSet);
+      const scopedWin = _makeScopedWin(key);
+      entry.factory(scopedWin, scopedDoc);
+      if (_lastCtx) {
+        const ctxForSub = { ..._lastCtx, launchData: launchData || null };
+        _dispatchToSub(key, 'CONTEXT_INIT', ctxForSub);
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+      }
+    }
+
+    function _activateSub(key, launchData) {
+      if (!_tabs.some(t => t.key === key)) key = _tabs[0].key;
+      _activeKey = key;
+      _realDoc.querySelectorAll('.dv-suite-tab').forEach(b => b.classList.toggle('active', b.dataset.sub === key));
+      _realDoc.querySelectorAll('.dv-sub-panel').forEach(p => p.classList.toggle('active', p.dataset.sub === key));
+      _bootSub(key, launchData || null);
+      if (_realWin.DV && _realWin.DV.ui && _realWin.DV.ui.enableColumnResize) {
+        const p = _realDoc.getElementById('dv-panel-' + key);
+        if (p) p.querySelectorAll('table').forEach(t => _realWin.DV.ui.enableColumnResize(t));
+      }
+    }
+
+    _realWin.__dvActivateSub = _activateSub;
+    _realDoc.querySelectorAll('.dv-suite-tab').forEach(btn => {
+      btn.addEventListener('click', () => _activateSub(btn.dataset.sub, null));
+    });
+
+    const _hostOrigin = _realWin.location.origin === 'null' ? '*' : _realWin.location.origin;
+    _realWin.addEventListener('message', e => {
+      if (e.origin !== _realWin.location.origin && !(_realWin.location.origin === 'null' && e.origin === 'null')) return;
+      const msg = e.data || {};
+      if (msg.source !== 'dvopentools-host') return;
+      if (msg.type === 'CONTEXT_INIT') { if (window.DV && typeof window.DV.setTitle === 'function') window.DV.setTitle = () => {};
+        _lastCtx = msg.payload || {};
+        _initialized = true;
+        const ld = _lastCtx.launchData || null;
+        const target = (ld && ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        const alreadyBooted = !!_booted[target];
+        _activateSub(target, ld);
+        if (alreadyBooted) {
+          for (const k of Object.keys(_booted)) {
+            if (_booted[k]) _dispatchToSub(k, 'CONTEXT_INIT', { ..._lastCtx, launchData: k === target ? ld : null });
+          }
+          if (ld) _dispatchToSub(target, 'TOOL_LAUNCH', ld);
+        }
+      } else if (msg.type === 'TOOL_LAUNCH') {
+        const ld = msg.payload || {};
+        const target = (ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        _activateSub(target, ld);
+      } else if (msg.type === 'THEME_CHANGE') {
+        for (const k of Object.keys(_booted)) {
+          if (_booted[k]) _dispatchToSub(k, 'THEME_CHANGE', msg.payload);
+        }
+      }
+    });
+
+    _realWin.__dvBootSuite = function () {
+      _realWin.addEventListener('DOMContentLoaded', () => {
+        if (!_initialized) _activateSub(_activeKey, null);
+      });
+      _realWin.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, _hostOrigin);
+      if (_realDoc.readyState !== 'loading' && !_initialized) {
+        _activateSub(_activeKey, null);
+      }
+    };
+    void _escapeId;
+  })();
+  window.__dvRegisterSub("schedules", "schedules_", ["view-table-btn","view-tl-btn","f-search","f-solution","f-state","f-freq","f-tz","btn-sample","btn-refresh","btn-export","st-total","st-on","st-off","st-high","st-all","table-view","sched-tbody","timeline-view","tl-horizon","tl-only-on","tl-summary","tl-swimlanes","tl-seq-count","tl-seq-tbody","tel-pill","tel-msg","detail-modal","md-title","md-close","md-meta","md-json","md-copy-id","md-open-cal","md-open-pa"], function (window, document) {
+
     'use strict';
 
     const HOST_ORIGIN = window.location.origin;
@@ -1050,6 +1274,124 @@
         })
       );
     });
+  
+  });
+  window.__dvRegisterSub("connections", "connections_", ["f-search","f-health","btn-refresh","btn-export","st-total","st-disc","st-unused","st-flows","cr-tbody","tel-pill","tel-msg"], function (window, document) {
+
+    'use strict';
+
+    const HOST_ORIGIN = window.location.origin;
+    let refs = [], flowsCount = 0;
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') loadAudit();
+    });
+
+    async function fetchAllPages(path) {
+      let all = [], next = path;
+      while (next && all.length < 3000) {
+        const res = await DV.fetch(next);
+        all.push(...(res.value || []));
+        next = res['@odata.nextLink'] || '';
+      }
+      return all;
+    }
+
+    async function loadAudit() {
+      try {
+        const [crList, flowList] = await Promise.all([
+          fetchAllPages('/connectionreferences?$select=connectionreferenceid,connectionreferencedisplayname,connectionreferencelogicalname,connectorid,connectionid,statecode,_ownerid_value,ismanaged&$orderby=connectionreferencedisplayname asc'),
+          fetchAllPages('/workflows?$select=workflowid,name,statecode,_ownerid_value,clientdata&$filter=category eq 5 and type eq 1')
+        ]);
+        flowsCount = flowList.length;
+
+        const usageMap = new Map();
+        for (const f of flowList) {
+          if (!f.clientdata) continue;
+          try {
+            const cd = JSON.parse(f.clientdata);
+            const connRefs = cd?.properties?.connectionReferences || {};
+            for (const val of Object.values(connRefs)) {
+              const logical = val?.connection?.connectionReferenceLogicalName || '';
+              if (!logical) continue;
+              const arr = usageMap.get(logical.toLowerCase()) || [];
+              arr.push({ id: f.workflowid, name: f.name, state: f.statecode, owner: f['_ownerid_value@OData.Community.Display.V1.FormattedValue'] || '' });
+              usageMap.set(logical.toLowerCase(), arr);
+            }
+          } catch {}
+        }
+
+        refs = crList.map(r => {
+          const flows = usageMap.get((r.connectionreferencelogicalname || '').toLowerCase()) || [];
+          const connectorShort = (r.connectorid || '').split('/').pop() || '—';
+          return {
+            id: r.connectionreferenceid,
+            displayName: r.connectionreferencedisplayname || r.connectionreferencelogicalname,
+            logicalName: r.connectionreferencelogicalname || '',
+            connector: connectorShort,
+            connectionId: r.connectionid || '',
+            owner: r['_ownerid_value@OData.Community.Display.V1.FormattedValue'] || r._ownerid_value || '—',
+            isDisconnected: !r.connectionid,
+            flows
+          };
+        });
+        renderTable();
+      } catch (err) {
+        document.getElementById('cr-tbody').innerHTML = `<tr><td colspan="6" style="color:var(--err-color);padding:20px;">❌ ${DV.esc(err.message)}</td></tr>`;
+        DV.notify(err.message, 'error');
+      }
+    }
+
+    function getFiltered() {
+      const q = document.getElementById('f-search').value.trim().toLowerCase(), h = document.getElementById('f-health').value;
+      return refs.filter(r => {
+        if (h === 'DISCONNECTED' && !r.isDisconnected) return false;
+        if (h === 'UNUSED' && r.flows.length > 0) return false;
+        if (h === 'CONNECTED' && r.isDisconnected) return false;
+        if (!q) return true;
+        return `${r.displayName} ${r.logicalName} ${r.connector} ${r.owner} ${r.flows.map(f => f.name).join(' ')}`.toLowerCase().includes(q);
+      });
+    }
+
+    function renderTable() {
+      document.getElementById('st-total').textContent = refs.length;
+      document.getElementById('st-disc').textContent = refs.filter(r => r.isDisconnected).length;
+      document.getElementById('st-unused').textContent = refs.filter(r => !r.flows.length).length;
+      document.getElementById('st-flows').textContent = flowsCount;
+      DV.setTitle(`Conn Refs (${refs.length})`);
+
+      const rows = getFiltered();
+      document.getElementById('cr-tbody').innerHTML = rows.map(r => {
+        const stBadge = r.isDisconnected ? DV.ui.badge('Disconnected', 'err')
+          : r.flows.length === 0 ? DV.ui.badge('Unused', 'warn') : DV.ui.badge('Connected', 'ok');
+        const flowHtml = r.flows.length
+          ? r.flows.map(f => `<div style="margin-bottom:2px;">${DV.ui.badge(f.state === 1 ? 'On' : 'Off', f.state === 1 ? 'ok' : 'warn')} ${DV.esc(f.name)}</div>`).join('')
+          : '<span style="color:var(--text-muted)">No referencing Cloud Flows</span>';
+        return `<tr>
+          <td><strong>${DV.esc(r.displayName)}</strong><br><code>${DV.esc(r.logicalName)}</code></td>
+          <td><code>${DV.esc(r.connector)}</code></td>
+          <td>${stBadge}</td>
+          <td><code>${DV.esc(r.connectionId || '—')}</code></td>
+          <td>${DV.esc(r.owner)}</td>
+          <td style="max-width:340px;">${flowHtml}</td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="6" style="text-align:center;padding:30px;color:var(--text-sec);">No matching connection references.</td></tr>';
+    }
+
+    document.getElementById('f-search').addEventListener('input', renderTable);
+    document.getElementById('f-health').addEventListener('change', renderTable);
+    document.getElementById('btn-refresh').addEventListener('click', loadAudit);
+    document.getElementById('btn-export').addEventListener('click', () => {
+      const rows = getFiltered();
+      DV.exportCsv(`connection_references_${new Date().toISOString().slice(0, 10)}.csv`,
+        ['DisplayName', 'LogicalName', 'Connector', 'Status', 'ConnectionId', 'Owner', 'Flows'],
+        rows.map(r => [r.displayName, r.logicalName, r.connector, r.isDisconnected ? 'Disconnected' : 'Connected', r.connectionId, r.owner, r.flows.map(f => f.name).join('; ')]));
+    });
+  
+  });
+  window.__dvBootSuite();
   </script>
 </body>
 </html>

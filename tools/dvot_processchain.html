@@ -3,140 +3,164 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Process Cascade & Chain Tracer</title>
-
+  <title>Automation & Cascade Map</title>
   <script type="application/json" id="dvopentools-manifest">
-  {
-    "id":             "process-chain",
-    "name":           "Process Cascade Tracer",
-    "version":        "1.1.0",
-    "description":    "Trace multi-hop automation chains across Cloud Flows, Plugins, Webhooks, Classic Workflows, and Business Rules with an interactive Flowchart, Cascade Tree, Edge Table, and loop detection.",
-    "icon":           "🕸️",
-    "category":       "Diagnostics",
-    "author":         "Ashish Vishwakarma",
-    "minHostVersion": "2025.11.1"
-  }
+{
+  "id": "process-chain",
+  "name": "Automation & Cascade Map",
+  "icon": "🕸️",
+  "category": "Diagnostics",
+  "version": "2.0.0",
+  "minHostVersion": "2025.11.1",
+  "description": "Flat table automation inventory (Plugins, Business Rules, Workflows, BPFs, Flows, Custom APIs) plus interactive multi-hop Cascade Flowchart, Tree, Edge Table, and loop detection."
+}
   </script>
-
   <style>
-    .pc-controls {
-      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-      padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--bg-card); font-size: 12px;
+    html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    .dv-suite-shell { display: flex; flex-direction: column; height: 100%; width: 100%; overflow: hidden; background: var(--bg, #f5f5f5); }
+    .dv-suite-bar {
+      height: 34px; flex-shrink: 0; display: flex; align-items: stretch; gap: 2px;
+      padding: 0 10px; background: var(--bg-alt, #ececec); border-bottom: 1px solid var(--border, #d0d0d0);
+      overflow-x: auto; overflow-y: hidden;
     }
-    .dv-seg-group { border-radius: 6px; }
-    .dv-seg-btn { padding: 4px 10px; font-size: 11.5px; background: var(--bg-header); }
-    .dv-seg-btn + .dv-seg-btn { border-left: 1px solid var(--border); }
-    .pc-view-switch .dv-seg-btn.active { background: #0f766e; }
-
-    /* Cascade Tree Cards */
-    .chain-node {
-      border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card);
-      margin-bottom: 8px; overflow: hidden;
+    .dv-suite-tab {
+      border: none; background: transparent; color: var(--text-sec, #555);
+      padding: 0 13px; font-size: 12px; font-weight: 500; font-family: inherit;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      border-bottom: 2px solid transparent; white-space: nowrap; flex-shrink: 0;
     }
-    .chain-node.sync  { border-left: 4px solid #7c3aed; }
-    .chain-node.async { border-left: 4px solid #0078d4; }
-    .chain-node.flow  { border-left: 4px solid #0f766e; }
-    .chain-node.loop  { border-left: 4px solid #d13438; background: rgba(209, 52, 56, 0.04); }
-
-    .cn-head {
-      padding: 8px 12px; background: var(--bg-header); border-bottom: 1px solid var(--border);
-      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    .dv-suite-tab:hover { color: var(--text, #1a1a1a); background: rgba(127,127,127,0.08); }
+    .dv-suite-tab.active {
+      color: var(--accent, #0078d4); font-weight: 600;
+      border-bottom-color: var(--accent, #0078d4); background: var(--bg, #fff);
     }
-    .cn-title { font-weight: 700; font-size: 12.5px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .cn-meta  { font-size: 11px; color: var(--text-sec); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .cn-body  { padding: 8px 12px; font-size: 11.5px; display: flex; flex-direction: column; gap: 6px; }
-    .cn-children {
-      margin-top: 6px; margin-left: 14px; padding-left: 14px;
-      border-left: 2px dashed var(--border);
-    }
-    .edge-label {
-      display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap;
+    .dv-suite-body { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+    .dv-sub-panel { position: absolute; inset: 0; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: auto; background: var(--bg, #fff); }
+    .dv-sub-panel:not(.active) { display: none !important; }
+    /* === dvot_processchain.html === */
+#dv-panel-cascade .pc-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--bg-card); font-size: 12px; }
+#dv-panel-cascade .dv-seg-group { border-radius: 6px; }
+#dv-panel-cascade .dv-seg-btn { padding: 4px 10px; font-size: 11.5px; background: var(--bg-header); }
+#dv-panel-cascade .dv-seg-btn + .dv-seg-btn { border-left: 1px solid var(--border); }
+#dv-panel-cascade .pc-view-switch .dv-seg-btn.active { background: #0f766e; }
+#dv-panel-cascade .chain-node { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card);
+      margin-bottom: 8px; overflow: hidden; }
+#dv-panel-cascade .chain-node.sync { border-left: 4px solid #7c3aed; }
+#dv-panel-cascade .chain-node.async { border-left: 4px solid #0078d4; }
+#dv-panel-cascade .chain-node.flow { border-left: 4px solid #0f766e; }
+#dv-panel-cascade .chain-node.loop { border-left: 4px solid #d13438; background: rgba(209, 52, 56, 0.04); }
+#dv-panel-cascade .cn-head { padding: 8px 12px; background: var(--bg-header); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+#dv-panel-cascade .cn-title { font-weight: 700; font-size: 12.5px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#dv-panel-cascade .cn-meta { font-size: 11px; color: var(--text-sec); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#dv-panel-cascade .cn-body { padding: 8px 12px; font-size: 11.5px; display: flex; flex-direction: column; gap: 6px; }
+#dv-panel-cascade .cn-children { margin-top: 6px; margin-left: 14px; padding-left: 14px;
+      border-left: 2px dashed var(--border); }
+#dv-panel-cascade .edge-label { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap;
       font-size: 11px; padding: 3px 8px; border-radius: 5px;
       background: rgba(0, 120, 212, 0.08); border: 1px solid rgba(0, 120, 212, 0.25);
-      color: var(--text); margin: 4px 0;
-    }
-    .loop-badge {
-      display: inline-flex; align-items: center; gap: 4px;
+      color: var(--text); margin: 4px 0; }
+#dv-panel-cascade .loop-badge { display: inline-flex; align-items: center; gap: 4px;
       font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 4px;
-      background: rgba(209, 52, 56, 0.12); color: #d13438; border: 1px solid rgba(209, 52, 56, 0.35);
-    }
-    .hop-pill {
-      font-family: ui-monospace, monospace; font-size: 10.5px; font-weight: 700;
-      padding: 1px 6px; border-radius: 4px; background: var(--bg-card); border: 1px solid var(--border);
-    }
-    .attr-pill {
-      display: inline-block; font-family: ui-monospace, monospace; font-size: 10.5px;
-      padding: 1px 5px; border-radius: 4px; background: var(--bg-header); border: 1px solid var(--border); margin: 1px 2px;
-    }
-    .warn-banner {
-      padding: 8px 12px; margin-bottom: 10px; border-radius: 6px;
+      background: rgba(209, 52, 56, 0.12); color: #d13438; border: 1px solid rgba(209, 52, 56, 0.35); }
+#dv-panel-cascade .hop-pill { font-family: ui-monospace, monospace; font-size: 10.5px; font-weight: 700;
+      padding: 1px 6px; border-radius: 4px; background: var(--bg-card); border: 1px solid var(--border); }
+#dv-panel-cascade .attr-pill { display: inline-block; font-family: ui-monospace, monospace; font-size: 10.5px;
+      padding: 1px 5px; border-radius: 4px; background: var(--bg-header); border: 1px solid var(--border); margin: 1px 2px; }
+#dv-panel-cascade .warn-banner { padding: 8px 12px; margin-bottom: 10px; border-radius: 6px;
       background: rgba(217, 119, 6, 0.12); border: 1px solid rgba(217, 119, 6, 0.35);
-      font-size: 12px; color: var(--text);
-    }
-
-    /* Flowchart SVG View */
-    .fc-wrap {
-      display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden;
-    }
-    .fc-bar {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-      padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--bg-header); font-size: 11px;
-    }
-    .fc-legend { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--text-sec); }
-    .fc-dot { width: 9px; height: 9px; border-radius: 2px; display: inline-block; margin-right: 4px; vertical-align: middle; }
-    .fc-canvas {
-      flex: 1; overflow: auto; position: relative;
+      font-size: 12px; color: var(--text); }
+#dv-panel-cascade .fc-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+#dv-panel-cascade .fc-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--bg-header); font-size: 11px; }
+#dv-panel-cascade .fc-legend { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--text-sec); }
+#dv-panel-cascade .fc-dot { width: 9px; height: 9px; border-radius: 2px; display: inline-block; margin-right: 4px; vertical-align: middle; }
+#dv-panel-cascade .fc-canvas { flex: 1; overflow: auto; position: relative;
       background-image: radial-gradient(var(--border) 1px, transparent 1px);
       background-size: 20px 20px;
-      padding: 14px;
-    }
-    .fc-inspector {
-      border-top: 1px solid var(--border); background: var(--bg-card);
+      padding: 14px; }
+#dv-panel-cascade .fc-inspector { border-top: 1px solid var(--border); background: var(--bg-card);
       padding: 8px 14px; font-size: 12px; display: none;
-      align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-    }
-    .fc-node { cursor: pointer; }
-    .fc-node rect.fc-card { transition: stroke-width 0.1s ease; }
-    .fc-node:hover rect.fc-card { stroke-width: 2.2; }
-    .fc-node.selected rect.fc-card { stroke: #0078d4; stroke-width: 2.6; }
+      align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+#dv-panel-cascade .fc-node { cursor: pointer; }
+#dv-panel-cascade .fc-node rect.fc-card { transition: stroke-width 0.1s ease; }
+#dv-panel-cascade .fc-node:hover rect.fc-card { stroke-width: 2.2; }
+#dv-panel-cascade .fc-node.selected rect.fc-card { stroke: #0078d4; stroke-width: 2.6; }
+
   </style>
 </head>
-<body class="dv-app">
+<body>
+  <div class="dv-suite-shell">
+    <nav class="dv-suite-bar" role="tablist" aria-label="Automation & Cascade Map">
+      <button type="button" class="dv-suite-tab active" data-sub="inventory"><span>⚡</span><span>Table Inventory</span></button>
+      <button type="button" class="dv-suite-tab" data-sub="cascade"><span>🕸️</span><span>Cascade Tracer</span></button>
+    </nav>
+    <div class="dv-suite-body">
+    <section class="dv-sub-panel active" id="dv-panel-inventory" data-sub="inventory">
+
+
+  <div class="dv-toolbar">
+    <input type="text" id="inventory_ent-filter" placeholder="Filter table…" style="width:180px;">
+    <select id="inventory_ent-select" style="min-width:240px;"><option value="">Loading tables…</option></select>
+    <button class="dv-btn dv-btn-primary" id="inventory_btn-inspect" disabled>⚡ Map Automation</button>
+    <div class="dv-spacer"></div>
+    <button class="dv-btn" id="inventory_btn-refresh">↻ Reload Cache</button>
+  </div>
+
+  <div class="dv-strip" id="inventory_summary-strip">
+    <span>Select a table to inspect its complete automation pipeline.</span>
+  </div>
+
+  <div class="dv-scroll dv-pad" id="inventory_map-body">
+    <div class="dv-empty">Choose any Dataverse table (e.g., <code>account</code>, <code>contact</code>, <code>opportunity</code>) to map every automation firing on it.</div>
+  </div>
+
+  <footer class="dv-footer">
+    <span class="dv-pill" id="inventory_tel-pill">Ready</span>
+    <span id="inventory_tel-msg">Table Automation &amp; Execution Order Map</span>
+  </footer>
+
+  
+
+    </section>
+    <section class="dv-sub-panel" id="dv-panel-cascade" data-sub="cascade">
+
 
   <div class="dv-toolbar">
     <strong>🕸️ Process Cascade &amp; Chain Tracer</strong>
-    <div class="dv-seg-group" id="mode-switch">
+    <div class="dv-seg-group" id="cascade_mode-switch">
       <button type="button" class="dv-seg-btn active" data-mode="field">🎯 Start from Table / Field</button>
       <button type="button" class="dv-seg-btn" data-mode="flow">⚡ Start from Flow / Workflow</button>
     </div>
-    <div class="dv-seg-group pc-view-switch" id="view-switch">
+    <div class="dv-seg-group pc-view-switch" id="cascade_view-switch">
       <button type="button" class="dv-seg-btn active" data-view="flowchart">🔀 Flowchart</button>
       <button type="button" class="dv-seg-btn" data-view="tree">🪜 Cascade Tree</button>
-      <button type="button" class="dv-seg-btn" data-view="edges">📊 Edge Table (<span id="cnt-edges">0</span>)</button>
+      <button type="button" class="dv-seg-btn" data-view="edges">📊 Edge Table (<span id="cascade_cnt-edges">0</span>)</button>
     </div>
     <div class="dv-spacer"></div>
-    <button class="dv-btn" id="btn-sample">🧪 Sample Cascade</button>
-    <button class="dv-btn" id="btn-refresh">↻ Reload Org Metadata</button>
-    <button class="dv-btn dv-btn-primary" id="btn-export">📥 Export CSV</button>
+    <button class="dv-btn" id="cascade_btn-sample">🧪 Sample Cascade</button>
+    <button class="dv-btn" id="cascade_btn-refresh">↻ Reload Org Metadata</button>
+    <button class="dv-btn dv-btn-primary" id="cascade_btn-export">📥 Export CSV</button>
   </div>
 
   <!-- Start Point Configuration -->
-  <div class="pc-controls" id="bar-field">
+  <div class="pc-controls" id="cascade_bar-field">
     <label>Table:
-      <select id="start-entity" style="min-width:190px;"><option value="">Loading tables…</option></select>
+      <select id="cascade_start-entity" style="min-width:190px;"><option value="">Loading tables…</option></select>
     </label>
     <label>Event:
-      <select id="start-msg">
+      <select id="cascade_start-msg">
         <option value="Update">Update (Modified)</option>
         <option value="Create">Create (Added)</option>
         <option value="Delete">Delete (Deleted)</option>
       </select>
     </label>
     <label>Updated Fields (optional):
-      <input type="text" id="start-fields" placeholder="e.g. statuscode, creditlimit" style="width:200px;">
+      <input type="text" id="cascade_start-fields" placeholder="e.g. statuscode, creditlimit" style="width:200px;">
     </label>
     <label>Max Hops:
-      <select id="max-hops">
+      <select id="cascade_max-hops">
         <option value="2">2</option>
         <option value="3" selected>3</option>
         <option value="4">4</option>
@@ -144,20 +168,20 @@
       </select>
     </label>
     <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
-      <input type="checkbox" id="chk-active-only" checked> Active Only
+      <input type="checkbox" id="cascade_chk-active-only" checked> Active Only
     </label>
     <label style="display:flex;align-items:center;gap:4px;cursor:pointer;" title="Skip Microsoft out-of-the-box system steps/flows (Microsoft.*, msdyn_*, ActivityFeeds.*)">
-      <input type="checkbox" id="chk-hide-msft" checked> Hide MSFT Internal
+      <input type="checkbox" id="cascade_chk-hide-msft" checked> Hide MSFT Internal
     </label>
-    <button class="dv-btn dv-btn-primary" id="btn-trace-field">🕸️ Trace Chain</button>
+    <button class="dv-btn dv-btn-primary" id="cascade_btn-trace-field">🕸️ Trace Chain</button>
   </div>
 
-  <div class="pc-controls" id="bar-flow" style="display:none;">
+  <div class="pc-controls" id="cascade_bar-flow" style="display:none;">
     <label>Starting Process:
-      <select id="start-flow" style="min-width:290px;"><option value="">Select Cloud Flow or Classic Workflow…</option></select>
+      <select id="cascade_start-flow" style="min-width:290px;"><option value="">Select Cloud Flow or Classic Workflow…</option></select>
     </label>
     <label>Max Hops:
-      <select id="max-hops-flow">
+      <select id="cascade_max-hops-flow">
         <option value="2">2</option>
         <option value="3" selected>3</option>
         <option value="4">4</option>
@@ -165,25 +189,25 @@
       </select>
     </label>
     <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
-      <input type="checkbox" id="chk-active-only-flow" checked> Active Only
+      <input type="checkbox" id="cascade_chk-active-only-flow" checked> Active Only
     </label>
     <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
-      <input type="checkbox" id="chk-hide-msft-flow" checked> Hide MSFT Internal
+      <input type="checkbox" id="cascade_chk-hide-msft-flow" checked> Hide MSFT Internal
     </label>
-    <button class="dv-btn dv-btn-primary" id="btn-trace-flow">🕸️ Trace Downstream Chain</button>
+    <button class="dv-btn dv-btn-primary" id="cascade_btn-trace-flow">🕸️ Trace Downstream Chain</button>
   </div>
 
   <div class="dv-strip">
-    <span>Unique Processes: <strong id="st-procs">0</strong></span>
-    <span>Max Depth: <strong id="st-depth">0</strong></span>
-    <span>Writes / Calls: <strong id="st-writes">0</strong></span>
-    <span>Loop Hazards: <strong id="st-loops" style="color:var(--err-color)">0</strong></span>
+    <span>Unique Processes: <strong id="cascade_st-procs">0</strong></span>
+    <span>Max Depth: <strong id="cascade_st-depth">0</strong></span>
+    <span>Writes / Calls: <strong id="cascade_st-writes">0</strong></span>
+    <span>Loop Hazards: <strong id="cascade_st-loops" style="color:var(--err-color)">0</strong></span>
     <div class="dv-spacer"></div>
-    <span id="load-progress" style="font-size:11px;color:var(--text-sec);">Compiled .NET Plugin DLL internals require runtime Plugin Trace Logs</span>
+    <span id="cascade_load-progress" style="font-size:11px;color:var(--text-sec);">Compiled .NET Plugin DLL internals require runtime Plugin Trace Logs</span>
   </div>
 
   <!-- Interactive SVG Flowchart View -->
-  <div class="fc-wrap" id="flowchart-view">
+  <div class="fc-wrap" id="cascade_flowchart-view">
     <div class="fc-bar">
       <div class="fc-legend">
         <span><span class="fc-dot" style="background:#0078d4;"></span>Entry</span>
@@ -194,27 +218,27 @@
         <span><span class="fc-dot" style="background:#d13438;"></span>Cycle / Loop</span>
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
-        <button type="button" class="dv-btn dv-btn-sm" id="fc-zoom-out">−</button>
-        <span id="fc-zoom-lbl" style="font-family:monospace;min-width:42px;text-align:center;">100%</span>
-        <button type="button" class="dv-btn dv-btn-sm" id="fc-zoom-in">+</button>
-        <button type="button" class="dv-btn dv-btn-sm" id="fc-zoom-reset">Fit</button>
-        <button type="button" class="dv-btn dv-btn-sm" id="fc-export-svg">📥 SVG</button>
+        <button type="button" class="dv-btn dv-btn-sm" id="cascade_fc-zoom-out">−</button>
+        <span id="cascade_fc-zoom-lbl" style="font-family:monospace;min-width:42px;text-align:center;">100%</span>
+        <button type="button" class="dv-btn dv-btn-sm" id="cascade_fc-zoom-in">+</button>
+        <button type="button" class="dv-btn dv-btn-sm" id="cascade_fc-zoom-reset">Fit</button>
+        <button type="button" class="dv-btn dv-btn-sm" id="cascade_fc-export-svg">📥 SVG</button>
       </div>
     </div>
-    <div class="fc-canvas" id="fc-canvas">
+    <div class="fc-canvas" id="cascade_fc-canvas">
       <div class="dv-empty">Choose a starting <strong>Table + Event + Field(s)</strong> or <strong>Cloud Flow</strong> above (or click <strong>🧪 Sample Cascade</strong>) to render the Flowchart &amp; Cascade Tree.</div>
     </div>
-    <div class="fc-inspector" id="fc-inspector">
-      <div id="fc-insp-info"></div>
-      <div id="fc-insp-actions" style="display:flex;gap:8px;align-items:center;"></div>
+    <div class="fc-inspector" id="cascade_fc-inspector">
+      <div id="cascade_fc-insp-info"></div>
+      <div id="cascade_fc-insp-actions" style="display:flex;gap:8px;align-items:center;"></div>
     </div>
   </div>
 
-  <div class="dv-scroll dv-pad" id="tree-view" style="display:none;">
+  <div class="dv-scroll dv-pad" id="cascade_tree-view" style="display:none;">
     <div class="dv-empty">Run a trace to inspect the hierarchical cascade tree.</div>
   </div>
 
-  <div class="dv-scroll" id="edges-view" style="display:none;">
+  <div class="dv-scroll" id="cascade_edges-view" style="display:none;">
     <table class="dv-table">
       <thead>
         <tr>
@@ -227,16 +251,319 @@
           <th style="width:120px;">Flags</th>
         </tr>
       </thead>
-      <tbody id="edges-tbody"></tbody>
+      <tbody id="cascade_edges-tbody"></tbody>
     </table>
   </div>
 
   <footer class="dv-footer">
-    <span class="dv-pill" id="tel-pill">Ready</span>
-    <span id="tel-msg">Process Cascade &amp; Chain Tracer</span>
+    <span class="dv-pill" id="cascade_tel-pill">Ready</span>
+    <span id="cascade_tel-msg">Process Cascade &amp; Chain Tracer</span>
   </footer>
 
+  
+
+    </section>
+    </div>
+  </div>
   <script>
+
+  (function () {
+    const _realWin = window;
+    const _realDoc = document;
+    const _tabs = [{"key":"inventory","label":"Table Inventory","icon":"⚡"},{"key":"cascade","label":"Cascade Tracer","icon":"🕸️"}];
+    const _factories = Object.create(null);
+    const _booted = Object.create(null);
+    const _msgListeners = Object.create(null);
+    let _lastCtx = null;
+    let _activeKey = _tabs[0].key;
+    let _initialized = false;
+
+    const _escapeId = s => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : String(s).replace(/([^a-zA-Z0-9_-])/g, '\\$1'));
+
+    function _rewriteSel(sel, pfx, idSet) {
+      return String(sel || '').replace(/#([A-Za-z_][A-Za-z0-9_-]*)/g, (m, id) => (idSet.has(id) ? '#' + pfx + id : m));
+    }
+
+    function _makeScopedDoc(panel, pfx, idSet) {
+      const handler = {
+        get(target, prop) {
+          if (prop === 'getElementById') {
+            return id => _realDoc.getElementById(pfx + id) || panel.querySelector('[id="' + String(id).replace(/"/g, '\\"') + '"]');
+          }
+          if (prop === 'querySelector') {
+            return sel => panel.querySelector(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'querySelectorAll') {
+            return sel => panel.querySelectorAll(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'keydown' || type === 'keyup' || type === 'keypress') {
+                return _realDoc.addEventListener(type, ev => { if (panel.classList.contains('active')) fn(ev); }, opts);
+              }
+              return _realDoc.addEventListener(type, fn, opts);
+            };
+          }
+          const val = _realDoc[prop];
+          return typeof val === 'function' ? val.bind(_realDoc) : val;
+        },
+        set(target, prop, value) {
+          _realDoc[prop] = value;
+          return true;
+        }
+      };
+      return new Proxy({}, handler);
+    }
+
+    function _makeScopedWin(key) {
+      const fakeParent = {
+        postMessage(msg, origin) {
+          if (msg && msg.source === 'dvopentools-tool' && (msg.type === 'TOOL_READY' || msg.type === 'SET_TITLE')) return;
+          _realWin.parent?.postMessage(msg, origin);
+        }
+      };
+      return new Proxy({}, {
+        get(target, prop) {
+          if (prop === 'parent') return fakeParent;
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message') {
+                (_msgListeners[key] ||= []).push(fn);
+                return;
+              }
+              return _realWin.addEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'removeEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message' && _msgListeners[key]) {
+                _msgListeners[key] = _msgListeners[key].filter(f => f !== fn);
+                return;
+              }
+              return _realWin.removeEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'document') return undefined;
+          const val = _realWin[prop];
+          return typeof val === 'function' && prop !== 'URL' && prop !== 'Blob' && prop !== 'Response' && prop !== 'Request' && prop !== 'Headers' && prop !== 'FormData' && prop !== 'DOMParser' && prop !== 'CompressionStream' && prop !== 'DecompressionStream' && prop !== 'TextEncoder' && prop !== 'TextDecoder' && prop !== 'MutationObserver' && prop !== 'ResizeObserver' && prop !== 'XMLSerializer' && prop !== 'FileReader' && prop !== 'CustomEvent' && prop !== 'Event' && prop !== 'MessageEvent' && prop !== 'Date' && prop !== 'Map' && prop !== 'Set' && prop !== 'RegExp' && prop !== 'Promise' && prop !== 'Array' && prop !== 'Object' && prop !== 'Error' && prop !== 'TypeError' && prop !== 'Uint8Array' && prop !== 'Int8Array' && prop !== 'DataView' && prop !== 'ArrayBuffer' && prop !== 'URLSearchParams' && prop !== 'AbortController' && prop !== 'Image'
+            ? val.bind(_realWin)
+            : val;
+        },
+        set(target, prop, value) {
+          _realWin[prop] = value;
+          return true;
+        }
+      });
+    }
+
+    function _dispatchToSub(key, type, payload) {
+      const listeners = _msgListeners[key] || [];
+      const ev = { origin: _realWin.location.origin, data: { source: 'dvopentools-host', type, payload } };
+      for (const fn of listeners) {
+        try { fn(ev); } catch (err) { console.error('[dv-suite:' + key + ']', err); }
+      }
+    }
+
+    _realWin.__dvRegisterSub = function (key, prefix, idList, factory) {
+      _factories[key] = { prefix, idSet: new Set(idList), factory };
+    };
+
+    function _bootSub(key, launchData) {
+      if (_booted[key]) {
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+        return;
+      }
+      const entry = _factories[key];
+      const panel = _realDoc.getElementById('dv-panel-' + key);
+      if (!entry || !panel) return;
+      _booted[key] = true;
+      const scopedDoc = _makeScopedDoc(panel, entry.prefix, entry.idSet);
+      const scopedWin = _makeScopedWin(key);
+      entry.factory(scopedWin, scopedDoc);
+      if (_lastCtx) {
+        const ctxForSub = { ..._lastCtx, launchData: launchData || null };
+        _dispatchToSub(key, 'CONTEXT_INIT', ctxForSub);
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+      }
+    }
+
+    function _activateSub(key, launchData) {
+      if (!_tabs.some(t => t.key === key)) key = _tabs[0].key;
+      _activeKey = key;
+      _realDoc.querySelectorAll('.dv-suite-tab').forEach(b => b.classList.toggle('active', b.dataset.sub === key));
+      _realDoc.querySelectorAll('.dv-sub-panel').forEach(p => p.classList.toggle('active', p.dataset.sub === key));
+      _bootSub(key, launchData || null);
+      if (_realWin.DV && _realWin.DV.ui && _realWin.DV.ui.enableColumnResize) {
+        const p = _realDoc.getElementById('dv-panel-' + key);
+        if (p) p.querySelectorAll('table').forEach(t => _realWin.DV.ui.enableColumnResize(t));
+      }
+    }
+
+    _realWin.__dvActivateSub = _activateSub;
+    _realDoc.querySelectorAll('.dv-suite-tab').forEach(btn => {
+      btn.addEventListener('click', () => _activateSub(btn.dataset.sub, null));
+    });
+
+    const _hostOrigin = _realWin.location.origin === 'null' ? '*' : _realWin.location.origin;
+    _realWin.addEventListener('message', e => {
+      if (e.origin !== _realWin.location.origin && !(_realWin.location.origin === 'null' && e.origin === 'null')) return;
+      const msg = e.data || {};
+      if (msg.source !== 'dvopentools-host') return;
+      if (msg.type === 'CONTEXT_INIT') { if (window.DV && typeof window.DV.setTitle === 'function') window.DV.setTitle = () => {};
+        _lastCtx = msg.payload || {};
+        _initialized = true;
+        const ld = _lastCtx.launchData || null;
+        const target = (ld && ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        const alreadyBooted = !!_booted[target];
+        _activateSub(target, ld);
+        if (alreadyBooted) {
+          for (const k of Object.keys(_booted)) {
+            if (_booted[k]) _dispatchToSub(k, 'CONTEXT_INIT', { ..._lastCtx, launchData: k === target ? ld : null });
+          }
+          if (ld) _dispatchToSub(target, 'TOOL_LAUNCH', ld);
+        }
+      } else if (msg.type === 'TOOL_LAUNCH') {
+        const ld = msg.payload || {};
+        const target = (ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        _activateSub(target, ld);
+      } else if (msg.type === 'THEME_CHANGE') {
+        for (const k of Object.keys(_booted)) {
+          if (_booted[k]) _dispatchToSub(k, 'THEME_CHANGE', msg.payload);
+        }
+      }
+    });
+
+    _realWin.__dvBootSuite = function () {
+      _realWin.addEventListener('DOMContentLoaded', () => {
+        if (!_initialized) _activateSub(_activeKey, null);
+      });
+      _realWin.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, _hostOrigin);
+      if (_realDoc.readyState !== 'loading' && !_initialized) {
+        _activateSub(_activeKey, null);
+      }
+    };
+    void _escapeId;
+  })();
+  window.__dvRegisterSub("inventory", "inventory_", ["ent-filter","ent-select","btn-inspect","btn-refresh","summary-strip","map-body","tel-pill","tel-msg"], function (window, document) {
+
+    'use strict';
+
+    const HOST_ORIGIN = window.location.origin;
+    let entities = [], allSteps = [], allWorkflows = [], allCustomApis = [], loaded = false;
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') initData();
+    });
+
+    async function initData() {
+      document.getElementById('map-body').innerHTML = DV.ui.empty('Loading environment automation metadata…');
+      const [eRes, sRes, wRes, cRes] = await Promise.allSettled([
+        DV.fetch('/EntityDefinitions?$select=LogicalName,DisplayName&$filter=IsIntersect eq false'),
+        DV.fetch('/sdkmessageprocessingsteps?$select=sdkmessageprocessingstepid,name,stage,mode,rank,filteringattributes,statecode&$expand=sdkmessageid($select=name),sdkmessagefilterid($select=primaryobjecttypecode)&$orderby=stage asc,rank asc'),
+        DV.fetch('/workflows?$select=workflowid,name,category,type,statecode,primaryentity,triggeroncreate,triggerondelete,triggeronupdateattributelist,clientdata&$filter=type eq 1'),
+        DV.fetch('/customapis?$select=customapiid,uniquename,displayname,bindingtype,boundentitylogicalname,isfunction')
+      ]);
+
+      if (eRes.status === 'fulfilled') {
+        entities = (eRes.value.value || []).map(e => ({
+          logicalName: e.LogicalName, displayName: e.DisplayName?.UserLocalizedLabel?.Label || e.LogicalName
+        })).sort((a, b) => a.displayName.localeCompare(b.displayName));
+        renderEntitySelect();
+      }
+      allSteps = sRes.status === 'fulfilled' ? (sRes.value.value || []) : [];
+      allWorkflows = wRes.status === 'fulfilled' ? (wRes.value.value || []) : [];
+      allCustomApis = cRes.status === 'fulfilled' ? (cRes.value.value || []) : [];
+      loaded = true;
+      document.getElementById('btn-inspect').disabled = false;
+      renderTableMap();
+    }
+
+    function renderEntitySelect() {
+      const q = document.getElementById('ent-filter').value.trim().toLowerCase();
+      const sel = document.getElementById('ent-select');
+      const list = entities.filter(e => !q || e.displayName.toLowerCase().includes(q) || e.logicalName.toLowerCase().includes(q));
+      sel.innerHTML = list.map(e => `<option value="${DV.esc(e.logicalName)}">${DV.esc(e.displayName)} (${DV.esc(e.logicalName)})</option>`).join('');
+      if (list.some(e => e.logicalName === 'account') && !q) sel.value = 'account';
+    }
+
+    function renderTableMap() {
+      if (!loaded) return;
+      const ln = document.getElementById('ent-select').value;
+      if (!ln) return;
+      DV.setTitle(`Map — ${ln}`);
+
+      const steps = allSteps.filter(s => (s.sdkmessagefilterid?.primaryobjecttypecode || '').toLowerCase() === ln.toLowerCase());
+      const rules = allWorkflows.filter(w => w.category === 2 && (w.primaryentity || '').toLowerCase() === ln.toLowerCase());
+      const classic = allWorkflows.filter(w => w.category === 0 && (w.primaryentity || '').toLowerCase() === ln.toLowerCase());
+      const bpfs = allWorkflows.filter(w => w.category === 4 && (w.primaryentity || '').toLowerCase() === ln.toLowerCase());
+      const apis = allCustomApis.filter(a => (a.boundentitylogicalname || '').toLowerCase() === ln.toLowerCase());
+
+      // Cloud flows whose Dataverse trigger references this entity in clientdata
+      const flows = allWorkflows.filter(w => {
+        if (w.category !== 5 || !w.clientdata) return false;
+        return w.clientdata.toLowerCase().includes(`"entityname":"${ln.toLowerCase()}"`) ||
+               w.clientdata.toLowerCase().includes(`"entityname": "${ln.toLowerCase()}"`);
+      });
+
+      document.getElementById('summary-strip').innerHTML = `
+        <span>Table: <code>${DV.esc(ln)}</code></span>
+        <span>Plugin/Webhook Steps: <strong>${steps.length}</strong></span>
+        <span>Cloud Flows: <strong>${flows.length}</strong></span>
+        <span>Business Rules: <strong>${rules.length}</strong></span>
+        <span>Classic Workflows: <strong>${classic.length}</strong></span>
+        <span>BPFs: <strong>${bpfs.length}</strong></span>
+        <span>Bound Custom APIs: <strong>${apis.length}</strong></span>
+      `;
+
+      const stageName = { 10: '10 · Pre-Validation', 20: '20 · Pre-Operation', 40: '40 · Post-Operation' };
+      const stateBadge = s => DV.ui.badge(s === 0 || s === 1 ? (s === 0 ? 'Active/Draft' : 'Activated') : 'Inactive', 'info');
+
+      document.getElementById('map-body').innerHTML = `
+        <div class="dv-card">
+          <div class="dv-card-hdr">🧩 SDK Message Processing Steps (Execution Pipeline Order: ${steps.length})</div>
+          <div class="dv-card-body" style="padding:0;">${steps.length ? `<table class="dv-table"><thead><tr><th>Stage</th><th>Rank</th><th>Mode</th><th>Message</th><th>Step Name</th><th>Filtering Attrs</th><th>State</th></tr></thead><tbody>
+            ${steps.map(s => `<tr><td>${DV.esc(stageName[s.stage] || s.stage)}</td><td>#${s.rank}</td><td>${s.mode === 1 ? 'Async' : 'Sync'}</td><td><code>${DV.esc(s.sdkmessageid?.name || '—')}</code></td><td><strong>${DV.esc(s.name)}</strong></td><td><code>${DV.esc(s.filteringattributes || '(all)')}</code></td><td>${DV.ui.badge(s.statecode === 0 ? 'Enabled' : 'Disabled', s.statecode === 0 ? 'ok' : 'warn')}</td></tr>`).join('')}
+          </tbody></table>` : '<div style="padding:12px;color:var(--text-sec);">No plugin or webhook steps registered on this table.</div>'}</div>
+        </div>
+
+        <div class="dv-card">
+          <div class="dv-card-hdr">⚡ Power Automate Cloud Flow Triggers (${flows.length})</div>
+          <div class="dv-card-body" style="padding:0;">${flows.length ? `<table class="dv-table"><thead><tr><th>Flow Name</th><th>State</th></tr></thead><tbody>
+            ${flows.map(f => `<tr><td><strong>${DV.esc(f.name)}</strong></td><td>${DV.ui.badge(f.statecode === 1 ? 'On' : 'Off', f.statecode === 1 ? 'ok' : 'warn')}</td></tr>`).join('')}
+          </tbody></table>` : '<div style="padding:12px;color:var(--text-sec);">No Dataverse-triggered Cloud Flows detected for this table.</div>'}</div>
+        </div>
+
+        <div class="dv-card">
+          <div class="dv-card-hdr">📏 Business Rules (${rules.length}) · ⚙️ Classic Workflows (${classic.length}) · 🔀 BPFs (${bpfs.length})</div>
+          <div class="dv-card-body" style="padding:0;">${(rules.length + classic.length + bpfs.length) ? `<table class="dv-table"><thead><tr><th>Category</th><th>Name</th><th>Triggers / Filter</th><th>State</th></tr></thead><tbody>
+            ${[...rules, ...classic, ...bpfs].map(w => `<tr>
+              <td>${DV.ui.badge(w.category === 2 ? 'Business Rule' : w.category === 4 ? 'BPF' : 'Classic Workflow', 'info')}</td>
+              <td><strong>${DV.esc(w.name)}</strong></td>
+              <td><code>${w.triggeroncreate ? 'Create ' : ''}${w.triggerondelete ? 'Delete ' : ''}${DV.esc(w.triggeronupdateattributelist || '')}</code></td>
+              <td>${DV.ui.badge(w.statecode === 1 ? 'Activated' : 'Draft', w.statecode === 1 ? 'ok' : 'warn')}</td>
+            </tr>`).join('')}
+          </tbody></table>` : '<div style="padding:12px;color:var(--text-sec);">No Business Rules, Classic Workflows, or BPFs bound to this table.</div>'}</div>
+        </div>
+
+        <div class="dv-card">
+          <div class="dv-card-hdr">🎯 Bound Custom APIs (${apis.length})</div>
+          <div class="dv-card-body" style="padding:0;">${apis.length ? `<table class="dv-table"><thead><tr><th>Unique Name</th><th>Display Name</th><th>Kind</th><th>Binding</th></tr></thead><tbody>
+            ${apis.map(a => `<tr><td><code>${DV.esc(a.uniquename)}</code></td><td>${DV.esc(a.displayname || '—')}</td><td>${a.isfunction ? 'Function (GET)' : 'Action (POST)'}</td><td>${a.bindingtype === 1 ? 'Entity' : 'Entity Collection'}</td></tr>`).join('')}
+          </tbody></table>` : '<div style="padding:12px;color:var(--text-sec);">No Custom APIs bound to this table.</div>'}</div>
+        </div>
+      `;
+    }
+
+    document.getElementById('ent-filter').addEventListener('input', renderEntitySelect);
+    document.getElementById('ent-select').addEventListener('change', renderTableMap);
+    document.getElementById('btn-inspect').addEventListener('click', renderTableMap);
+    document.getElementById('btn-refresh').addEventListener('click', initData);
+  
+  });
+  window.__dvRegisterSub("cascade", "cascade_", ["mode-switch","view-switch","cnt-edges","btn-sample","btn-refresh","btn-export","bar-field","start-entity","start-msg","start-fields","max-hops","chk-active-only","chk-hide-msft","btn-trace-field","bar-flow","start-flow","max-hops-flow","chk-active-only-flow","chk-hide-msft-flow","btn-trace-flow","st-procs","st-depth","st-writes","st-loops","load-progress","flowchart-view","fc-zoom-out","fc-zoom-lbl","fc-zoom-in","fc-zoom-reset","fc-export-svg","fc-canvas","fc-inspector","fc-insp-info","fc-insp-actions","tree-view","edges-view","edges-tbody","tel-pill","tel-msg"], function (window, document) {
+
     'use strict';
 
     const HOST_ORIGIN = window.location.origin;
@@ -1248,6 +1575,9 @@
         ['Hop', 'Source', 'TriggerDetail', 'TargetProcess', 'Kind', 'Mode', 'CycleHazard'],
         lastEdges.map(e => [e.hop, e.sourceName, e.triggerSummary, e.targetProc.name, e.targetProc.kindLabel, e.targetProc.mode, e.isCycle ? 'YES' : 'No']));
     });
+  
+  });
+  window.__dvBootSuite();
   </script>
 </body>
 </html>

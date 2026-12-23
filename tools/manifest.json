@@ -24,24 +24,13 @@
   {
     "wrName": "dvot_personalviews.html",
     "id": "personal-views",
-    "name": "Personal Views",
+    "name": "Views & User Settings",
     "icon": "🔭",
     "category": "Configuration",
-    "version": "1.1.0",
+    "version": "2.0.0",
     "minHostVersion": "2025.11.1",
-    "description": "Discover, run FetchXML + LayoutXML, edit XML, manage sharing (GrantAccess/RevokeAccess), reassign, clone to users, or promote personal views, charts, and dashboards to System Views across all enabled users.",
-    "sizeBytes": 104355
-  },
-  {
-    "wrName": "dvot_usersettings.html",
-    "id": "user-settings",
-    "name": "User Settings & Views",
-    "icon": "👤",
-    "category": "Configuration",
-    "version": "1.0.0",
-    "minHostVersion": "2025.11.1",
-    "description": "Inspect and bulk-update User Settings (paging limit, timezone, UI language) and manage or reassign user-owned Personal Views and Personal Dashboards.",
-    "sizeBytes": 21382
+    "description": "Discover, run FetchXML + LayoutXML, edit, share, reassign, clone, or promote Personal Views/Charts/Dashboards to System Views, and bulk-update User Settings.",
+    "sizeBytes": 138875
   },
   {
     "wrName": "dvot_bulkops.html",
@@ -79,46 +68,35 @@
   {
     "wrName": "dvot_recordinspector.html",
     "id": "record-inspector",
-    "name": "Record Inspector",
+    "name": "Record Inspector & Audit",
     "icon": "🔎",
     "category": "Data",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "minHostVersion": "2025.11.1",
-    "description": "Inspect all fields (including hidden attributes) on any Dataverse record by pasting a URL or GUID, edit updatable values, or jump to Access Diagnostics.",
-    "sizeBytes": 13710
+    "description": "Inspect and edit all fields (including hidden attributes) on any record by URL or GUID, and browse field-level RetrieveRecordChangeHistory audit diffs.",
+    "sizeBytes": 39333
   },
   {
     "wrName": "dvot_rowcounter.html",
     "id": "row-counter",
-    "name": "Row Counter",
+    "name": "Table Stats & Storage",
     "icon": "📊",
     "category": "Data",
-    "version": "1.0.1",
+    "version": "2.0.0",
     "minHostVersion": "2025.11.1",
-    "description": "Count records across Dataverse tables (Total, Active, Inactive, Custom Filter) with HTTP headers inspection & CSV export.",
-    "sizeBytes": 30237
+    "description": "Count records across Dataverse tables (Total, Active, Inactive, Custom Filter) with HTTP headers inspection, CSV export, and log/file Storage Analyzer.",
+    "sizeBytes": 46736
   },
   {
-    "wrName": "dvot_storage.html",
-    "id": "storage-analyzer",
-    "name": "Storage Analyzer",
-    "icon": "💾",
-    "category": "Data",
-    "version": "1.0.0",
-    "minHostVersion": "2025.11.1",
-    "description": "Identify Dataverse log and file storage bloat across AsyncOperations, Plugin Traces, Audits, Notes/Attachments, and Bulk Delete jobs.",
-    "sizeBytes": 6393
-  },
-  {
-    "wrName": "dvot_audithistory.html",
-    "id": "audit-history",
-    "name": "Audit History Explorer",
-    "icon": "🕵️",
+    "wrName": "dvot_processchain.html",
+    "id": "process-chain",
+    "name": "Automation & Cascade Map",
+    "icon": "🕸️",
     "category": "Diagnostics",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "minHostVersion": "2025.11.1",
-    "description": "Search Dataverse audit logs, run RetrieveRecordChangeHistory on any record, inspect old-vs-new field value diffs via RetrieveAuditDetails, and check which tables have IsAuditEnabled turned on.",
-    "sizeBytes": 15335
+    "description": "Flat table automation inventory (Plugins, Business Rules, Workflows, BPFs, Flows, Custom APIs) plus interactive multi-hop Cascade Flowchart, Tree, Edge Table, and loop detection.",
+    "sizeBytes": 81851
   },
   {
     "wrName": "dvot_envtimeline.html",
@@ -126,43 +104,10 @@
     "name": "Environment Timeline",
     "icon": "🕒",
     "category": "Diagnostics",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "minHostVersion": "2025.11.1",
     "description": "Unified chronological event timeline across Dataverse & Power Automate: Audits, Plugin Traces, Flow Runs (+ opt-in live Running flows via api.powerplatform.com), System Jobs, Solution Operations, and Sync Logs.",
-    "sizeBytes": 171486
-  },
-  {
-    "wrName": "dvot_plugintraces.html",
-    "id": "plugin-traces",
-    "name": "Plugin Trace Logs",
-    "icon": "📜",
-    "category": "Diagnostics",
-    "version": "1.1.0",
-    "minHostVersion": "2025.11.1",
-    "description": "Stream and filter Dataverse plugintracelog entries, trace full correlation cascades by depth, inspect stack traces, and spot slow plugins.",
-    "sizeBytes": 13886
-  },
-  {
-    "wrName": "dvot_processchain.html",
-    "id": "process-chain",
-    "name": "Process Cascade Tracer",
-    "icon": "🕸️",
-    "category": "Diagnostics",
-    "version": "1.1.0",
-    "minHostVersion": "2025.11.1",
-    "description": "Trace multi-hop automation chains across Cloud Flows, Plugins, Webhooks, Classic Workflows, and Business Rules with an interactive Flowchart, Cascade Tree, Edge Table, and loop detection.",
-    "sizeBytes": 60777
-  },
-  {
-    "wrName": "dvot_tablemap.html",
-    "id": "table-map",
-    "name": "Table Automation Map",
-    "icon": "⚡",
-    "category": "Diagnostics",
-    "version": "1.0.0",
-    "minHostVersion": "2025.11.1",
-    "description": "Unified view of every Plugin Step, Business Rule, Classic Workflow, Business Process Flow, Cloud Flow trigger, and Bound Custom API on any Dataverse table.",
-    "sizeBytes": 10200
+    "sizeBytes": 171503
   },
   {
     "wrName": "dvot_teamchanges.html",
@@ -170,10 +115,10 @@
     "name": "Team Change Radar",
     "icon": "📡",
     "category": "Diagnostics",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "minHostVersion": "2025.11.1",
     "description": "Track who modified which Dataverse components in a shared Dev environment, flag multi-solution collisions and Default-Solution orphans, inspect Dev x Component matrices, and drill into layer stacks & audit trails.",
-    "sizeBytes": 53946
+    "sizeBytes": 54154
   },
   {
     "wrName": "dvot_ribbon.html",
@@ -200,57 +145,24 @@
   {
     "wrName": "dvot_plugins.html",
     "id": "plugin-manager",
-    "name": "Plugin Step Manager",
+    "name": "Plugins & Webhooks",
     "icon": "🧩",
     "category": "Extensibility",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "minHostVersion": "2025.11.1",
-    "description": "Browse registered Plugin Assemblies, Types, SDK Message Processing Steps, and Pre/Post Images, with 1-click step Enable/Disable.",
-    "sizeBytes": 10148
+    "description": "Manage Plugin Assemblies, Types, Steps & Pre/Post Images (Enable/Disable), stream Plugin Trace Logs & cascades, and inspect Webhooks & async delivery failures.",
+    "sizeBytes": 45779
   },
   {
     "wrName": "dvot_wrmanager.html",
     "id": "wr-manager",
-    "name": "Web Resource Manager",
+    "name": "Web Resources",
     "icon": "🗂️",
     "category": "Extensibility",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "minHostVersion": "2025.11.1",
-    "description": "Browse Dataverse Web Resources in a virtual folder tree, edit code inline or upload local files, preview images/SVGs, compare diffs, add to solutions, publish via PublishXml, and delete.",
-    "sizeBytes": 50748
-  },
-  {
-    "wrName": "dvot_wrsearch.html",
-    "id": "wr-code-search",
-    "name": "Web Resource Search",
-    "icon": "💻",
-    "category": "Extensibility",
-    "version": "1.0.0",
-    "minHostVersion": "2025.11.1",
-    "description": "Decode and full-text / regex search across all JavaScript, HTML, CSS, XML, and ResX Web Resources to spot legacy Xrm.Page calls, hardcoded URLs/GUIDs, or field usage.",
-    "sizeBytes": 18314
-  },
-  {
-    "wrName": "dvot_webhooks.html",
-    "id": "webhook-inspector",
-    "name": "Webhook Inspector",
-    "icon": "🪝",
-    "category": "Extensibility",
-    "version": "1.1.0",
-    "minHostVersion": "2025.11.1",
-    "description": "Inspect Dataverse Service Endpoints and Webhooks, linked SDK Message Processing Steps, recent Async delivery failures, and build sample RemoteExecutionContext payloads.",
-    "sizeBytes": 11600
-  },
-  {
-    "wrName": "dvot_connrefs.html",
-    "id": "conn-refs",
-    "name": "Connection Audit",
-    "icon": "🔗",
-    "category": "Flow",
-    "version": "1.0.0",
-    "minHostVersion": "2025.11.1",
-    "description": "Audit Connection References, map which Cloud Flows depend on each connection, and flag disconnected references or turned-off flows.",
-    "sizeBytes": 8094
+    "description": "Browse Web Resources in a virtual folder tree, edit inline or upload, preview images/SVGs, diff, publish, and full-text / regex search across JS, HTML, CSS, XML, and ResX.",
+    "sizeBytes": 80456
   },
   {
     "wrName": "dvot_flowcalendar.html",
@@ -275,6 +187,17 @@
     "sizeBytes": 82980
   },
   {
+    "wrName": "dvot_flowschedules.html",
+    "id": "flow-schedules",
+    "name": "Flow Schedules & Connections",
+    "icon": "⏰",
+    "category": "Flow",
+    "version": "2.0.0",
+    "minHostVersion": "2025.11.1",
+    "description": "List Scheduled Cloud Flows by Solution with recurrence timelines and audit Connection References, dependent Cloud Flows, and disconnected references.",
+    "sizeBytes": 70502
+  },
+  {
     "wrName": "dvot_flowstatediff.html",
     "id": "flow-state-diff",
     "name": "Flow State Diff",
@@ -284,28 +207,6 @@
     "minHostVersion": "2025.11.1",
     "description": "Snapshot Cloud Flow states before deployment and run a 3-pass semantic diff (Turned Off, Turned On, Renamed, Replaced Same-Name, Added, Removed) against live Dataverse or timestamped JSON backups.",
     "sizeBytes": 53507
-  },
-  {
-    "wrName": "dvot_flowschedules.html",
-    "id": "flow-schedules",
-    "name": "Scheduled Flows",
-    "icon": "⏰",
-    "category": "Flow",
-    "version": "1.1.0",
-    "minHostVersion": "2025.11.1",
-    "description": "List all Scheduled Power Automate Cloud Flows by Solution with decoded recurrence timing, time zone, state, and a chronological Timeline view of upcoming runs.",
-    "sizeBytes": 51393
-  },
-  {
-    "wrName": "dvot_erd.html",
-    "id": "erd-visualizer",
-    "name": "ERD Visualizer",
-    "icon": "📐",
-    "category": "Metadata",
-    "version": "1.0.0",
-    "minHostVersion": "2025.11.1",
-    "description": "Select Dataverse tables to render an interactive pure-SVG Entity-Relationship diagram (1:N, N:1, N:N), export SVG, or copy Mermaid erDiagram.",
-    "sizeBytes": 11026
   },
   {
     "wrName": "dvot_formview.html",
@@ -319,26 +220,15 @@
     "sizeBytes": 11191
   },
   {
-    "wrName": "dvot_labels.html",
-    "id": "label-explorer",
-    "name": "Label Explorer",
-    "icon": "🌍",
-    "category": "Metadata",
-    "version": "1.0.0",
-    "minHostVersion": "2025.11.1",
-    "description": "Inspect localized Display Labels across all provisioned Dataverse languages (RetrieveProvisionedLanguages) for Tables and Columns, and export translation CSVs.",
-    "sizeBytes": 6767
-  },
-  {
     "wrName": "dvot_schemabrowser.html",
     "id": "schema-browser",
-    "name": "Schema Browser",
+    "name": "Schema & Metadata",
     "icon": "📖",
     "category": "Metadata",
-    "version": "1.1.0",
+    "version": "2.0.0",
     "minHostVersion": "2025.11.1",
-    "description": "Explore Dataverse EntityDefinitions, columns, OptionSet integer mappings, relationships, keys, and Global Option Sets.",
-    "sizeBytes": 21232
+    "description": "Explore EntityDefinitions, columns, OptionSets, Relationships, Keys, multi-language Display Labels/translations, and interactive SVG/Mermaid ERD diagrams.",
+    "sizeBytes": 48966
   },
   {
     "wrName": "dvot_advancedfind.html",
@@ -396,17 +286,6 @@
     "sizeBytes": 26368
   },
   {
-    "wrName": "dvot_accesschecker.html",
-    "id": "access-checker",
-    "name": "Access Diagnostics",
-    "icon": "🛡️",
-    "category": "Security",
-    "version": "1.1.0",
-    "minHostVersion": "2025.11.1",
-    "description": "Diagnose effective record permissions via RetrievePrincipalAccess and inspect Security Roles, Team memberships, and record ownership.",
-    "sizeBytes": 15402
-  },
-  {
     "wrName": "dvot_buqueues.html",
     "id": "bu-queues",
     "name": "BU & Queue Explorer",
@@ -418,47 +297,25 @@
     "sizeBytes": 16503
   },
   {
-    "wrName": "dvot_fieldsecurity.html",
-    "id": "field-security",
-    "name": "Column Security Profiles",
-    "icon": "🔐",
+    "wrName": "dvot_accesschecker.html",
+    "id": "access-checker",
+    "name": "Security & Access",
+    "icon": "🛡️",
     "category": "Security",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "minHostVersion": "2025.11.1",
-    "description": "Compare Field Level Security permissions (Read / Create / Update) across Column Security Profiles, discover secured columns (IsSecured eq true), edit permissions, and inspect assigned users & teams.",
-    "sizeBytes": 12989
-  },
-  {
-    "wrName": "dvot_rolematrix.html",
-    "id": "role-matrix",
-    "name": "Role Matrix",
-    "icon": "🎭",
-    "category": "Security",
-    "version": "1.0.0",
-    "minHostVersion": "2025.11.1",
-    "description": "Compare Dataverse Security Role table privileges side-by-side (Create, Read, Write, Delete, Append, Assign, Share) and export security audit CSVs.",
-    "sizeBytes": 8470
+    "description": "Diagnose effective record permissions (RetrievePrincipalAccess), compare Security Role table privileges side-by-side, and edit Column Security Profiles.",
+    "sizeBytes": 47046
   },
   {
     "wrName": "dvot_solutioninspector.html",
     "id": "solution-inspector",
-    "name": "Solution Inspector & History",
+    "name": "Solutions Explorer",
     "icon": "📦",
     "category": "Solutions",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "minHostVersion": "2025.11.1",
-    "description": "Browse Dataverse Solutions, inspect Solution Components, run RetrieveMissingDependencies, audit Solution History / ImportJobs, and trigger ExportSolution ZIP downloads.",
-    "sizeBytes": 13606
-  },
-  {
-    "wrName": "dvot_solutionlayers.html",
-    "id": "solution-layers",
-    "name": "Solution Layers",
-    "icon": "📦",
-    "category": "Solutions",
-    "version": "1.1.0",
-    "minHostVersion": "2025.11.1",
-    "description": "Inspect managed vs Active unmanaged solution component layers (msdyn_componentlayer) and diagnose delete blockers via RetrieveDependenciesForDelete.",
-    "sizeBytes": 14973
+    "description": "Unified Solutions hub: inspect Solutions, Components, Missing Dependencies, History/ImportJobs, Export ZIP, Managed vs Active Solution Layers, and Delete Blockers.",
+    "sizeBytes": 38850
   }
 ]

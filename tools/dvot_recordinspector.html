@@ -3,70 +3,337 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Record Inspector ("All Fields")</title>
-
+  <title>Record Inspector & Audit</title>
   <script type="application/json" id="dvopentools-manifest">
-  {
-    "id":             "record-inspector",
-    "name":           "Record Inspector",
-    "version":        "1.0.0",
-    "description":    "Inspect all fields (including hidden attributes) on any Dataverse record by pasting a URL or GUID, edit updatable values, or jump to Access Diagnostics.",
-    "icon":           "🔎",
-    "category":       "Data",
-    "author":         "Ashish Vishwakarma",
-    "minHostVersion": "2025.11.1"
-  }
+{
+  "id": "record-inspector",
+  "name": "Record Inspector & Audit",
+  "icon": "🔎",
+  "category": "Data",
+  "version": "2.0.0",
+  "minHostVersion": "2025.11.1",
+  "description": "Inspect and edit all fields (including hidden attributes) on any record by URL or GUID, and browse field-level RetrieveRecordChangeHistory audit diffs."
+}
   </script>
+  <style>
+    html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    .dv-suite-shell { display: flex; flex-direction: column; height: 100%; width: 100%; overflow: hidden; background: var(--bg, #f5f5f5); }
+    .dv-suite-bar {
+      height: 34px; flex-shrink: 0; display: flex; align-items: stretch; gap: 2px;
+      padding: 0 10px; background: var(--bg-alt, #ececec); border-bottom: 1px solid var(--border, #d0d0d0);
+      overflow-x: auto; overflow-y: hidden;
+    }
+    .dv-suite-tab {
+      border: none; background: transparent; color: var(--text-sec, #555);
+      padding: 0 13px; font-size: 12px; font-weight: 500; font-family: inherit;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      border-bottom: 2px solid transparent; white-space: nowrap; flex-shrink: 0;
+    }
+    .dv-suite-tab:hover { color: var(--text, #1a1a1a); background: rgba(127,127,127,0.08); }
+    .dv-suite-tab.active {
+      color: var(--accent, #0078d4); font-weight: 600;
+      border-bottom-color: var(--accent, #0078d4); background: var(--bg, #fff);
+    }
+    .dv-suite-body { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+    .dv-sub-panel { position: absolute; inset: 0; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: auto; background: var(--bg, #fff); }
+    .dv-sub-panel:not(.active) { display: none !important; }
+    /* === dvot_audithistory.html === */
+#dv-panel-audit .ah-split { flex: 1; display: grid; grid-template-columns: minmax(380px, 50%) minmax(0, 1fr); min-height: 0; }
+@media (max-width: 1020px) {
+#dv-panel-audit .ah-split { grid-template-columns: 1fr; }
+}
+#dv-panel-audit .ah-left { overflow: auto; border-right: 2px solid var(--border); }
+#dv-panel-audit .ah-right { overflow: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+#dv-panel-audit .ah-old { color: var(--danger); background: rgba(197, 15, 31, 0.08); padding: 2px 5px; border-radius: 3px; font-family: monospace; font-size: 11px; }
+#dv-panel-audit .ah-new { color: #107c10; background: rgba(16, 124, 16, 0.1); padding: 2px 5px; border-radius: 3px; font-family: monospace; font-size: 11px; }
+
+  </style>
 </head>
-<body class="dv-app">
+<body>
+  <div class="dv-suite-shell">
+    <nav class="dv-suite-bar" role="tablist" aria-label="Record Inspector & Audit">
+      <button type="button" class="dv-suite-tab active" data-sub="fields"><span>🔎</span><span>Record Fields</span></button>
+      <button type="button" class="dv-suite-tab" data-sub="audit"><span>🕵️</span><span>Audit History</span></button>
+    </nav>
+    <div class="dv-suite-body">
+    <section class="dv-sub-panel active" id="dv-panel-fields" data-sub="fields">
+
 
   <div class="dv-toolbar">
-    <input type="text" id="url-input" placeholder="Paste Dynamics / Power Apps record URL (etn=account&id=...)…" style="flex:1;min-width:220px;">
-    <button class="dv-btn" id="btn-parse-url">Parse URL</button>
+    <input type="text" id="fields_url-input" placeholder="Paste Dynamics / Power Apps record URL (etn=account&id=...)…" style="flex:1;min-width:220px;">
+    <button class="dv-btn" id="fields_btn-parse-url">Parse URL</button>
     <div class="dv-spacer"></div>
-    <button class="dv-btn" id="btn-access" disabled>🛡️ Check Access</button>
-    <button class="dv-btn" id="btn-copy-json" disabled>📋 Copy JSON</button>
+    <button class="dv-btn" id="fields_btn-access" disabled>🛡️ Check Access</button>
+    <button class="dv-btn" id="fields_btn-copy-json" disabled>📋 Copy JSON</button>
   </div>
 
   <div class="dv-strip">
-    <select id="ent-select" style="min-width:210px;"><option value="">Loading tables…</option></select>
-    <input type="text" id="rec-guid" placeholder="Record GUID" style="width:270px;font-family:monospace;">
-    <button class="dv-btn" id="btn-recent">Pick Recent</button>
-    <select id="recent-select" style="display:none;max-width:220px;"></select>
-    <button class="dv-btn dv-btn-primary" id="btn-load" disabled>🔎 Inspect Record</button>
+    <select id="fields_ent-select" style="min-width:210px;"><option value="">Loading tables…</option></select>
+    <input type="text" id="fields_rec-guid" placeholder="Record GUID" style="width:270px;font-family:monospace;">
+    <button class="dv-btn" id="fields_btn-recent">Pick Recent</button>
+    <select id="fields_recent-select" style="display:none;max-width:220px;"></select>
+    <button class="dv-btn dv-btn-primary" id="fields_btn-load" disabled>🔎 Inspect Record</button>
     <div class="dv-spacer"></div>
-    <input type="text" id="field-filter" placeholder="Filter fields or values…" style="width:200px;">
-    <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="chk-nonnull"> Hide Empty</label>
+    <input type="text" id="fields_field-filter" placeholder="Filter fields or values…" style="width:200px;">
+    <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="fields_chk-nonnull"> Hide Empty</label>
   </div>
 
-  <div class="dv-scroll" id="body-area">
+  <div class="dv-scroll" id="fields_body-area">
     <div class="dv-empty">Paste a Dataverse record URL or select a <strong>Table + GUID</strong> to inspect every column on the record.</div>
   </div>
 
   <footer class="dv-footer">
-    <span class="dv-pill" id="tel-pill">Ready</span>
-    <span id="tel-msg">Record Inspector</span>
+    <span class="dv-pill" id="fields_tel-pill">Ready</span>
+    <span id="fields_tel-msg">Record Inspector</span>
     <div class="dv-spacer"></div>
-    <span id="field-count">0 fields</span>
+    <span id="fields_field-count">0 fields</span>
   </footer>
 
-  <div class="dv-overlay" id="edit-modal">
+  <div class="dv-overlay" id="fields_edit-modal">
     <div class="dv-modal">
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <strong id="ed-title">Edit Field</strong>
-        <button class="dv-btn dv-btn-sm" id="ed-close">✕</button>
+        <strong id="fields_ed-title">Edit Field</strong>
+        <button class="dv-btn dv-btn-sm" id="fields_ed-close">✕</button>
       </div>
-      <div style="font-size:11px;color:var(--text-sec);" id="ed-meta"></div>
-      <textarea id="ed-val" rows="4" style="width:100%;font-family:monospace;"></textarea>
+      <div style="font-size:11px;color:var(--text-sec);" id="fields_ed-meta"></div>
+      <textarea id="fields_ed-val" rows="4" style="width:100%;font-family:monospace;"></textarea>
       <div style="font-size:11px;color:var(--text-sec);">Note: PATCH requests are guarded by Host Safe Mode / Zero Trust.</div>
       <div style="display:flex;justify-content:flex-end;gap:8px;">
-        <button class="dv-btn" id="ed-cancel">Cancel</button>
-        <button class="dv-btn dv-btn-primary" id="ed-save">Update Field (PATCH)</button>
+        <button class="dv-btn" id="fields_ed-cancel">Cancel</button>
+        <button class="dv-btn dv-btn-primary" id="fields_ed-save">Update Field (PATCH)</button>
       </div>
     </div>
   </div>
 
+  
+
+    </section>
+    <section class="dv-sub-panel" id="dv-panel-audit" data-sub="audit">
+
+
+  <div class="dv-toolbar" style="flex-wrap:wrap;">
+    <div class="dv-seg-group" id="audit_mode-tabs">
+      <button class="dv-seg-btn active" data-mode="recent">📜 Recent Audits</button>
+      <button class="dv-seg-btn" data-mode="record">🔎 Record History</button>
+      <button class="dv-seg-btn" data-mode="config">⚙️ Table Audit Config</button>
+    </div>
+
+    <select id="audit_sel-entity" style="min-width:165px;"><option value="">All Tables</option></select>
+    <input type="text" id="audit_inp-record-id" placeholder="Record GUID (for Record History)…" style="width:240px;display:none;font-family:monospace;">
+    <select id="audit_sel-op" style="width:125px;">
+      <option value="">All Ops</option>
+      <option value="1">Create (1)</option>
+      <option value="2">Update (2)</option>
+      <option value="3">Delete (3)</option>
+      <option value="4">Access (4)</option>
+    </select>
+    <input type="text" id="audit_inp-search" placeholder="Filter user, action, table, GUID…" style="flex:1;min-width:160px;">
+    <button class="dv-btn dv-btn-primary" id="audit_btn-load">↻ Load</button>
+    <button class="dv-btn" id="audit_btn-export-csv" disabled>📥 CSV</button>
+  </div>
+
+  <div class="ah-split" id="audit_main-split">
+    <div class="ah-left" id="audit_left-pane">
+      <div class="dv-empty">Click <strong>↻ Load</strong> to query Dataverse audits, record change history, or table audit settings.</div>
+    </div>
+    <div class="ah-right" id="audit_right-pane">
+      <div class="dv-empty">Select an audit row on the left to invoke <code>RetrieveAuditDetails</code> and inspect old-vs-new field values.</div>
+    </div>
+  </div>
+
+  <footer class="dv-footer">
+    <span class="dv-pill" id="audit_tel-pill">Ready</span>
+    <span id="audit_tel-msg" style="font-family:monospace;font-size:11px;">—</span>
+    <div class="dv-spacer"></div>
+    <span id="audit_tel-count">0 entries</span>
+  </footer>
+
+  
+
+    </section>
+    </div>
+  </div>
   <script>
+
+  (function () {
+    const _realWin = window;
+    const _realDoc = document;
+    const _tabs = [{"key":"fields","label":"Record Fields","icon":"🔎"},{"key":"audit","label":"Audit History","icon":"🕵️"}];
+    const _factories = Object.create(null);
+    const _booted = Object.create(null);
+    const _msgListeners = Object.create(null);
+    let _lastCtx = null;
+    let _activeKey = _tabs[0].key;
+    let _initialized = false;
+
+    const _escapeId = s => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : String(s).replace(/([^a-zA-Z0-9_-])/g, '\\$1'));
+
+    function _rewriteSel(sel, pfx, idSet) {
+      return String(sel || '').replace(/#([A-Za-z_][A-Za-z0-9_-]*)/g, (m, id) => (idSet.has(id) ? '#' + pfx + id : m));
+    }
+
+    function _makeScopedDoc(panel, pfx, idSet) {
+      const handler = {
+        get(target, prop) {
+          if (prop === 'getElementById') {
+            return id => _realDoc.getElementById(pfx + id) || panel.querySelector('[id="' + String(id).replace(/"/g, '\\"') + '"]');
+          }
+          if (prop === 'querySelector') {
+            return sel => panel.querySelector(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'querySelectorAll') {
+            return sel => panel.querySelectorAll(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'keydown' || type === 'keyup' || type === 'keypress') {
+                return _realDoc.addEventListener(type, ev => { if (panel.classList.contains('active')) fn(ev); }, opts);
+              }
+              return _realDoc.addEventListener(type, fn, opts);
+            };
+          }
+          const val = _realDoc[prop];
+          return typeof val === 'function' ? val.bind(_realDoc) : val;
+        },
+        set(target, prop, value) {
+          _realDoc[prop] = value;
+          return true;
+        }
+      };
+      return new Proxy({}, handler);
+    }
+
+    function _makeScopedWin(key) {
+      const fakeParent = {
+        postMessage(msg, origin) {
+          if (msg && msg.source === 'dvopentools-tool' && (msg.type === 'TOOL_READY' || msg.type === 'SET_TITLE')) return;
+          _realWin.parent?.postMessage(msg, origin);
+        }
+      };
+      return new Proxy({}, {
+        get(target, prop) {
+          if (prop === 'parent') return fakeParent;
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message') {
+                (_msgListeners[key] ||= []).push(fn);
+                return;
+              }
+              return _realWin.addEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'removeEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message' && _msgListeners[key]) {
+                _msgListeners[key] = _msgListeners[key].filter(f => f !== fn);
+                return;
+              }
+              return _realWin.removeEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'document') return undefined;
+          const val = _realWin[prop];
+          return typeof val === 'function' && prop !== 'URL' && prop !== 'Blob' && prop !== 'Response' && prop !== 'Request' && prop !== 'Headers' && prop !== 'FormData' && prop !== 'DOMParser' && prop !== 'CompressionStream' && prop !== 'DecompressionStream' && prop !== 'TextEncoder' && prop !== 'TextDecoder' && prop !== 'MutationObserver' && prop !== 'ResizeObserver' && prop !== 'XMLSerializer' && prop !== 'FileReader' && prop !== 'CustomEvent' && prop !== 'Event' && prop !== 'MessageEvent' && prop !== 'Date' && prop !== 'Map' && prop !== 'Set' && prop !== 'RegExp' && prop !== 'Promise' && prop !== 'Array' && prop !== 'Object' && prop !== 'Error' && prop !== 'TypeError' && prop !== 'Uint8Array' && prop !== 'Int8Array' && prop !== 'DataView' && prop !== 'ArrayBuffer' && prop !== 'URLSearchParams' && prop !== 'AbortController' && prop !== 'Image'
+            ? val.bind(_realWin)
+            : val;
+        },
+        set(target, prop, value) {
+          _realWin[prop] = value;
+          return true;
+        }
+      });
+    }
+
+    function _dispatchToSub(key, type, payload) {
+      const listeners = _msgListeners[key] || [];
+      const ev = { origin: _realWin.location.origin, data: { source: 'dvopentools-host', type, payload } };
+      for (const fn of listeners) {
+        try { fn(ev); } catch (err) { console.error('[dv-suite:' + key + ']', err); }
+      }
+    }
+
+    _realWin.__dvRegisterSub = function (key, prefix, idList, factory) {
+      _factories[key] = { prefix, idSet: new Set(idList), factory };
+    };
+
+    function _bootSub(key, launchData) {
+      if (_booted[key]) {
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+        return;
+      }
+      const entry = _factories[key];
+      const panel = _realDoc.getElementById('dv-panel-' + key);
+      if (!entry || !panel) return;
+      _booted[key] = true;
+      const scopedDoc = _makeScopedDoc(panel, entry.prefix, entry.idSet);
+      const scopedWin = _makeScopedWin(key);
+      entry.factory(scopedWin, scopedDoc);
+      if (_lastCtx) {
+        const ctxForSub = { ..._lastCtx, launchData: launchData || null };
+        _dispatchToSub(key, 'CONTEXT_INIT', ctxForSub);
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+      }
+    }
+
+    function _activateSub(key, launchData) {
+      if (!_tabs.some(t => t.key === key)) key = _tabs[0].key;
+      _activeKey = key;
+      _realDoc.querySelectorAll('.dv-suite-tab').forEach(b => b.classList.toggle('active', b.dataset.sub === key));
+      _realDoc.querySelectorAll('.dv-sub-panel').forEach(p => p.classList.toggle('active', p.dataset.sub === key));
+      _bootSub(key, launchData || null);
+      if (_realWin.DV && _realWin.DV.ui && _realWin.DV.ui.enableColumnResize) {
+        const p = _realDoc.getElementById('dv-panel-' + key);
+        if (p) p.querySelectorAll('table').forEach(t => _realWin.DV.ui.enableColumnResize(t));
+      }
+    }
+
+    _realWin.__dvActivateSub = _activateSub;
+    _realDoc.querySelectorAll('.dv-suite-tab').forEach(btn => {
+      btn.addEventListener('click', () => _activateSub(btn.dataset.sub, null));
+    });
+
+    const _hostOrigin = _realWin.location.origin === 'null' ? '*' : _realWin.location.origin;
+    _realWin.addEventListener('message', e => {
+      if (e.origin !== _realWin.location.origin && !(_realWin.location.origin === 'null' && e.origin === 'null')) return;
+      const msg = e.data || {};
+      if (msg.source !== 'dvopentools-host') return;
+      if (msg.type === 'CONTEXT_INIT') { if (window.DV && typeof window.DV.setTitle === 'function') window.DV.setTitle = () => {};
+        _lastCtx = msg.payload || {};
+        _initialized = true;
+        const ld = _lastCtx.launchData || null;
+        const target = (ld && ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        const alreadyBooted = !!_booted[target];
+        _activateSub(target, ld);
+        if (alreadyBooted) {
+          for (const k of Object.keys(_booted)) {
+            if (_booted[k]) _dispatchToSub(k, 'CONTEXT_INIT', { ..._lastCtx, launchData: k === target ? ld : null });
+          }
+          if (ld) _dispatchToSub(target, 'TOOL_LAUNCH', ld);
+        }
+      } else if (msg.type === 'TOOL_LAUNCH') {
+        const ld = msg.payload || {};
+        const target = (ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        _activateSub(target, ld);
+      } else if (msg.type === 'THEME_CHANGE') {
+        for (const k of Object.keys(_booted)) {
+          if (_booted[k]) _dispatchToSub(k, 'THEME_CHANGE', msg.payload);
+        }
+      }
+    });
+
+    _realWin.__dvBootSuite = function () {
+      _realWin.addEventListener('DOMContentLoaded', () => {
+        if (!_initialized) _activateSub(_activeKey, null);
+      });
+      _realWin.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, _hostOrigin);
+      if (_realDoc.readyState !== 'loading' && !_initialized) {
+        _activateSub(_activeKey, null);
+      }
+    };
+    void _escapeId;
+  })();
+  window.__dvRegisterSub("fields", "fields_", ["url-input","btn-parse-url","btn-access","btn-copy-json","ent-select","rec-guid","btn-recent","recent-select","btn-load","field-filter","chk-nonnull","body-area","tel-pill","tel-msg","field-count","edit-modal","ed-title","ed-close","ed-meta","ed-val","ed-cancel","ed-save"], function (window, document) {
+
     'use strict';
 
     const HOST_ORIGIN = window.location.origin;
@@ -234,6 +501,224 @@
     document.getElementById('btn-access').addEventListener('click', () => currentEntity && currentId && DV.openTool('access-checker', { logicalName: currentEntity.logicalName, recordId: currentId }));
     ['ed-close', 'ed-cancel'].forEach(id => document.getElementById(id).addEventListener('click', () => document.getElementById('edit-modal').classList.remove('open')));
     document.getElementById('ed-save').addEventListener('click', saveField);
+  
+  });
+  window.__dvRegisterSub("audit", "audit_", ["mode-tabs","sel-entity","inp-record-id","sel-op","inp-search","btn-load","btn-export-csv","main-split","left-pane","right-pane","tel-pill","tel-msg","tel-count"], function (window, document) {
+
+    'use strict';
+
+    const S = {
+      mode: 'recent',
+      entityMap: new Map(),
+      audits: [],
+      auditConfig: [],
+      selectedDiffs: []
+    };
+    const $ = id => document.getElementById(id);
+
+    async function loadEntities() {
+      const data = await DV.fetch('/EntityDefinitions?$select=LogicalName,EntitySetName,DisplayName,IsAuditEnabled');
+      const list = (data.value || []).filter(e => e.LogicalName && e.EntitySetName).sort((a, b) => a.LogicalName.localeCompare(b.LogicalName));
+      S.auditConfig = list;
+      S.entityMap = new Map(list.map(e => [e.LogicalName.toLowerCase(), e]));
+      $('sel-entity').innerHTML = '<option value="">All Tables</option>' +
+        list.map(e => `<option value="${DV.esc(e.LogicalName)}">${DV.esc(e.LogicalName)}${e.IsAuditEnabled?.Value ? ' ✓' : ''}</option>`).join('');
+    }
+
+    async function loadData() {
+      $('btn-load').disabled = true;
+      try {
+        if (S.mode === 'recent') await loadRecentAudits();
+        else if (S.mode === 'record') await loadRecordHistory();
+        else renderAuditConfig();
+      } catch (err) {
+        $('left-pane').innerHTML = DV.ui.error(err.message);
+        DV.notify(err.message, 'error');
+      } finally {
+        $('btn-load').disabled = false;
+      }
+    }
+
+    async function loadRecentAudits() {
+      const ent = $('sel-entity').value;
+      const op = $('sel-op').value;
+      const filters = [];
+      if (ent) filters.push(`objecttypecode eq '${ent.replace(/'/g, "''")}'`);
+      if (op) filters.push(`operation eq ${Number(op)}`);
+      const q = `/audits?$select=auditid,action,operation,objecttypecode,_objectid_value,_userid_value,createdon&$orderby=createdon desc&$top=80` +
+        (filters.length ? `&$filter=${encodeURIComponent(filters.join(' and '))}` : '');
+      const data = await DV.fetch(q, { headers: { 'Prefer': 'odata.include-annotations="*"' } });
+      S.audits = data.value || [];
+      renderAuditList();
+    }
+
+    async function loadRecordHistory() {
+      const ent = $('sel-entity').value;
+      const rawId = $('inp-record-id').value.trim().replace(/[{}]/g, '');
+      if (!ent || !/^[0-9a-f-]{36}$/i.test(rawId)) {
+        DV.notify('Select the record Table and paste a valid 36-char GUID.', 'warning');
+        return;
+      }
+      const meta = S.entityMap.get(ent.toLowerCase());
+      const entitySet = meta?.EntitySetName || `${ent}s`;
+      const tParam = JSON.stringify({ '@odata.id': `${entitySet}(${rawId})` });
+      const pParam = JSON.stringify({ PageNumber: 1, Count: 80, ReturnTotalRecordCount: true });
+      const data = await DV.fetch(
+        `/RetrieveRecordChangeHistory(Target=@t,PagingInfo=@p)?@t=${encodeURIComponent(tParam)}&@p=${encodeURIComponent(pParam)}`,
+        { headers: { 'Prefer': 'odata.include-annotations="*"' } }
+      );
+      const details = data?.AuditDetailCollection?.AuditDetails || [];
+      S.audits = details.map(d => ({
+        ...(d.AuditRecord || {}),
+        _preloadedDetail: d
+      }));
+      renderAuditList();
+    }
+
+    function renderAuditList() {
+      const q = $('inp-search').value.trim().toLowerCase();
+      const rows = !q ? S.audits : S.audits.filter(a => JSON.stringify(a).toLowerCase().includes(q));
+      $('tel-count').textContent = `${rows.length} audit entries`;
+      $('btn-export-csv').disabled = !rows.length;
+      if (!rows.length) { $('left-pane').innerHTML = DV.ui.empty('No audit entries matched.'); return; }
+
+      $('left-pane').innerHTML = `<table class="dv-table">
+        <thead><tr><th>Created On</th><th>Table</th><th>Action / Op</th><th>User</th><th>Record</th></tr></thead>
+        <tbody>${rows.map((a, idx) => {
+          const act = a['action@OData.Community.Display.V1.FormattedValue'] || a.action || '–';
+          const op = a['operation@OData.Community.Display.V1.FormattedValue'] || a.operation || '';
+          const user = a['_userid_value@OData.Community.Display.V1.FormattedValue'] || a._userid_value || '–';
+          const rec = a['_objectid_value@OData.Community.Display.V1.FormattedValue'] || a._objectid_value || '–';
+          return `<tr class="ah-row" data-idx="${idx}" style="cursor:pointer;">
+            <td>${DV.esc(a.createdon ? new Date(a.createdon).toLocaleString() : '–')}</td>
+            <td><code>${DV.esc(a.objecttypecode || '–')}</code></td>
+            <td><strong>${DV.esc(act)}</strong> <span style="color:var(--text-muted);font-size:10px;">${DV.esc(op)}</span></td>
+            <td>${DV.esc(user)}</td>
+            <td title="${DV.esc(a._objectid_value || '')}">${DV.esc(rec)}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table>`;
+
+      $('left-pane').querySelectorAll('.ah-row').forEach(tr => {
+        tr.addEventListener('click', () => inspectAuditDetail(rows[Number(tr.dataset.idx)]));
+      });
+    }
+
+    function formatVal(obj, key) {
+      if (!obj || obj[key] === undefined || obj[key] === null) return '';
+      const fmt = obj[`${key}@OData.Community.Display.V1.FormattedValue`];
+      if (fmt !== undefined) return `${fmt} (${obj[key]})`;
+      return typeof obj[key] === 'object' ? JSON.stringify(obj[key]) : String(obj[key]);
+    }
+
+    async function inspectAuditDetail(auditRow) {
+      if (!auditRow?.auditid) return;
+      $('right-pane').innerHTML = '<div class="dv-empty">Loading audit detail diff…</div>';
+      try {
+        const detail = auditRow._preloadedDetail ||
+          (await DV.fetch(`/audits(${auditRow.auditid})/Microsoft.Dynamics.CRM.RetrieveAuditDetails()`, { headers: { 'Prefer': 'odata.include-annotations="*"' } }))?.AuditDetail;
+
+        const oldRec = detail?.OldValue || {};
+        const newRec = detail?.NewValue || {};
+        const keys = [...new Set([...Object.keys(oldRec), ...Object.keys(newRec)].filter(k => !k.startsWith('@') && !k.includes('@OData.')))].sort();
+        S.selectedDiffs = keys.map(k => ({ field: k, oldVal: formatVal(oldRec, k), newVal: formatVal(newRec, k) }));
+
+        const headerInfo = `
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+            <div>
+              <strong>${DV.esc(auditRow['action@OData.Community.Display.V1.FormattedValue'] || 'Audit Detail')}</strong>
+              <span style="color:var(--text-muted);font-size:12px;"> • ${DV.esc(auditRow.objecttypecode || '')}</span>
+            </div>
+            ${auditRow._objectid_value && auditRow.objecttypecode ? `<button class="dv-btn" id="btn-open-rec">🔎 Record Inspector</button>` : ''}
+          </div>`;
+
+        if (!keys.length) {
+          $('right-pane').innerHTML = headerInfo + `<pre class="dv-code">${DV.esc(JSON.stringify(detail || auditRow, null, 2))}</pre>`;
+        } else {
+          $('right-pane').innerHTML = headerInfo + `
+            <table class="dv-table">
+              <thead><tr><th>Attribute</th><th>Old Value</th><th>New Value</th></tr></thead>
+              <tbody>${S.selectedDiffs.map(d => `
+                <tr>
+                  <td><code>${DV.esc(d.field)}</code></td>
+                  <td>${d.oldVal ? `<span class="ah-old">${DV.esc(d.oldVal)}</span>` : '<span style="color:var(--text-muted);">—</span>'}</td>
+                  <td>${d.newVal ? `<span class="ah-new">${DV.esc(d.newVal)}</span>` : '<span style="color:var(--text-muted);">—</span>'}</td>
+                </tr>`).join('')}</tbody>
+            </table>`;
+        }
+        const recBtn = document.getElementById('btn-open-rec');
+        if (recBtn) {
+          recBtn.addEventListener('click', () => DV.openTool('record-inspector', { entityLogicalName: auditRow.objecttypecode, id: auditRow._objectid_value, _tab: 'fields' }));
+        }
+      } catch (err) {
+        $('right-pane').innerHTML = DV.ui.error(err.message);
+      }
+    }
+
+    function renderAuditConfig() {
+      const q = $('inp-search').value.trim().toLowerCase();
+      const rows = !q ? S.auditConfig : S.auditConfig.filter(e => e.LogicalName.toLowerCase().includes(q) || (e.DisplayName?.UserLocalizedLabel?.Label || '').toLowerCase().includes(q));
+      const enabledCount = rows.filter(r => r.IsAuditEnabled?.Value).length;
+      $('tel-count').textContent = `${enabledCount} / ${rows.length} tables audited`;
+      $('btn-export-csv').disabled = !rows.length;
+
+      $('left-pane').innerHTML = `<table class="dv-table">
+        <thead><tr><th>Logical Name</th><th>Display Name</th><th>Auditing</th></tr></thead>
+        <tbody>${rows.map(r => `
+          <tr class="ah-cfg-row" data-name="${DV.esc(r.LogicalName)}" style="cursor:pointer;">
+            <td><code>${DV.esc(r.LogicalName)}</code></td>
+            <td>${DV.esc(r.DisplayName?.UserLocalizedLabel?.Label || r.LogicalName)}</td>
+            <td><span class="dv-badge ${r.IsAuditEnabled?.Value ? 'dv-b-ok' : ''}">${r.IsAuditEnabled?.Value ? 'Enabled' : 'Disabled'}</span></td>
+          </tr>`).join('')}</tbody>
+      </table>`;
+
+      $('left-pane').querySelectorAll('.ah-cfg-row').forEach(tr => {
+        tr.addEventListener('click', async () => {
+          const name = tr.dataset.name;
+          $('right-pane').innerHTML = `<div class="dv-empty">Loading column audit flags for ${DV.esc(name)}…</div>`;
+          const a = await DV.fetch(`/EntityDefinitions(LogicalName='${encodeURIComponent(name)}')/Attributes?$select=LogicalName,AttributeType,IsAuditEnabled`);
+          const cols = (a.value || []).sort((x, y) => Number(Boolean(y.IsAuditEnabled?.Value)) - Number(Boolean(x.IsAuditEnabled?.Value)) || x.LogicalName.localeCompare(y.LogicalName));
+          $('right-pane').innerHTML = `<div><strong>${DV.esc(name)}</strong> — ${cols.filter(c => c.IsAuditEnabled?.Value).length} / ${cols.length} columns audited</div>
+            <table class="dv-table"><thead><tr><th>Column</th><th>Type</th><th>Audited</th></tr></thead><tbody>${cols.map(c => `
+              <tr><td><code>${DV.esc(c.LogicalName)}</code></td><td>${DV.esc(c.AttributeType)}</td><td><span class="dv-badge ${c.IsAuditEnabled?.Value ? 'dv-b-ok' : ''}">${c.IsAuditEnabled?.Value ? 'Yes' : 'No'}</span></td></tr>
+            `).join('')}</tbody></table>`;
+        });
+      });
+    }
+
+    async function onContextReady() {
+      await loadEntities();
+      if (!S._wired) {
+        S._wired = true;
+        $('mode-tabs').querySelectorAll('.dv-seg-btn').forEach(btn => btn.addEventListener('click', () => {
+          S.mode = btn.dataset.mode;
+          $('mode-tabs').querySelectorAll('.dv-seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+          $('inp-record-id').style.display = S.mode === 'record' ? 'inline-block' : 'none';
+          $('sel-op').style.display = S.mode === 'recent' ? 'inline-block' : 'none';
+          loadData();
+        }));
+        $('btn-load').addEventListener('click', loadData);
+        $('inp-search').addEventListener('input', () => S.mode === 'config' ? renderAuditConfig() : renderAuditList());
+        $('btn-export-csv').addEventListener('click', () => {
+          if (S.mode === 'config') {
+            DV.exportCsv('audit_table_config.csv', ['LogicalName', 'DisplayName', 'AuditEnabled'], S.auditConfig.map(r => [r.LogicalName, r.DisplayName?.UserLocalizedLabel?.Label || '', Boolean(r.IsAuditEnabled?.Value)]));
+          } else {
+            DV.exportCsv('audit_logs.csv', ['AuditId', 'CreatedOn', 'Table', 'Action', 'User', 'RecordId'], S.audits.map(a => [a.auditid, a.createdon, a.objecttypecode, a['action@OData.Community.Display.V1.FormattedValue'] || a.action, a['_userid_value@OData.Community.Display.V1.FormattedValue'] || a._userid_value, a._objectid_value]));
+          }
+        });
+      }
+      await loadRecentAudits();
+    }
+
+    const HOST_ORIGIN = window.location.origin;
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') onContextReady();
+    });
+  
+  });
+  window.__dvBootSuite();
   </script>
 </body>
 </html>

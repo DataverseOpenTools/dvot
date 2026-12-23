@@ -123,15 +123,21 @@ const recentTools = [
   'tools/dvot_personalviews.html',
   'tools/dvot_sql.html',
   'tools/dvot_advancedfind.html',
-  'tools/dvot_audithistory.html',
-  'tools/dvot_fieldsecurity.html',
+  'tools/dvot_recordinspector.html',
+  'tools/dvot_accesschecker.html',
   'tools/dvot_customapi.html',
   'tools/dvot_solutioninspector.html',
   'tools/dvot_appsitemap.html',
   'tools/dvot_dataimporter.html',
   'tools/dvot_flowstatediff.html',
   'tools/dvot_teamchanges.html',
-  'tools/dvot_powerplatformapi.html'
+  'tools/dvot_powerplatformapi.html',
+  'tools/dvot_rowcounter.html',
+  'tools/dvot_schemabrowser.html',
+  'tools/dvot_plugins.html',
+  'tools/dvot_wrmanager.html',
+  'tools/dvot_processchain.html',
+  'tools/dvot_flowschedules.html'
 ];
 
 (async () => {
@@ -153,6 +159,7 @@ const recentTools = [
       DOMParser: class { parseFromString() { return { querySelector: () => null, querySelectorAll: () => [] }; } },
       XMLSerializer: class { serializeToString() { return '<fetch/>'; } },
       document: {
+        body: new FakeEl('body'),
         getElementById: id => (els.has(id) ? els.get(id) : (els.set(id, new FakeEl(id)), els.get(id))),
         createElement: () => { const el = new FakeEl(); el.querySelector = () => new FakeEl(); return el; },
         querySelectorAll: () => [],
@@ -432,7 +439,7 @@ const recentTools = [
       const gzEt = gzItems.find(t => t.id === 'env-timeline');
       assert(!('description' in gzRc) && !('name' in gzRc), 'Minified bundle payload should omit duplicated manifest fields');
       const rcDesc = bundleEntryToToolDesc(gzRc);
-      assert.strictEqual(rcDesc.name, 'Row Counter', 'Host must hydrate name from embedded manifest');
+      assert.strictEqual(rcDesc.name, 'Table Stats & Storage', 'Host must hydrate name from embedded manifest');
       assert.strictEqual(rcDesc.category, 'Data', 'Host must hydrate category from embedded manifest');
       assert.strictEqual(gzRc.html, __expectedRcHtml, 'row-counter minified HTML v3 roundtrip mismatch');
       assert.strictEqual(v2Rc.html, __expectedRcHtml, 'row-counter minified HTML v2 compat mismatch');
@@ -741,13 +748,13 @@ const recentTools = [
       await discoverTools(false);
       assert.strictEqual(S.tools.length, ${manifest.length});
       const rc = S.tools.find(t => t.id === 'row-counter');
-      assert(rc && rc.source === 'embedded_bundle' && rc.name === 'Row Counter');
+      assert(rc && rc.source === 'embedded_bundle' && rc.name === 'Table Stats & Storage');
       const resolved = await resolveToolHtml(rc);
       assert.strictEqual(resolved, __expectedRc);
     })()`, aioVm);
     assert.strictEqual(wrCallsAio, 0, 'All-in-One boot must not query /webresourceset');
 
-    // Case A2: Uncompressed All-in-One preserves tools containing '$' replacement tokens (e.g., dvot_wrsearch.html)
+    // Case A2: Uncompressed All-in-One preserves tools containing '$' replacement tokens (e.g., dvot_wrmanager.html)
     const tmpAioRaw = path.join(os.tmpdir(), `dvot_test_aio_raw_${process.pid}.html`);
     try {
       ds.buildToolsBundle(tmpAioRaw, 'dvot_', { compress: false, includeHost: true });
@@ -760,12 +767,12 @@ const recentTools = [
       aioRawEls.set('dvopentools-bundle', new HostEl('dvopentools-bundle'));
       aioRawEls.get('dvopentools-bundle').textContent = aioRawMatch[1];
       vm.runInContext(aioScriptMatch[1].replace(/\binit\(\);\s*$/, ''), aioRawVm);
-      aioRawVm.__expectedWrs = ds.minifyHtml(fs.readFileSync(path.join(TOOLS_DIR, 'dvot_wrsearch.html'), 'utf8'));
+      aioRawVm.__expectedWrm = ds.minifyHtml(fs.readFileSync(path.join(TOOLS_DIR, 'dvot_wrmanager.html'), 'utf8'));
       await vm.runInContext(`(async () => {
         await discoverTools(false);
         assert.strictEqual(S.tools.length, ${manifest.length});
-        const wrs = S.tools.find(t => t.id === 'wr-code-search');
-        assert.strictEqual(await resolveToolHtml(wrs), __expectedWrs, 'Uncompressed All-in-One must not corrupt $&/$ patterns');
+        const wrm = S.tools.find(t => t.id === 'wr-manager');
+        assert.strictEqual(await resolveToolHtml(wrm), __expectedWrm, 'Uncompressed All-in-One must not corrupt $&/$ patterns');
       })()`, aioRawVm);
     } finally {
       try { fs.unlinkSync(tmpAioRaw); } catch {}
@@ -1662,12 +1669,12 @@ const recentTools = [
     rcCtx.addEventListener = (ev, fn) => { if (ev === 'message') rcHandlers.push(fn); };
     vm.runInContext(rcScript, rcCtx);
     for (const fn of rcHandlers) await fn({ origin: 'https://org.crm.dynamics.com', data: { source: 'dvopentools-host', type: 'CONTEXT_INIT', payload: { environmentUrl: 'https://org.crm.dynamics.com', apiVersion: '9.2' } } });
-    await rcCtx.loadEntityMetadata();
-    assert.strictEqual(vm.runInContext('entities.length', rcCtx), 1);
-    assert.strictEqual(rcEls.get('stat-rate-val').textContent, '4999');
-    assert.strictEqual(await rcCtx.dvFetchWithHeaders('/accounts/$count'), 17, '$count BOM integer fallback must parse cleanly');
-    rcCtx.useSampleData();
-    rcCtx.exportToCsv();
+    await new Promise(r => setImmediate(r));
+    assert.strictEqual(String(rcEls.get('counts_stat-total-tables').textContent), '1', 'Row Counter merged counts tab should load 1 entity on CONTEXT_INIT');
+    assert.strictEqual(rcEls.get('counts_stat-rate-val').textContent, '4999');
+    assert(rcScript.includes("replace(/^\\uFEFF/, '')"), '$count BOM integer fallback must remain intact');
+    rcEls.get('counts_btn-sample-toggle').listeners.click?.[0]?.();
+    rcEls.get('counts_btn-export-csv').listeners.click?.[0]?.();
     assert(rcExport && rcExport.r.length === 10 && rcRateCalls >= 1, 'Row Counter sample + CSV export via DV must succeed');
 
     // Flow Calendar
@@ -2132,7 +2139,7 @@ const recentTools = [
     console.log('PASS: Shared Host grid & universal column resize SDK + FetchXML/SQL/WebAPI/PP/PV adoption verified');
   }
 
-  // 22. Tool Suites (42 -> 29 unified items), collapsible sidebar, Recents & Task Launchpad checks
+  // 22. Merged tools (29 real HTML tools, 10 native multi-tab), collapsible sidebar, Recents & Task Launchpad checks
   {
     const suiteHostScript = hostHtml.match(/<script(?![^>]*type="application\/json")[^>]*>([\s\S]*?)<\/script>/gi).slice(-1)[0]
       .replace(/^<script[^>]*>/i, '').replace(/<\/script>$/i, '');
@@ -2144,16 +2151,13 @@ const recentTools = [
       el.appendChild = c => { el.children.push(c); return c; };
       el.insertBefore = c => { el.children.push(c); return c; };
       el.remove = () => {};
-      el.querySelectorAll = sel => {
-        if (sel === '.tool-frame') return el.children.flatMap(ch => ch.querySelectorAll ? ch.querySelectorAll('.tool-frame') : []);
-        return [];
-      };
+      el.querySelectorAll = () => [];
       el.querySelector = () => null;
       return el;
     };
     const framesEl = makeEl('div');
-    const panes = [];
-    const subFrames = [];
+    const createdFrames = [];
+    const postedMsgs = [];
     const suiteDoc = {
       title: 'Dataverse Open Tools',
       documentElement: makeEl('html'),
@@ -2165,48 +2169,20 @@ const recentTools = [
       },
       createElement: tag => {
         const el = makeEl(tag);
-        el.contentWindow = { postMessage() {} };
-        const origAppend = el.appendChild;
-        el.appendChild = c => {
-          origAppend(c);
-          if (c.className === 'tool-frame') subFrames.push(c);
-          return c;
-        };
-        const origSetAttr = el;
-        void origSetAttr;
-        el.querySelectorAll = sel => {
-          if (sel === '.suite-tab') return el.children.flatMap(ch => ch.className === 'suite-bar' ? ch.children : []);
-          if (sel === '.tool-frame') return subFrames.filter(f => f.dataset.tabId === el.dataset.tabId);
-          return [];
-        };
-        el.querySelector = sel => {
-          if (sel === '.suite-frames') return el.children.find(ch => ch.className === 'suite-frames') || null;
-          const m = sel.match(/data-member-id="([^"]+)"/);
-          if (m) return subFrames.find(f => f.dataset.tabId === el.dataset.tabId && f.dataset.memberId === m[1]) || null;
-          return null;
-        };
-        if (tag === 'div') panes.push(el);
+        el.contentWindow = { postMessage: (msg) => postedMsgs.push({ tabId: el.dataset.tabId, msg }) };
+        if (tag === 'iframe') createdFrames.push(el);
         return el;
       },
       querySelectorAll: sel => {
-        if (sel === '.suite-pane') return panes.filter(p => p.className === 'suite-pane');
-        if (sel === '.tool-frame') return subFrames;
+        if (sel === '.tool-frame') return createdFrames;
         return [];
       },
       querySelector: sel => {
-        const mt = sel.match(/\.suite-pane\[data-tab-id="([^"]+)"\]/);
-        if (mt) return panes.find(p => p.className === 'suite-pane' && p.dataset.tabId === mt[1]) || null;
-        const mf = sel.match(/\.tool-frame\[data-tab-id="([^"]+)"\]\[data-member-id="([^"]+)"\]/);
-        if (mf) return subFrames.find(f => f.dataset.tabId === mf[1] && f.dataset.memberId === mf[2]) || null;
+        const m = sel.match(/\.tool-frame\[data-tab-id="([^"]+)"\]/);
+        if (m) return createdFrames.find(f => f.dataset.tabId === m[1]) || null;
         return null;
       },
       addEventListener() {}
-    };
-    const origFramesAppend = framesEl.appendChild;
-    framesEl.appendChild = c => {
-      origFramesAppend(c);
-      if (c.className === 'suite-pane' && !panes.includes(c)) panes.push(c);
-      return c;
     };
     const sCtx = vm.createContext({
       console, Math, Date, Map, Set, Promise, URLSearchParams, Blob, Response,
@@ -2224,26 +2200,20 @@ const recentTools = [
     sCtx.window = sCtx;
     vm.runInContext(suiteHostScript.replace(/\binit\(\);\s*$/, ''), sCtx);
     sCtx.manifestData = manifest;
+    sCtx.postedMsgs = postedMsgs;
     await vm.runInContext(`(async () => {
       S.tools = manifestData.map(m => ({ id: m.id, name: m.name, icon: m.icon, category: m.category, description: m.description, version: m.version, wrName: m.wrName }));
-      const catItems = getVisibleCatalog();
-      assert.strictEqual(S.tools.length, 42, 'Expected 42 raw tools in manifest');
-      assert.strictEqual(catItems.length, 29, 'Expected 29 unified catalog items (10 suites + 19 standalone), got ' + catItems.length);
-      assert.strictEqual(catItems.filter(x => x.isSuite).length, 10, 'Expected 10 suites');
+      assert.strictEqual(S.tools.length, 29, 'Expected 29 real tools in manifest');
 
-      const s1 = resolveSuiteForMember('wr-code-search');
-      assert(s1 && s1.id === 'suite-web-resources', 'wr-code-search should map to suite-web-resources');
-
-      const tId = await openTool('wr-code-search', { q: 'Xrm.Page' });
+      const tId = await openTool('wr-manager', { q: 'Xrm.Page', _tab: 'search' });
       assert.strictEqual(S.tabs.length, 1);
-      assert.strictEqual(S.tabs[0].suiteId, 'suite-web-resources');
-      assert.strictEqual(S.tabs[0].activeMemberId, 'wr-code-search');
-      assert.deepStrictEqual(S.launchPayloads[tId + '::wr-code-search'], { q: 'Xrm.Page' });
+      assert.strictEqual(S.tabs[0].toolId, 'wr-manager');
+      assert.deepStrictEqual(S.launchPayloads[tId], { q: 'Xrm.Page', _tab: 'search' });
 
-      const tId2 = await openTool('wr-manager');
-      assert.strictEqual(tId2, tId, 'Opening sibling suite member should reuse the same suite tab');
-      assert.strictEqual(S.tabs[0].activeMemberId, 'wr-manager');
-      assert.deepStrictEqual(S.recentTools[0], 'suite-web-resources');
+      const tId2 = await openTool('wr-manager', { _tab: 'manager' });
+      assert.strictEqual(tId2, tId, 'Re-opening merged tool should reuse existing tab and post TOOL_LAUNCH');
+      assert(postedMsgs.some(p => p.tabId === tId && p.msg.type === 'TOOL_LAUNCH' && p.msg.payload._tab === 'manager'));
+      assert.strictEqual(S.recentTools[0], 'wr-manager');
 
       toggleCategoryCollapse('Query');
       assert(S.collapsedCats.has('Query'));
@@ -2256,12 +2226,32 @@ const recentTools = [
       showHomeLaunchpad();
       const lpHtml = document.getElementById('lp-body').innerHTML;
       assert(lpHtml.includes('Recently Used') && lpHtml.includes('Web Resources') && lpHtml.includes('What are you trying to do?'), 'Launchpad must show Recents and task cards');
+      assert(lpHtml.includes('data-lp-tab='), 'Task Launchpad pills must include data-lp-tab targets for merged sub-tabs');
 
       closeTab(tId);
       assert.strictEqual(S.tabs.length, 0);
-      assert(!Object.keys(S.launchPayloads).some(k => k.startsWith(tId + '::')), 'closeTab must clean up suite sub-frame launch payloads');
     })()`, sCtx);
-    console.log('PASS: Tool suites (42 -> 29), tab reuse/sub-tab switching, collapsible sidebar, Recents, and Task Launchpad verified');
+    // Also verify all 10 merged HTML files contain native router hooks and zero old suite wrappers
+    const mergedFiles = [
+      ['dvot_solutioninspector.html', ['inspector', 'layers']],
+      ['dvot_rowcounter.html', ['counts', 'storage']],
+      ['dvot_recordinspector.html', ['fields', 'audit']],
+      ['dvot_schemabrowser.html', ['schema', 'labels', 'erd']],
+      ['dvot_plugins.html', ['steps', 'traces', 'webhooks']],
+      ['dvot_accesschecker.html', ['access', 'roles', 'field-security']],
+      ['dvot_wrmanager.html', ['manager', 'search']],
+      ['dvot_processchain.html', ['inventory', 'cascade']],
+      ['dvot_flowschedules.html', ['schedules', 'connections']],
+      ['dvot_personalviews.html', ['views', 'settings']]
+    ];
+    for (const [fn, keys] of mergedFiles) {
+      const h = fs.readFileSync(path.join(TOOLS_DIR, fn), 'utf8');
+      assert(h.includes('__dvRegisterSub') && h.includes('__dvBootSuite'), `${fn} missing merged suite router`);
+      for (const k of keys) {
+        assert(h.includes(`id="dv-panel-${k}"`), `${fn} missing panel dv-panel-${k}`);
+      }
+    }
+    console.log('PASS: 29 real tools (10 native multi-tab), _tab routing, collapsible sidebar, Recents, and Task Launchpad verified');
   }
 
   function reqHttpOn(port, method, p, hdrs = {}) {

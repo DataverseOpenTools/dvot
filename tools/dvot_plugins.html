@@ -3,71 +3,395 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Plugin Assembly &amp; Step Manager</title>
-
+  <title>Plugins & Webhooks</title>
   <script type="application/json" id="dvopentools-manifest">
-  {
-    "id":             "plugin-manager",
-    "name":           "Plugin Step Manager",
-    "version":        "1.0.0",
-    "description":    "Browse registered Plugin Assemblies, Types, SDK Message Processing Steps, and Pre/Post Images, with 1-click step Enable/Disable.",
-    "icon":           "🧩",
-    "category":       "Extensibility",
-    "author":         "Ashish Vishwakarma",
-    "minHostVersion": "2025.11.1"
-  }
+{
+  "id": "plugin-manager",
+  "name": "Plugins & Webhooks",
+  "icon": "🧩",
+  "category": "Extensibility",
+  "version": "2.0.0",
+  "minHostVersion": "2025.11.1",
+  "description": "Manage Plugin Assemblies, Types, Steps & Pre/Post Images (Enable/Disable), stream Plugin Trace Logs & cascades, and inspect Webhooks & async delivery failures."
+}
   </script>
+  <style>
+    html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    .dv-suite-shell { display: flex; flex-direction: column; height: 100%; width: 100%; overflow: hidden; background: var(--bg, #f5f5f5); }
+    .dv-suite-bar {
+      height: 34px; flex-shrink: 0; display: flex; align-items: stretch; gap: 2px;
+      padding: 0 10px; background: var(--bg-alt, #ececec); border-bottom: 1px solid var(--border, #d0d0d0);
+      overflow-x: auto; overflow-y: hidden;
+    }
+    .dv-suite-tab {
+      border: none; background: transparent; color: var(--text-sec, #555);
+      padding: 0 13px; font-size: 12px; font-weight: 500; font-family: inherit;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      border-bottom: 2px solid transparent; white-space: nowrap; flex-shrink: 0;
+    }
+    .dv-suite-tab:hover { color: var(--text, #1a1a1a); background: rgba(127,127,127,0.08); }
+    .dv-suite-tab.active {
+      color: var(--accent, #0078d4); font-weight: 600;
+      border-bottom-color: var(--accent, #0078d4); background: var(--bg, #fff);
+    }
+    .dv-suite-body { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+    .dv-sub-panel { position: absolute; inset: 0; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: auto; background: var(--bg, #fff); }
+    .dv-sub-panel:not(.active) { display: none !important; }
+    /* === dvot_plugintraces.html === */
+#dv-panel-traces .pt-pulse { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); margin-right: 4px; }
+#dv-panel-traces .pt-pulse.live { background: var(--ok-color); box-shadow: 0 0 0 3px rgba(16,124,16,0.2); }
+#dv-panel-traces .pt-detail { width: 440px; flex-shrink: 0; border-left: 1px solid var(--border); background: var(--bg-alt); display: none; flex-direction: column; overflow: hidden; }
+#dv-panel-traces .pt-detail.open { display: flex; }
+
+  </style>
 </head>
-<body class="dv-app">
+<body>
+  <div class="dv-suite-shell">
+    <nav class="dv-suite-bar" role="tablist" aria-label="Plugins & Webhooks">
+      <button type="button" class="dv-suite-tab active" data-sub="steps"><span>🧩</span><span>Steps & Assemblies</span></button>
+      <button type="button" class="dv-suite-tab" data-sub="traces"><span>📜</span><span>Trace Logs</span></button>
+      <button type="button" class="dv-suite-tab" data-sub="webhooks"><span>🪝</span><span>Webhooks</span></button>
+    </nav>
+    <div class="dv-suite-body">
+    <section class="dv-sub-panel active" id="dv-panel-steps" data-sub="steps">
+
 
   <div class="dv-toolbar">
-    <input type="text" id="search-box" placeholder="Search assembly, class, step, entity, message…" style="width:300px;">
-    <select id="f-stage">
+    <input type="text" id="steps_search-box" placeholder="Search assembly, class, step, entity, message…" style="width:300px;">
+    <select id="steps_f-stage">
       <option value="ALL">All Stages</option>
       <option value="10">Stage 10 (Pre-Validation)</option>
       <option value="20">Stage 20 (Pre-Operation)</option>
       <option value="40">Stage 40 (Post-Operation)</option>
     </select>
-    <select id="f-state">
+    <select id="steps_f-state">
       <option value="ALL">Enabled &amp; Disabled</option>
       <option value="0">Enabled Only</option>
       <option value="1">Disabled Only</option>
     </select>
     <div class="dv-spacer"></div>
-    <button class="dv-btn dv-btn-primary" id="btn-refresh">↻ Refresh</button>
-    <button class="dv-btn" id="btn-export">📥 Export CSV</button>
+    <button class="dv-btn dv-btn-primary" id="steps_btn-refresh">↻ Refresh</button>
+    <button class="dv-btn" id="steps_btn-export">📥 Export CSV</button>
   </div>
 
   <div class="dv-split">
     <aside class="dv-pane-left" style="width:300px;">
-      <div class="dv-strip" style="font-weight:700;">Assemblies (<span id="asm-cnt">0</span>)</div>
-      <div class="dv-scroll" id="asm-list"><div class="dv-empty">Loading assemblies…</div></div>
+      <div class="dv-strip" style="font-weight:700;">Assemblies (<span id="steps_asm-cnt">0</span>)</div>
+      <div class="dv-scroll" id="steps_asm-list"><div class="dv-empty">Loading assemblies…</div></div>
     </aside>
 
     <main class="dv-pane-right">
       <div class="dv-strip">
-        <strong id="sel-asm-name">All Plugin Steps</strong>
+        <strong id="steps_sel-asm-name">All Plugin Steps</strong>
         <div class="dv-spacer"></div>
-        <button class="dv-btn dv-btn-sm" id="btn-show-all" style="display:none;">Show All Assemblies</button>
-        <span id="step-cnt" style="font-size:11px;color:var(--text-sec);">0 steps</span>
+        <button class="dv-btn dv-btn-sm" id="steps_btn-show-all" style="display:none;">Show All Assemblies</button>
+        <span id="steps_step-cnt" style="font-size:11px;color:var(--text-sec);">0 steps</span>
       </div>
       <div class="dv-scroll">
         <table class="dv-table">
           <thead><tr><th>Step / Type</th><th>Message</th><th>Entity</th><th>Stage / Mode / Rank</th><th>Filtering Attrs</th><th>Images</th><th>State</th><th>Action</th></tr></thead>
-          <tbody id="step-tbody"><tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text-sec);">Loading steps…</td></tr></tbody>
+          <tbody id="steps_step-tbody"><tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text-sec);">Loading steps…</td></tr></tbody>
         </table>
       </div>
     </main>
   </div>
 
   <footer class="dv-footer">
-    <span class="dv-pill" id="tel-pill">Ready</span>
-    <span id="tel-msg">Plugin Assembly &amp; Step Manager</span>
+    <span class="dv-pill" id="steps_tel-pill">Ready</span>
+    <span id="steps_tel-msg">Plugin Assembly &amp; Step Manager</span>
     <div class="dv-spacer"></div>
     <span>Enable/Disable actions guarded by Host Safe Mode / Zero Trust</span>
   </footer>
 
+  
+
+    </section>
+    <section class="dv-sub-panel" id="dv-panel-traces" data-sub="traces">
+
+
+  <div class="dv-toolbar">
+    <select id="traces_f-range">
+      <option value="15m">Last 15 min</option><option value="1h" selected>Last 1 hour</option>
+      <option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option>
+    </select>
+    <select id="traces_f-mode">
+      <option value="ALL">Sync + Async</option><option value="0">Sync Only</option><option value="1">Async Only</option>
+    </select>
+    <label style="display:flex;align-items:center;gap:4px;cursor:pointer;font-size:12px;">
+      <input type="checkbox" id="traces_f-errors"> Errors Only
+    </label>
+    <input type="number" id="traces_f-mindur" placeholder="Min ms" style="width:76px;" min="0">
+    <input type="text" id="traces_f-search" placeholder="Filter plugin, entity, message, trace…" style="width:220px;">
+    <input type="text" id="traces_f-corr" placeholder="Correlation ID (optional)" style="width:185px;font-family:monospace;">
+    <div class="dv-spacer"></div>
+    <select id="traces_auto-poll">
+      <option value="0">Stream: Off</option><option value="5000">Stream: 5s</option>
+      <option value="15000">Stream: 15s</option><option value="30000">Stream: 30s</option>
+    </select>
+    <button class="dv-btn dv-btn-primary" id="traces_btn-refresh">↻ Refresh</button>
+    <button class="dv-btn" id="traces_btn-export">📥 CSV</button>
+  </div>
+
+  <div class="dv-strip">
+    <span><span class="pt-pulse" id="traces_live-dot"></span><strong id="traces_st-total">0</strong> traces</span>
+    <span>Errors: <strong id="traces_st-errors" style="color:var(--err-color);">0</strong></span>
+    <span>Avg Duration: <strong id="traces_st-avg">0 ms</strong></span>
+    <span>Max Duration: <strong id="traces_st-max">0 ms</strong></span>
+    <div class="dv-spacer"></div>
+    <button class="dv-btn dv-btn-sm" id="traces_btn-clear-corr" style="display:none;">✕ Clear Correlation Filter</button>
+  </div>
+
+  <div class="dv-split">
+    <div class="dv-scroll">
+      <table class="dv-table">
+        <thead><tr><th>Time</th><th>Status</th><th>Plugin Type</th><th>Message</th><th>Entity</th><th>Depth</th><th>Mode</th><th>Duration</th></tr></thead>
+        <tbody id="traces_trace-tbody"><tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text-sec);">Connecting to Dataverse…</td></tr></tbody>
+      </table>
+    </div>
+
+    <aside class="pt-detail" id="traces_detail-pane">
+      <div class="dv-card-hdr">
+        <span>Trace Inspector</span>
+        <div style="display:flex;gap:6px;">
+          <button class="dv-btn dv-btn-sm" id="traces_btn-filter-corr">🔗 Trace Cascade</button>
+          <button class="dv-btn dv-btn-sm" id="traces_btn-copy-report">📋 Copy Report</button>
+          <button class="dv-btn dv-btn-sm" id="traces_btn-close-detail">✕</button>
+        </div>
+      </div>
+      <div class="dv-scroll dv-pad" id="traces_detail-body"></div>
+    </aside>
+  </div>
+
+  <footer class="dv-footer">
+    <span class="dv-pill" id="traces_tel-pill">Ready</span>
+    <span id="traces_tel-msg">Plugin Trace Log Streamer</span>
+    <div class="dv-spacer"></div>
+    <span>Requires Dataverse Plugin Trace Log enabled in Admin Center</span>
+  </footer>
+
+  
+
+    </section>
+    <section class="dv-sub-panel" id="dv-panel-webhooks" data-sub="webhooks">
+
+
+  <div class="dv-split">
+    <aside class="dv-pane-left" style="width:320px;">
+      <div class="dv-toolbar">
+        <input type="text" id="webhooks_ep-search" placeholder="Filter endpoints…" style="flex:1;">
+        <button class="dv-btn" id="webhooks_btn-refresh" title="Reload endpoints">↻</button>
+      </div>
+      <div class="dv-scroll" id="webhooks_ep-list">
+        <div class="dv-empty">Loading serviceendpoints…</div>
+      </div>
+    </aside>
+
+    <main class="dv-pane-right">
+      <div class="dv-toolbar">
+        <div>
+          <strong id="webhooks_sel-ep-name" style="font-size:14px;">Select a Webhook / Service Endpoint</strong>
+          <div id="webhooks_sel-ep-sub" style="font-size:11px;color:var(--text-sec);font-family:monospace;">Secret auth keys are never retrieved or exposed.</div>
+        </div>
+      </div>
+      <div class="dv-scroll dv-pad" id="webhooks_detail-body">
+        <div class="dv-empty">Select an endpoint on the left to inspect its registered URL, SDK Message Processing Steps, recent async delivery failures, and generate test payloads.</div>
+      </div>
+    </main>
+  </div>
+
+  <footer class="dv-footer">
+    <span class="dv-pill" id="webhooks_tel-pill">Ready</span>
+    <span id="webhooks_tel-msg">Webhook &amp; Service Endpoint Inspector</span>
+    <div class="dv-spacer"></div>
+    <span>External test POSTs are subject to target endpoint CORS rules</span>
+  </footer>
+
+  
+
+    </section>
+    </div>
+  </div>
   <script>
+
+  (function () {
+    const _realWin = window;
+    const _realDoc = document;
+    const _tabs = [{"key":"steps","label":"Steps & Assemblies","icon":"🧩"},{"key":"traces","label":"Trace Logs","icon":"📜"},{"key":"webhooks","label":"Webhooks","icon":"🪝"}];
+    const _factories = Object.create(null);
+    const _booted = Object.create(null);
+    const _msgListeners = Object.create(null);
+    let _lastCtx = null;
+    let _activeKey = _tabs[0].key;
+    let _initialized = false;
+
+    const _escapeId = s => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : String(s).replace(/([^a-zA-Z0-9_-])/g, '\\$1'));
+
+    function _rewriteSel(sel, pfx, idSet) {
+      return String(sel || '').replace(/#([A-Za-z_][A-Za-z0-9_-]*)/g, (m, id) => (idSet.has(id) ? '#' + pfx + id : m));
+    }
+
+    function _makeScopedDoc(panel, pfx, idSet) {
+      const handler = {
+        get(target, prop) {
+          if (prop === 'getElementById') {
+            return id => _realDoc.getElementById(pfx + id) || panel.querySelector('[id="' + String(id).replace(/"/g, '\\"') + '"]');
+          }
+          if (prop === 'querySelector') {
+            return sel => panel.querySelector(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'querySelectorAll') {
+            return sel => panel.querySelectorAll(_rewriteSel(sel, pfx, idSet));
+          }
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'keydown' || type === 'keyup' || type === 'keypress') {
+                return _realDoc.addEventListener(type, ev => { if (panel.classList.contains('active')) fn(ev); }, opts);
+              }
+              return _realDoc.addEventListener(type, fn, opts);
+            };
+          }
+          const val = _realDoc[prop];
+          return typeof val === 'function' ? val.bind(_realDoc) : val;
+        },
+        set(target, prop, value) {
+          _realDoc[prop] = value;
+          return true;
+        }
+      };
+      return new Proxy({}, handler);
+    }
+
+    function _makeScopedWin(key) {
+      const fakeParent = {
+        postMessage(msg, origin) {
+          if (msg && msg.source === 'dvopentools-tool' && (msg.type === 'TOOL_READY' || msg.type === 'SET_TITLE')) return;
+          _realWin.parent?.postMessage(msg, origin);
+        }
+      };
+      return new Proxy({}, {
+        get(target, prop) {
+          if (prop === 'parent') return fakeParent;
+          if (prop === 'addEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message') {
+                (_msgListeners[key] ||= []).push(fn);
+                return;
+              }
+              return _realWin.addEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'removeEventListener') {
+            return (type, fn, opts) => {
+              if (type === 'message' && _msgListeners[key]) {
+                _msgListeners[key] = _msgListeners[key].filter(f => f !== fn);
+                return;
+              }
+              return _realWin.removeEventListener(type, fn, opts);
+            };
+          }
+          if (prop === 'document') return undefined;
+          const val = _realWin[prop];
+          return typeof val === 'function' && prop !== 'URL' && prop !== 'Blob' && prop !== 'Response' && prop !== 'Request' && prop !== 'Headers' && prop !== 'FormData' && prop !== 'DOMParser' && prop !== 'CompressionStream' && prop !== 'DecompressionStream' && prop !== 'TextEncoder' && prop !== 'TextDecoder' && prop !== 'MutationObserver' && prop !== 'ResizeObserver' && prop !== 'XMLSerializer' && prop !== 'FileReader' && prop !== 'CustomEvent' && prop !== 'Event' && prop !== 'MessageEvent' && prop !== 'Date' && prop !== 'Map' && prop !== 'Set' && prop !== 'RegExp' && prop !== 'Promise' && prop !== 'Array' && prop !== 'Object' && prop !== 'Error' && prop !== 'TypeError' && prop !== 'Uint8Array' && prop !== 'Int8Array' && prop !== 'DataView' && prop !== 'ArrayBuffer' && prop !== 'URLSearchParams' && prop !== 'AbortController' && prop !== 'Image'
+            ? val.bind(_realWin)
+            : val;
+        },
+        set(target, prop, value) {
+          _realWin[prop] = value;
+          return true;
+        }
+      });
+    }
+
+    function _dispatchToSub(key, type, payload) {
+      const listeners = _msgListeners[key] || [];
+      const ev = { origin: _realWin.location.origin, data: { source: 'dvopentools-host', type, payload } };
+      for (const fn of listeners) {
+        try { fn(ev); } catch (err) { console.error('[dv-suite:' + key + ']', err); }
+      }
+    }
+
+    _realWin.__dvRegisterSub = function (key, prefix, idList, factory) {
+      _factories[key] = { prefix, idSet: new Set(idList), factory };
+    };
+
+    function _bootSub(key, launchData) {
+      if (_booted[key]) {
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+        return;
+      }
+      const entry = _factories[key];
+      const panel = _realDoc.getElementById('dv-panel-' + key);
+      if (!entry || !panel) return;
+      _booted[key] = true;
+      const scopedDoc = _makeScopedDoc(panel, entry.prefix, entry.idSet);
+      const scopedWin = _makeScopedWin(key);
+      entry.factory(scopedWin, scopedDoc);
+      if (_lastCtx) {
+        const ctxForSub = { ..._lastCtx, launchData: launchData || null };
+        _dispatchToSub(key, 'CONTEXT_INIT', ctxForSub);
+        if (launchData) _dispatchToSub(key, 'TOOL_LAUNCH', launchData);
+      }
+    }
+
+    function _activateSub(key, launchData) {
+      if (!_tabs.some(t => t.key === key)) key = _tabs[0].key;
+      _activeKey = key;
+      _realDoc.querySelectorAll('.dv-suite-tab').forEach(b => b.classList.toggle('active', b.dataset.sub === key));
+      _realDoc.querySelectorAll('.dv-sub-panel').forEach(p => p.classList.toggle('active', p.dataset.sub === key));
+      _bootSub(key, launchData || null);
+      if (_realWin.DV && _realWin.DV.ui && _realWin.DV.ui.enableColumnResize) {
+        const p = _realDoc.getElementById('dv-panel-' + key);
+        if (p) p.querySelectorAll('table').forEach(t => _realWin.DV.ui.enableColumnResize(t));
+      }
+    }
+
+    _realWin.__dvActivateSub = _activateSub;
+    _realDoc.querySelectorAll('.dv-suite-tab').forEach(btn => {
+      btn.addEventListener('click', () => _activateSub(btn.dataset.sub, null));
+    });
+
+    const _hostOrigin = _realWin.location.origin === 'null' ? '*' : _realWin.location.origin;
+    _realWin.addEventListener('message', e => {
+      if (e.origin !== _realWin.location.origin && !(_realWin.location.origin === 'null' && e.origin === 'null')) return;
+      const msg = e.data || {};
+      if (msg.source !== 'dvopentools-host') return;
+      if (msg.type === 'CONTEXT_INIT') { if (window.DV && typeof window.DV.setTitle === 'function') window.DV.setTitle = () => {};
+        _lastCtx = msg.payload || {};
+        _initialized = true;
+        const ld = _lastCtx.launchData || null;
+        const target = (ld && ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        const alreadyBooted = !!_booted[target];
+        _activateSub(target, ld);
+        if (alreadyBooted) {
+          for (const k of Object.keys(_booted)) {
+            if (_booted[k]) _dispatchToSub(k, 'CONTEXT_INIT', { ..._lastCtx, launchData: k === target ? ld : null });
+          }
+          if (ld) _dispatchToSub(target, 'TOOL_LAUNCH', ld);
+        }
+      } else if (msg.type === 'TOOL_LAUNCH') {
+        const ld = msg.payload || {};
+        const target = (ld._tab && _tabs.some(t => t.key === ld._tab)) ? ld._tab : _activeKey;
+        _activateSub(target, ld);
+      } else if (msg.type === 'THEME_CHANGE') {
+        for (const k of Object.keys(_booted)) {
+          if (_booted[k]) _dispatchToSub(k, 'THEME_CHANGE', msg.payload);
+        }
+      }
+    });
+
+    _realWin.__dvBootSuite = function () {
+      _realWin.addEventListener('DOMContentLoaded', () => {
+        if (!_initialized) _activateSub(_activeKey, null);
+      });
+      _realWin.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, _hostOrigin);
+      if (_realDoc.readyState !== 'loading' && !_initialized) {
+        _activateSub(_activeKey, null);
+      }
+    };
+    void _escapeId;
+  })();
+  window.__dvRegisterSub("steps", "steps_", ["search-box","f-stage","f-state","btn-refresh","btn-export","asm-cnt","asm-list","sel-asm-name","btn-show-all","step-cnt","step-tbody","tel-pill","tel-msg"], function (window, document) {
+
     'use strict';
 
     const HOST_ORIGIN = window.location.origin;
@@ -183,6 +507,285 @@
       DV.exportCsv(`plugin_steps_${new Date().toISOString().slice(0, 10)}.csv`, ['StepName', 'PluginType', 'Message', 'Entity', 'Stage', 'Mode', 'Rank', 'FilteringAttributes', 'State'],
         rows.map(s => [s.name, s.typeName, s.msgName, s.entityName, s.stage, s.mode === 1 ? 'Async' : 'Sync', s.rank, s.filteringattributes || '', s.statecode === 0 ? 'Enabled' : 'Disabled']));
     });
+  
+  });
+  window.__dvRegisterSub("traces", "traces_", ["f-range","f-mode","f-errors","f-mindur","f-search","f-corr","auto-poll","btn-refresh","btn-export","live-dot","st-total","st-errors","st-avg","st-max","btn-clear-corr","trace-tbody","detail-pane","btn-filter-corr","btn-copy-report","btn-close-detail","detail-body","tel-pill","tel-msg"], function (window, document) {
+
+    'use strict';
+
+    const HOST_ORIGIN = window.location.origin;
+    let context = null, store = null, logs = [], selectedLog = null, pollTimer = null;
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      const { type, payload } = e.data;
+      if (type === 'CONTEXT_INIT') { if (window.DV && typeof window.DV.setTitle === 'function') window.DV.setTitle = () => {}; context = payload; onContextReady(); }
+      if (type === 'TOOL_LAUNCH' && payload?.correlationId) {
+        document.getElementById('f-corr').value = payload.correlationId;
+        fetchLogs();
+      }
+    });
+
+    async function onContextReady() {
+      store = DV.store('plugin-traces');
+      const savedRange = store.get('range');
+      if (savedRange) document.getElementById('f-range').value = savedRange;
+      if (context.launchData?.correlationId) document.getElementById('f-corr').value = context.launchData.correlationId;
+      await fetchLogs();
+    }
+
+    function getRangeIso(code) {
+      const msMap = { '15m': 900000, '1h': 3600000, '24h': 86400000, '7d': 604800000 };
+      return new Date(Date.now() - (msMap[code] || 3600000)).toISOString();
+    }
+
+    async function fetchLogs() {
+      if (!context || !window.DV) return;
+      const range = document.getElementById('f-range').value;
+      const modeVal = document.getElementById('f-mode').value;
+      const errorsOnly = document.getElementById('f-errors').checked;
+      const corrId = document.getElementById('f-corr').value.trim();
+      store.set('range', range);
+
+      const filters = [corrId ? `correlationid eq ${corrId}` : `createdon ge ${getRangeIso(range)}`];
+      if (modeVal !== 'ALL') filters.push(`mode eq ${modeVal}`);
+      if (errorsOnly) filters.push(`exceptiondetails ne null`);
+
+      const select = 'plugintracelogid,typename,messagename,primaryentity,depth,mode,operationtype,performanceexecutionduration,performanceexecutionstarttime,createdon,correlationid,requestid,exceptiondetails,messageblock,configuration';
+      const orderBy = corrId ? 'performanceexecutionstarttime asc,depth asc' : 'createdon desc';
+
+      try {
+        const json = await DV.fetch(`/plugintracelogs?$select=${select}&$filter=${encodeURIComponent(filters.join(' and '))}&$orderby=${encodeURIComponent(orderBy)}&$top=250`);
+        logs = json.value || [];
+        renderTable();
+      } catch (err) {
+        document.getElementById('trace-tbody').innerHTML = `<tr><td colspan="8" style="color:var(--err-color);padding:20px;">❌ ${DV.esc(err.message)}</td></tr>`;
+        DV.notify(err.message, 'error');
+      }
+    }
+
+    function getFilteredLogs() {
+      const q = document.getElementById('f-search').value.trim().toLowerCase();
+      const minDur = parseInt(document.getElementById('f-mindur').value, 10) || 0;
+      return logs.filter(l => (minDur <= 0 || (l.performanceexecutionduration || 0) >= minDur) &&
+        (!q || `${l.typename || ''} ${l.messagename || ''} ${l.primaryentity || ''} ${l.messageblock || ''} ${l.exceptiondetails || ''}`.toLowerCase().includes(q)));
+    }
+
+    function renderTable() {
+      const filtered = getFilteredLogs();
+      const tbody = document.getElementById('trace-tbody');
+      document.getElementById('btn-clear-corr').style.display = document.getElementById('f-corr').value.trim() ? 'inline-block' : 'none';
+
+      let errCount = 0, sumDur = 0, maxDur = 0;
+      for (const l of filtered) {
+        if (l.exceptiondetails) errCount++;
+        const d = Number(l.performanceexecutionduration) || 0;
+        sumDur += d; if (d > maxDur) maxDur = d;
+      }
+      document.getElementById('st-total').textContent = filtered.length;
+      document.getElementById('st-errors').textContent = errCount;
+      document.getElementById('st-avg').textContent = filtered.length ? `${Math.round(sumDur / filtered.length)} ms` : '0 ms';
+      document.getElementById('st-max').textContent = `${maxDur} ms`;
+      DV.setTitle(errCount ? `Traces — ${errCount} errors` : `Traces (${filtered.length})`);
+
+      if (!filtered.length) { tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text-sec);">No plugin trace logs match the active filters.</td></tr>'; return; }
+
+      tbody.innerHTML = filtered.map(l => {
+        const hasErr = !!l.exceptiondetails, dur = l.performanceexecutionduration ?? '—';
+        const sel = selectedLog?.plugintracelogid === l.plugintracelogid;
+        return `<tr data-id="${DV.esc(l.plugintracelogid)}" style="${sel ? 'background:var(--primary-subtle);font-weight:600;' : ''}cursor:pointer;">
+          <td>${DV.esc(l.createdon ? new Date(l.createdon).toLocaleTimeString(undefined, { hour12: false }) : '—')}</td>
+          <td>${DV.ui.badge(hasErr ? 'Error' : 'OK', hasErr ? 'err' : 'ok')}</td>
+          <td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${DV.esc(l.typename || '')}">${DV.esc(l.typename || '—')}</td>
+          <td><code>${DV.esc(l.messagename || '—')}</code></td>
+          <td><code>${DV.esc(l.primaryentity || 'none')}</code></td>
+          <td>${'· '.repeat(Math.max(0, (l.depth || 1) - 1))}${l.depth ?? 1}</td>
+          <td>${DV.ui.badge(l.mode === 1 ? 'Async' : 'Sync', 'muted')}</td>
+          <td style="font-weight:600;color:${dur > 1000 ? 'var(--warn-color)' : 'inherit'};">${dur} ms</td>
+        </tr>`;
+      }).join('');
+      tbody.querySelectorAll('tr[data-id]').forEach(tr => tr.addEventListener('click', () => openDetail(tr.dataset.id)));
+    }
+
+    function openDetail(id) {
+      selectedLog = logs.find(l => l.plugintracelogid === id);
+      if (!selectedLog) return;
+      renderTable();
+      const l = selectedLog;
+      document.getElementById('detail-pane').classList.add('open');
+      document.getElementById('detail-body').innerHTML = `
+        <div style="font-size:12px;line-height:1.6;">
+          <div><strong>Plugin:</strong> <code>${DV.esc(l.typename || '—')}</code></div>
+          <div><strong>Message / Entity:</strong> <code>${DV.esc(l.messagename || '—')}</code> on <code>${DV.esc(l.primaryentity || 'none')}</code></div>
+          <div><strong>Mode / Depth:</strong> ${l.mode === 1 ? 'Async' : 'Sync'} · ${l.operationtype === 2 ? 'Workflow Activity' : 'Plugin'} · Depth ${l.depth ?? 1}</div>
+          <div><strong>Duration:</strong> ${l.performanceexecutionduration ?? 0} ms</div>
+          <div><strong>Correlation ID:</strong> <code>${DV.esc(l.correlationid || '—')}</code></div>
+          <div><strong>Created:</strong> ${l.createdon ? new Date(l.createdon).toLocaleString() : '—'}</div>
+        </div>
+        ${l.exceptiondetails ? `<div><strong style="font-size:11px;color:var(--err-color);">Exception Stack Trace</strong><div class="dv-code err" style="max-height:220px;">${DV.esc(l.exceptiondetails)}</div></div>` : ''}
+        <div><strong style="font-size:11px;color:var(--text-sec);">ITracingService Message Block</strong><div class="dv-code" style="max-height:220px;">${DV.esc(l.messageblock || '(empty)')}</div></div>
+        ${l.configuration ? `<div><strong style="font-size:11px;color:var(--text-sec);">Unsecure Configuration</strong><div class="dv-code">${DV.esc(l.configuration)}</div></div>` : ''}
+      `;
+    }
+
+    ['f-range', 'f-mode', 'f-errors', 'f-corr'].forEach(id => document.getElementById(id).addEventListener('change', fetchLogs));
+    ['f-search', 'f-mindur'].forEach(id => document.getElementById(id).addEventListener('input', renderTable));
+    document.getElementById('btn-refresh').addEventListener('click', fetchLogs);
+    document.getElementById('btn-clear-corr').addEventListener('click', () => { document.getElementById('f-corr').value = ''; fetchLogs(); });
+    document.getElementById('btn-filter-corr').addEventListener('click', () => { if (selectedLog?.correlationid) { document.getElementById('f-corr').value = selectedLog.correlationid; fetchLogs(); } });
+    document.getElementById('btn-close-detail').addEventListener('click', () => { document.getElementById('detail-pane').classList.remove('open'); selectedLog = null; renderTable(); });
+    document.getElementById('btn-copy-report').addEventListener('click', () => {
+      if (!selectedLog) return;
+      const l = selectedLog;
+      DV.copyText(`### Dataverse Plugin Trace\n- **Plugin:** \`${l.typename}\`\n- **Message/Entity:** \`${l.messagename}\` / \`${l.primaryentity}\`\n- **Depth:** ${l.depth} | **Duration:** ${l.performanceexecutionduration} ms\n- **Correlation ID:** \`${l.correlationid}\`\n\n#### Exception\n\`\`\`\n${l.exceptiondetails || 'None'}\n\`\`\`\n\n#### Trace Output\n\`\`\`\n${l.messageblock || 'None'}\n\`\`\``, 'Markdown trace report copied');
+    });
+    document.getElementById('auto-poll').addEventListener('change', e => {
+      clearInterval(pollTimer);
+      const ms = Number(e.target.value);
+      document.getElementById('live-dot').classList.toggle('live', ms > 0);
+      if (ms > 0) pollTimer = setInterval(fetchLogs, ms);
+    });
+    document.getElementById('btn-export').addEventListener('click', () => {
+      const rows = getFilteredLogs(); if (!rows.length) return;
+      DV.exportCsv(`plugin_traces_${new Date().toISOString().slice(0, 10)}.csv`,
+        ['CreatedOn', 'TypeName', 'MessageName', 'PrimaryEntity', 'Depth', 'Mode', 'DurationMs', 'CorrelationId', 'ExceptionDetails', 'MessageBlock'],
+        rows.map(l => [l.createdon, l.typename, l.messagename, l.primaryentity, l.depth, l.mode === 1 ? 'Async' : 'Sync', l.performanceexecutionduration, l.correlationid, l.exceptiondetails || '', l.messageblock || '']));
+    });
+  
+  });
+  window.__dvRegisterSub("webhooks", "webhooks_", ["ep-search","btn-refresh","ep-list","sel-ep-name","sel-ep-sub","detail-body","tel-pill","tel-msg"], function (window, document) {
+
+    'use strict';
+
+    const HOST_ORIGIN = window.location.origin;
+    const CONTRACTS = { 1: 'OneWay', 2: 'Queue', 3: 'REST', 4: 'TwoWay', 5: 'Topic', 6: 'QueuePersistent', 7: 'EventHub', 8: 'Webhook', 9: 'EventGrid' };
+    const AUTH_TYPES = { 0: 'Anonymous / None', 1: 'ACS', 2: 'SASKey', 3: 'SASToken', 4: 'WebhookKey', 5: 'HttpHeader', 6: 'HttpQueryString', 7: 'ConnectionString', 8: 'AccessKey', 9: 'ManagedIdentity' };
+    let context = null, endpoints = [], selectedEp = null;
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') { context = e.data.payload; loadEndpoints(); }
+    });
+
+    async function loadEndpoints() {
+      try {
+        const res = await DV.fetch('/serviceendpoints?$select=serviceendpointid,name,url,contract,authtype,namespaceaddress,path,description,messageformat&$orderby=name asc');
+        endpoints = res.value || [];
+        DV.setTitle(`Webhooks (${endpoints.length})`);
+        renderList();
+      } catch (err) {
+        document.getElementById('ep-list').innerHTML = DV.ui.error(err.message);
+        DV.notify(err.message, 'error');
+      }
+    }
+
+    function renderList() {
+      const q = document.getElementById('ep-search').value.trim().toLowerCase();
+      const filtered = endpoints.filter(e => !q || `${e.name} ${e.url || ''} ${CONTRACTS[e.contract] || ''}`.toLowerCase().includes(q));
+      const list = document.getElementById('ep-list');
+      if (!filtered.length) { list.innerHTML = DV.ui.empty('No service endpoints registered.'); return; }
+      list.innerHTML = filtered.map(e => `
+        <div class="dv-list-item${selectedEp?.serviceendpointid === e.serviceendpointid ? ' active' : ''}" data-id="${DV.esc(e.serviceendpointid)}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <strong>${DV.esc(e.name)}</strong>
+            ${DV.ui.badge(CONTRACTS[e.contract] || `C${e.contract}`, 'info')}
+          </div>
+          <div style="font-size:11px;color:var(--text-sec);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:monospace;">${DV.esc(e.url || e.namespaceaddress || '—')}</div>
+        </div>
+      `).join('');
+      list.querySelectorAll('.dv-list-item').forEach(el => el.addEventListener('click', () => selectEndpoint(el.dataset.id)));
+    }
+
+    async function selectEndpoint(id) {
+      selectedEp = endpoints.find(e => e.serviceendpointid === id);
+      if (!selectedEp) return;
+      renderList();
+      document.getElementById('sel-ep-name').textContent = selectedEp.name;
+      document.getElementById('sel-ep-sub').textContent = `${CONTRACTS[selectedEp.contract] || 'Endpoint'} | ${selectedEp.url || selectedEp.namespaceaddress || '—'}`;
+      const body = document.getElementById('detail-body');
+      body.innerHTML = DV.ui.empty('Loading SDK steps and delivery logs…');
+
+      const [stepsRes, failedJobsRes] = await Promise.allSettled([
+        DV.fetch(`/serviceendpoints(${id})/serviceendpoint_sdkmessageprocessingstep?$select=sdkmessageprocessingstepid,name,stage,mode,rank,filteringattributes,statecode,statuscode&$expand=sdkmessageid($select=name),sdkmessagefilterid($select=primaryobjecttypecode)`),
+        DV.fetch(`/asyncoperations?$select=asyncoperationid,name,statuscode,statecode,message,createdon&$filter=${encodeURIComponent(`_regardingobjectid_value eq ${id} or (operationtype eq 1 and statuscode eq 31)`)}&$orderby=createdon desc&$top=20`)
+      ]);
+
+      const steps = stepsRes.status === 'fulfilled' ? (stepsRes.value.value || []) : [];
+      const jobs = failedJobsRes.status === 'fulfilled' ? (failedJobsRes.value.value || []) : [];
+      const firstStep = steps[0];
+
+      body.innerHTML = `
+        <div class="dv-card">
+          <div class="dv-card-hdr"><span>Endpoint Configuration</span>${DV.ui.badge(AUTH_TYPES[selectedEp.authtype] || `Auth ${selectedEp.authtype}`, 'info')}</div>
+          <div class="dv-card-body" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;">
+            <div><strong>URL:</strong> <code>${DV.esc(selectedEp.url || '—')}</code></div>
+            <div><strong>Namespace / Path:</strong> <code>${DV.esc(selectedEp.namespaceaddress || '—')} / ${DV.esc(selectedEp.path || '')}</code></div>
+            <div><strong>Format:</strong> ${DV.esc(selectedEp['messageformat@OData.Community.Display.V1.FormattedValue'] || selectedEp.messageformat || 'JSON')}</div>
+            <div><strong>Description:</strong> ${DV.esc(selectedEp.description || '—')}</div>
+          </div>
+        </div>
+        <div class="dv-card">
+          <div class="dv-card-hdr">Registered SDK Trigger Steps (${steps.length})</div>
+          <div class="dv-card-body" style="padding:0;">${steps.length ? `<table class="dv-table"><thead><tr><th>Step Name</th><th>Message</th><th>Entity</th><th>Stage / Mode</th><th>Filtering Attrs</th><th>State</th></tr></thead><tbody>
+            ${steps.map(s => `<tr><td><strong>${DV.esc(s.name)}</strong></td><td><code>${DV.esc(s.sdkmessageid?.name || '—')}</code></td><td><code>${DV.esc(s.sdkmessagefilterid?.primaryobjecttypecode || 'none')}</code></td><td>Stage ${s.stage} · ${s.mode === 1 ? 'Async' : 'Sync'}</td><td><code>${DV.esc(s.filteringattributes || '(all)')}</code></td><td>${DV.ui.badge(s.statecode === 0 ? 'Enabled' : 'Disabled', s.statecode === 0 ? 'ok' : 'warn')}</td></tr>`).join('')}
+          </tbody></table>` : '<div style="padding:12px;color:var(--text-sec);">No SDK message processing steps linked to this endpoint.</div>'}</div>
+        </div>
+        <div class="dv-card">
+          <div class="dv-card-hdr">
+            <span>Sample Dataverse RemoteExecutionContext Payload</span>
+            <div style="display:flex;gap:6px;">
+              <button class="dv-btn dv-btn-sm" id="btn-copy-payload">📋 Copy JSON</button>
+              ${selectedEp.url ? '<button class="dv-btn dv-btn-primary dv-btn-sm" id="btn-test-post">🚀 Test POST (Browser)</button>' : ''}
+            </div>
+          </div>
+          <div class="dv-card-body">
+            <textarea id="sample-payload" rows="10" style="width:100%;font-family:monospace;background:var(--code-bg);">${DV.esc(JSON.stringify(buildSampleContext(firstStep), null, 2))}</textarea>
+            <div id="test-post-result" style="margin-top:8px;font-size:12px;"></div>
+          </div>
+        </div>
+        <div class="dv-card">
+          <div class="dv-card-hdr">Recent Failed Async / Webhook Jobs (${jobs.length})</div>
+          <div class="dv-card-body" style="padding:0;">${jobs.length ? `<table class="dv-table"><thead><tr><th>Time</th><th>Job Name</th><th>Status</th><th>Message</th></tr></thead><tbody>
+            ${jobs.map(j => `<tr><td>${j.createdon ? new Date(j.createdon).toLocaleString() : '—'}</td><td>${DV.esc(j.name || 'Async Job')}</td><td>${DV.ui.badge(j['statuscode@OData.Community.Display.V1.FormattedValue'] || j.statuscode, 'err')}</td><td style="white-space:normal;max-width:420px;">${DV.esc(j.message || '—')}</td></tr>`).join('')}
+          </tbody></table>` : '<div style="padding:12px;color:var(--text-sec);">No recent failed async jobs found.</div>'}</div>
+        </div>`;
+
+      document.getElementById('btn-copy-payload')?.addEventListener('click', () => DV.copyText(document.getElementById('sample-payload').value, 'Payload JSON copied'));
+      document.getElementById('btn-test-post')?.addEventListener('click', async () => {
+        const out = document.getElementById('test-post-result');
+        out.textContent = 'Sending test POST…';
+        try {
+          const res = await fetch(selectedEp.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: document.getElementById('sample-payload').value });
+          const txt = await res.text().catch(() => '');
+          out.innerHTML = `${DV.ui.badge(`${res.status} ${res.statusText}`, res.ok ? 'ok' : 'err')} <code>${DV.esc(txt.slice(0, 300))}</code>`;
+        } catch (err) {
+          out.innerHTML = `${DV.ui.badge('Blocked / Network Error', 'warn')} ${DV.esc(err.message)} — <em>Browsers block cross-origin POSTs unless the target webhook server returns CORS headers. Use "Copy JSON" for Postman/curl.</em>`;
+        }
+      });
+    }
+
+    function buildSampleContext(step) {
+      return {
+        BusinessUnitId: '00000000-0000-0000-0000-000000000000',
+        CorrelationId: '11111111-1111-1111-1111-111111111111',
+        Depth: 1,
+        InitiatingUserId: context?.userId || '00000000-0000-0000-0000-000000000000',
+        InputParameters: [{ key: 'Target', value: { Id: '22222222-2222-2222-2222-222222222222', LogicalName: step?.sdkmessagefilterid?.primaryobjecttypecode || 'account', Attributes: [{ key: 'name', value: 'Sample Test Record' }] } }],
+        MessageName: step?.sdkmessageid?.name || 'Update',
+        Mode: step?.mode ?? 1,
+        OrganizationId: context?.organizationId || '00000000-0000-0000-0000-000000000000',
+        PrimaryEntityName: step?.sdkmessagefilterid?.primaryobjecttypecode || 'account',
+        Stage: step?.stage ?? 40
+      };
+    }
+
+    document.getElementById('ep-search').addEventListener('input', renderList);
+    document.getElementById('btn-refresh').addEventListener('click', loadEndpoints);
+  
+  });
+  window.__dvBootSuite();
   </script>
 </body>
 </html>
