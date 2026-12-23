@@ -9,7 +9,7 @@
   {
     "id":             "fetchxml-playground",
     "name":           "FetchXML Runner",
-    "version":        "1.3.1",
+    "version":        "1.3.2",
     "description":    "Execute FetchXML queries (with paging-cookie pagination, aggregates, $batch fallback, sortable/resizable grid, XML formatting, JS/Xrm snippets, and CSV/JSON export).",
     "icon":           "🔍",
     "category":       "Query",
@@ -45,11 +45,12 @@
       <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
         <input type="checkbox" id="chk-use-batch"> Force <code>$batch</code> POST
       </label>
+      <button type="button" class="dv-btn dv-btn-sm" id="btn-expand-query" title="Expand FetchXML pane">⤢ Expand</button>
     </div>
     <textarea id="fetchxml-input" class="dv-code-editor" spellcheck="false"></textarea>
   </div>
 
-  <div class="dv-toolbar" style="padding:6px 14px;">
+  <div class="dv-toolbar" id="results-toolbar" style="padding:6px 14px;">
     <div class="dv-seg-group">
       <button class="dv-seg-btn active" data-view="table">Table</button>
       <button class="dv-seg-btn" data-view="json">JSON</button>
@@ -61,6 +62,7 @@
     <div class="dv-spacer"></div>
     <button class="dv-btn" id="btn-copy-json" disabled>📋 Copy JSON</button>
     <button class="dv-btn" id="btn-export-csv" disabled>📥 Export CSV</button>
+    <button type="button" class="dv-btn dv-btn-sm" id="btn-expand-results" title="Expand Results pane">⤢ Expand</button>
   </div>
 
   <div class="dv-scroll" id="results-body">
@@ -78,7 +80,7 @@
     'use strict';
 
     const HOST_ORIGIN = window.location.origin;
-    let context = null, store = null;
+    let context = null, store = null, splitCtrl = null;
     let activeView = 'table';
     let entityMap = new Map(), lastRows = [], lastRawJson = null, nextPageInfo = null, history = [];
 
@@ -124,6 +126,12 @@
       populatePresets();
 
       document.getElementById('fetchxml-input').value = store.get('lastFetchXml') || FETCHXML_PRESETS.accounts;
+      splitCtrl = DV.ui?.initSplitPane?.(document.getElementById('pane-fetchxml'), document.getElementById('results-body'), {
+        store,
+        bottomHideEls: [document.getElementById('results-toolbar')],
+        topExpandBtn: document.getElementById('btn-expand-query'),
+        bottomExpandBtn: document.getElementById('btn-expand-results')
+      }) || null;
       if (context.launchData?.fetchXml) applyLaunchFetchXml(context.launchData.fetchXml);
       await loadEntityMap();
     }
@@ -169,6 +177,7 @@
 
     async function executeQuery(isNextPage = false) {
       if (!context || !window.DV) return;
+      if (splitCtrl?.getMode?.() === 'top') splitCtrl.setMode('split');
       const btn = document.getElementById('btn-run');
       btn.disabled = true; btn.textContent = '⏳ Running…';
       try {

@@ -2316,7 +2316,12 @@ const recentTools = [
     assert(hlRes.fmtSql.includes("'x, y'") && hlRes.fmtSql.includes('\nFROM account'), 'formatCode SQL must preserve string literals');
     assert(hlRes.fmtJs.includes('"x;y"') && hlRes.fmtJs.includes('{\n  const'), 'formatCode JS must preserve string literals while indenting');
     assert(hostHtml.includes('--hl-kw:') && hostHtml.includes('.dv-ce-backdrop') && hostHtml.includes('attachCodeEditor('), 'Host missing shared highlighter CSS or SDK hooks');
-    console.log('PASS: Shared code highlighter (JSON/XML/SQL/JS/CSS/Shell/auto), XSS safety, >150KB guard, and prettifier verified');
+    assert(hostHtml.includes('.dv-split-handle') && hostHtml.includes('initSplitPane('), 'Host missing shared split-pane CSS or SDK hook');
+    for (const fn of ['dvot_sql.html', 'dvot_fetchxml.html', 'dvot_webapi.html']) {
+      const th = fs.readFileSync(path.join(TOOLS_DIR, fn), 'utf8');
+      assert(th.includes('btn-expand-query') && th.includes('btn-expand-results') && th.includes('initSplitPane'), `${fn} missing expandable pane controls`);
+    }
+    console.log('PASS: Shared code highlighter (JSON/XML/SQL/JS/CSS/Shell/auto), XSS safety, >150KB guard, prettifier, and split-pane controls verified');
   }
 
   function reqHttpOn(port, method, p, hdrs = {}) {

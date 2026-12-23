@@ -9,7 +9,7 @@
   {
     "id":             "sql-playground",
     "name":           "SQL Query",
-    "version":        "1.1.1",
+    "version":        "1.1.2",
     "description":    "Execute read-only T-SQL SELECT queries via Dataverse Web API (?sql=), auto-resolve FROM tables, expand SELECT * from metadata, sortable/resizable grid, follow @odata.nextLink paging, generate snippets, and export CSV/JSON.",
     "icon":           "🗄️",
     "category":       "Query",
@@ -66,12 +66,13 @@
       <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
         <input type="checkbox" id="chk-use-batch"> Force <code>$batch</code> POST
       </label>
+      <button type="button" class="dv-btn dv-btn-sm" id="btn-expand-query" title="Expand SQL Query pane">⤢ Expand</button>
     </div>
     <textarea id="sql-input" class="dv-code-editor" spellcheck="false"></textarea>
     <div class="sql-cols-drawer" id="cols-drawer"></div>
   </div>
 
-  <div class="dv-toolbar" style="padding:6px 14px;">
+  <div class="dv-toolbar" id="results-toolbar" style="padding:6px 14px;">
     <div class="dv-seg-group">
       <button class="dv-seg-btn active" data-view="table">Table</button>
       <button class="dv-seg-btn" data-view="json">JSON</button>
@@ -83,6 +84,7 @@
     <div class="dv-spacer"></div>
     <button class="dv-btn" id="btn-copy-json" disabled>📋 Copy JSON</button>
     <button class="dv-btn" id="btn-export-csv" disabled>📥 Export CSV</button>
+    <button type="button" class="dv-btn dv-btn-sm" id="btn-expand-results" title="Expand Results pane">⤢ Expand</button>
   </div>
 
   <div class="dv-scroll" id="results-body">
@@ -100,7 +102,7 @@
     'use strict';
 
     const HOST_ORIGIN = window.location.origin;
-    let context = null, store = null;
+    let context = null, store = null, splitCtrl = null;
     let activeView = 'table';
     let entityMap = new Map(), colsCache = new Map();
     let lastRows = [], lastRawJson = null, nextPageInfo = null, history = [], lastExecuted = null;
@@ -149,6 +151,12 @@
       populatePresets();
 
       document.getElementById('sql-input').value = store.get('lastSql') || SQL_PRESETS['Accounts (Top 25)'];
+      splitCtrl = DV.ui?.initSplitPane?.(document.getElementById('pane-sql'), document.getElementById('results-body'), {
+        store,
+        bottomHideEls: [document.getElementById('results-toolbar')],
+        topExpandBtn: document.getElementById('btn-expand-query'),
+        bottomExpandBtn: document.getElementById('btn-expand-results')
+      }) || null;
       if (context.launchData?.sql) applyLaunchSql(context.launchData.sql);
       await loadEntityMap();
     }
@@ -282,6 +290,7 @@
 
     async function executeQuery(isNextPage = false) {
       if (!context || !window.DV) return;
+      if (splitCtrl?.getMode?.() === 'top') splitCtrl.setMode('split');
       const btn = document.getElementById('btn-run');
       btn.disabled = true; btn.textContent = '⏳ Running…';
       try {

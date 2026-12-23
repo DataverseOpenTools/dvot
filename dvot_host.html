@@ -1380,6 +1380,15 @@
       body.dv-app textarea.dv-ce-input { position: relative; z-index: 1; display: block; width: 100%; flex: 1 1 auto; min-height: 0; margin: 0 !important; background: transparent !important; color: transparent !important; caret-color: var(--hl-caret) !important; -webkit-text-fill-color: transparent !important; border-color: transparent !important; outline: none !important; box-shadow: none !important; }
       body.dv-app textarea.dv-ce-input::selection { background: var(--hl-sel); color: transparent; -webkit-text-fill-color: transparent; }
       body.dv-app textarea.dv-ce-input::placeholder { color: var(--text-muted); -webkit-text-fill-color: var(--text-muted); }
+      .dv-split-handle {
+        height: 7px; flex-shrink: 0; cursor: ns-resize; position: relative;
+        background: var(--bg-alt); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+        display: flex; align-items: center; justify-content: center; user-select: none; transition: background .12s, border-color .12s;
+      }
+      .dv-split-handle::before { content: ''; width: 42px; height: 2px; border-radius: 2px; background: var(--text-muted); opacity: .6; }
+      .dv-split-handle:hover, .dv-split-handle.dragging { background: var(--primary-subtle); border-color: var(--primary); }
+      .dv-split-handle:hover::before, .dv-split-handle.dragging::before { background: var(--primary); opacity: 1; }
+      body.dv-resizing-y, body.dv-resizing-y * { cursor: ns-resize !important; user-select: none !important; }
     `;
 
     /* ─── Shared Code Highlighter, Prettifier & Overlay Editor ─ */
@@ -1699,6 +1708,119 @@
       ta._dvCodeEditor = api;
       sync();
       return api;
+    }
+
+    function initSplitPane(topPane, bottomPane, opts = {}) {
+      if (!topPane || !bottomPane || topPane._dvSplitCtrl) return topPane?._dvSplitCtrl || null;
+      const ownerDoc = topPane.ownerDocument || document;
+      const ownerWin = ownerDoc.defaultView || window;
+      if (!ownerDoc?.createElement || !topPane.parentNode) return null;
+
+      const minTop = Number(opts.minHeight) || 105;
+      const minBottom = Number(opts.minBottomHeight) || 120;
+      const store = opts.store || null;
+      const storeKey = opts.storeKey || 'splitHeight';
+      const bottomHideEls = Array.isArray(opts.bottomHideEls) ? opts.bottomHideEls.filter(Boolean) : [];
+      const topBtn = opts.topExpandBtn || null;
+      const botBtn = opts.bottomExpandBtn || null;
+
+      const handle = ownerDoc.createElement('div');
+      handle.className = 'dv-split-handle';
+      handle.title = 'Drag to resize Query & Results panes (double-click to reset)';
+      topPane.style.borderBottom = 'none';
+      topPane.parentNode.insertBefore(handle, topPane.nextSibling);
+
+      let mode = 'split';
+      let savedHeight = Number(store?.get?.(storeKey)) || 0;
+      const topSavedLabel = topBtn?.textContent || '⤢ Expand';
+      const botSavedLabel = botBtn?.textContent || '⤢ Expand';
+
+      const applyHeight = h => {
+        topPane.style.flex = '0 0 auto';
+        topPane.style.maxHeight = 'none';
+        topPane.style.minHeight = '0px';
+        topPane.style.height = `${Math.round(h)}px`;
+      };
+
+      const clearHeight = () => {
+        topPane.style.flex = '';
+        topPane.style.maxHeight = '';
+        topPane.style.minHeight = '';
+        topPane.style.height = '';
+      };
+
+      const clampHeight = h => {
+        const hostH = ownerDoc.body?.clientHeight || ownerWin?.innerHeight || 720;
+        const maxTop = Math.max(minTop, hostH - minBottom - 110);
+        return Math.max(minTop, Math.min(maxTop, h));
+      };
+
+      const setMode = next => {
+        mode = (next === 'top' || next === 'bottom') ? next : 'split';
+        if (mode === 'top') {
+          topPane.style.display = '';
+          topPane.style.flex = '1 1 auto';
+          topPane.style.height = 'auto';
+          topPane.style.maxHeight = 'none';
+          topPane.style.minHeight = '0px';
+          handle.style.display = 'none';
+          bottomPane.style.display = 'none';
+          bottomHideEls.forEach(el => { el.style.display = 'none'; });
+        } else if (mode === 'bottom') {
+          topPane.style.display = 'none';
+          handle.style.display = 'none';
+          bottomPane.style.display = '';
+          bottomHideEls.forEach(el => { el.style.display = ''; });
+        } else {
+          topPane.style.display = '';
+          handle.style.display = '';
+          bottomPane.style.display = '';
+          bottomHideEls.forEach(el => { el.style.display = ''; });
+          if (savedHeight >= minTop) applyHeight(clampHeight(savedHeight));
+          else clearHeight();
+        }
+        if (topBtn) topBtn.textContent = mode === 'top' ? '⤡ Split' : topSavedLabel;
+        if (botBtn) botBtn.textContent = mode === 'bottom' ? '⤡ Split' : botSavedLabel;
+      };
+
+      if (savedHeight >= minTop) applyHeight(clampHeight(savedHeight));
+
+      handle.addEventListener('mousedown', e => {
+        if (e.button !== 0 || mode !== 'split') return;
+        e.preventDefault();
+        const startY = e.clientY;
+        const startH = topPane.getBoundingClientRect().height;
+        let curH = startH;
+        handle.classList.add('dragging');
+        ownerDoc.body?.classList?.add('dv-resizing-y');
+        const onMove = ev => {
+          curH = clampHeight(startH + (ev.clientY - startY));
+          applyHeight(curH);
+        };
+        const onUp = () => {
+          ownerDoc.removeEventListener('mousemove', onMove);
+          ownerDoc.removeEventListener('mouseup', onUp);
+          handle.classList.remove('dragging');
+          ownerDoc.body?.classList?.remove('dv-resizing-y');
+          savedHeight = Math.round(curH);
+          store?.set?.(storeKey, savedHeight);
+        };
+        ownerDoc.addEventListener('mousemove', onMove);
+        ownerDoc.addEventListener('mouseup', onUp);
+      });
+
+      handle.addEventListener('dblclick', () => {
+        savedHeight = 0;
+        store?.set?.(storeKey, null);
+        setMode('split');
+      });
+
+      topBtn?.addEventListener('click', () => setMode(mode === 'top' ? 'split' : 'top'));
+      botBtn?.addEventListener('click', () => setMode(mode === 'bottom' ? 'split' : 'bottom'));
+
+      const ctrl = { setMode, getMode: () => mode, reset() { savedHeight = 0; store?.set?.(storeKey, null); setMode('split'); } };
+      topPane._dvSplitCtrl = ctrl;
+      return ctrl;
     }
 
     /* ─── Environment / Runtime Detection ────────────────────── */
@@ -3182,6 +3304,7 @@
               el.innerHTML = highlightCode(txt, lang);
             },
             attachCodeEditor(ta, opts = {}) { return attachCodeEditor(ta, opts); },
+            initSplitPane(topPane, bottomPane, opts = {}) { return initSplitPane(topPane, bottomPane, opts); },
             bindDragResize(handleEl, opts = {}) {
               const ownerDoc = handleEl?.ownerDocument || doc;
               if (!handleEl || typeof ownerDoc?.addEventListener !== 'function') return;

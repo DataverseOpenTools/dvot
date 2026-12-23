@@ -9,7 +9,7 @@
   {
     "id":             "webapi-playground",
     "name":           "OData Web API",
-    "version":        "1.1.1",
+    "version":        "1.1.2",
     "description":    "Execute GET, POST, PATCH, PUT, and DELETE Dataverse OData Web API requests with custom headers, JSON body editor, @odata.nextLink paging, sortable/resizable grid, JS/C# code snippets, and CSV/JSON export.",
     "icon":           "🌐",
     "category":       "Query",
@@ -55,6 +55,7 @@
         <option value="DELETE">DELETE</option>
       </select>
       <input type="text" id="odata-path" style="flex:1;font-family:monospace;" value="/accounts?$select=name,accountnumber,statecode,createdon&$top=20">
+      <button type="button" class="dv-btn dv-btn-sm" id="btn-expand-query" title="Expand Request pane">⤢ Expand</button>
     </div>
     <div class="oa-split">
       <div class="oa-col">
@@ -70,7 +71,7 @@
     </div>
   </div>
 
-  <div class="dv-toolbar" style="padding:6px 14px;">
+  <div class="dv-toolbar" id="results-toolbar" style="padding:6px 14px;">
     <div class="dv-seg-group">
       <button class="dv-seg-btn active" data-view="table">Table</button>
       <button class="dv-seg-btn" data-view="json">JSON</button>
@@ -82,6 +83,7 @@
     <div class="dv-spacer"></div>
     <button class="dv-btn" id="btn-copy-json" disabled>📋 Copy JSON</button>
     <button class="dv-btn" id="btn-export-csv" disabled>📥 Export CSV</button>
+    <button type="button" class="dv-btn dv-btn-sm" id="btn-expand-results" title="Expand Results pane">⤢ Expand</button>
   </div>
 
   <div class="dv-scroll" id="results-body">
@@ -99,7 +101,7 @@
     'use strict';
 
     const HOST_ORIGIN = window.location.origin;
-    let context = null, store = null;
+    let context = null, store = null, splitCtrl = null;
     let activeView = 'table';
     let lastRows = [], lastRawJson = null, nextPageInfo = null, history = [];
 
@@ -152,6 +154,12 @@
       history = store.get('history', []) || [];
       renderHistoryDropdown();
       populatePresets();
+      splitCtrl = DV.ui?.initSplitPane?.(document.getElementById('pane-odata'), document.getElementById('results-body'), {
+        store,
+        bottomHideEls: [document.getElementById('results-toolbar')],
+        topExpandBtn: document.getElementById('btn-expand-query'),
+        bottomExpandBtn: document.getElementById('btn-expand-results')
+      }) || null;
 
       const lastOData = store.get('lastOData');
       if (lastOData) {
@@ -165,6 +173,7 @@
 
     async function executeQuery(isNextPage = false) {
       if (!context || !window.DV) return;
+      if (splitCtrl?.getMode?.() === 'top') splitCtrl.setMode('split');
       const btn = document.getElementById('btn-run');
       btn.disabled = true; btn.textContent = '⏳ Running…';
       try {

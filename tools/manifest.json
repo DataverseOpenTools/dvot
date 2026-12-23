@@ -247,10 +247,10 @@
     "name": "FetchXML Runner",
     "icon": "🔍",
     "category": "Query",
-    "version": "1.3.1",
+    "version": "1.3.2",
     "minHostVersion": "2025.11.1",
     "description": "Execute FetchXML queries (with paging-cookie pagination, aggregates, $batch fallback, sortable/resizable grid, XML formatting, JS/Xrm snippets, and CSV/JSON export).",
-    "sizeBytes": 18765
+    "sizeBytes": 19489
   },
   {
     "wrName": "dvot_webapi.html",
@@ -258,10 +258,10 @@
     "name": "OData Web API",
     "icon": "🌐",
     "category": "Query",
-    "version": "1.1.1",
+    "version": "1.1.2",
     "minHostVersion": "2025.11.1",
     "description": "Execute GET, POST, PATCH, PUT, and DELETE Dataverse OData Web API requests with custom headers, JSON body editor, @odata.nextLink paging, sortable/resizable grid, JS/C# code snippets, and CSV/JSON export.",
-    "sizeBytes": 17725
+    "sizeBytes": 18445
   },
   {
     "wrName": "dvot_powerplatformapi.html",
@@ -280,10 +280,10 @@
     "name": "SQL Query",
     "icon": "🗄️",
     "category": "Query",
-    "version": "1.1.1",
+    "version": "1.1.2",
     "minHostVersion": "2025.11.1",
     "description": "Execute read-only T-SQL SELECT queries via Dataverse Web API (?sql=), auto-resolve FROM tables, expand SELECT * from metadata, sortable/resizable grid, follow @odata.nextLink paging, generate snippets, and export CSV/JSON.",
-    "sizeBytes": 26652
+    "sizeBytes": 27372
   },
   {
     "wrName": "dvot_buqueues.html",
