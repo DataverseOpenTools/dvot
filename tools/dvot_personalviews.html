@@ -10,7 +10,7 @@
   "name": "Views & User Settings",
   "icon": "🔭",
   "category": "Configuration",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "minHostVersion": "2025.11.1",
   "description": "Discover, run FetchXML + LayoutXML, edit, share, reassign, clone, or promote Personal Views/Charts/Dashboards to System Views, and bulk-update User Settings."
 }
@@ -2484,11 +2484,11 @@
       });
 
       $('btn-fmt-xml-1').addEventListener('click', () => {
-        try { $('edit-xml-1').value = formatXml($('edit-xml-1').value); }
+        try { $('edit-xml-1').value = DV.ui?.formatCode ? DV.ui.formatCode($('edit-xml-1').value, 'xml') : formatXml($('edit-xml-1').value); }
         catch (e) { DV.notify(e.message, 'error'); }
       });
       $('btn-fmt-xml-2').addEventListener('click', () => {
-        try { $('edit-xml-2').value = formatXml($('edit-xml-2').value); }
+        try { $('edit-xml-2').value = DV.ui?.formatCode ? DV.ui.formatCode($('edit-xml-2').value, 'xml') : formatXml($('edit-xml-2').value); }
         catch (e) { DV.notify(e.message, 'error'); }
       });
       $('btn-copy-xml-1').addEventListener('click', () => DV.copyText($('edit-xml-1').value, 'Copied XML'));
@@ -2568,7 +2568,7 @@
     window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
     window.addEventListener('message', e => {
       if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
-      if (e.data.type === 'CONTEXT_INIT') onContextReady(e.data.payload);
+      if (e.data.type === 'CONTEXT_INIT') { DV.ui?.attachCodeEditor?.(document.getElementById('edit-xml-1'), { lang: 'xml' }); DV.ui?.attachCodeEditor?.(document.getElementById('edit-xml-2'), { lang: 'xml' }); onContextReady(e.data.payload); }
     });
   })();
   
@@ -2772,7 +2772,10 @@
           const item = rows[Number(b.dataset.idx)];
           if (!item) return;
           document.getElementById('xm-title').textContent = `${item.kindLabel}: ${item.name}`;
-          document.getElementById('xm-body').textContent = item.xml || '(empty)';
+          const xmEl = document.getElementById('xm-body');
+          const xmTxt = item.xml || '(empty)';
+          if (DV.ui?.highlightCode && item.xml) xmEl.innerHTML = DV.ui.highlightCode(xmTxt, 'xml');
+          else xmEl.textContent = xmTxt;
           document.getElementById('xml-modal').classList.add('open');
         });
       });

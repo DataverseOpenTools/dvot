@@ -9,7 +9,7 @@
   {
     "id":             "sql-playground",
     "name":           "SQL Query",
-    "version":        "1.1.0",
+    "version":        "1.1.1",
     "description":    "Execute read-only T-SQL SELECT queries via Dataverse Web API (?sql=), auto-resolve FROM tables, expand SELECT * from metadata, sortable/resizable grid, follow @odata.nextLink paging, generate snippets, and export CSV/JSON.",
     "icon":           "🗄️",
     "category":       "Query",
@@ -119,7 +119,7 @@
     window.addEventListener('message', e => {
       if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
       const { type, payload } = e.data;
-      if (type === 'CONTEXT_INIT') { context = payload; onContextReady(); }
+      if (type === 'CONTEXT_INIT') { context = payload; DV.ui?.attachCodeEditor?.(document.getElementById('sql-input'), { lang: 'sql' }); onContextReady(); }
       if (type === 'TOOL_LAUNCH' && payload?.sql) applyLaunchSql(payload.sql);
     });
 
@@ -369,7 +369,8 @@
       if (!lastRawJson) { container.innerHTML = DV.ui.empty('No results yet. Execute a SQL SELECT query to inspect data.'); return; }
       if (activeView === 'json') {
         document.getElementById('res-count-badge').textContent = `${lastRows.length} rows`;
-        container.innerHTML = `<pre class="dv-code" style="border:none;border-radius:0;padding:12px 14px;">${DV.esc(JSON.stringify(lastRawJson, null, 2))}</pre>`;
+        const jStr = JSON.stringify(lastRawJson, null, 2);
+        container.innerHTML = `<pre class="dv-code" style="border:none;border-radius:0;padding:12px 14px;">${DV.ui?.highlightCode ? DV.ui.highlightCode(jStr, 'json') : DV.esc(jStr)}</pre>`;
         return;
       }
 
@@ -389,7 +390,7 @@
       const entitySet = document.getElementById('entityset-override').value || entityMap.get(tbl.logicalName)?.entitySetName || ((tbl.logicalName || 'account') + 's');
       const tdsHost = context.environmentUrl.replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
       const snippet = `// 1. JavaScript Fetch API (Dataverse Web API ?sql=)\nconst sql = ${JSON.stringify(sql)};\nconst res = await fetch(\`${baseUrl}/${entitySet}?sql=\${encodeURIComponent(sql)}\`, {\n  headers: {\n    "OData-MaxVersion": "4.0",\n    "OData-Version": "4.0",\n    "Accept": "application/json",\n    "Prefer": "odata.include-annotations=\\"*\\""\n  }\n});\nconst data = await res.json();\n\n// 2. Xrm.WebApi (Form / Web Resource JS)\nconst result = await Xrm.WebApi.retrieveMultipleRecords("${tbl.logicalName || 'account'}", "?sql=" + encodeURIComponent(sql));\n\n// 3. C# (Microsoft.Data.SqlClient via TDS Endpoint)\n// ConnectionString: "Server=${tdsHost},5558; Authentication=Active Directory Default; Database=${tdsHost.split('.')[0]}"\nvar sqlText = ${JSON.stringify(sql)};\nusing var cmd = new SqlCommand(sqlText, sqlConn);`;
-      container.innerHTML = `<pre class="dv-code" style="border:none;padding:12px 14px;">${DV.esc(snippet)}</pre>`;
+      container.innerHTML = `<pre class="dv-code" style="border:none;padding:12px 14px;">${DV.ui?.highlightCode ? DV.ui.highlightCode(snippet, 'js') : DV.esc(snippet)}</pre>`;
     }
 
     function formatSql(sqlText) {
@@ -470,7 +471,7 @@
 
     document.getElementById('btn-format').addEventListener('click', () => {
       const el = document.getElementById('sql-input');
-      el.value = formatSql(el.value);
+      el.value = DV.ui?.formatCode ? DV.ui.formatCode(el.value, 'sql') : formatSql(el.value);
     });
 
     document.getElementById('btn-cols').addEventListener('click', toggleColumnsDrawer);

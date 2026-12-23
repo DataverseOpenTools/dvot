@@ -31,6 +31,16 @@
       --input-border:   #c8c8c8;
       --modal-bg:       #ffffff;
       --overlay:        rgba(0,0,0,0.45);
+      --hl-kw:          #0000ff;
+      --hl-str:         #a31515;
+      --hl-num:         #098658;
+      --hl-key:         #0451a5;
+      --hl-tag:         #800000;
+      --hl-attr:        #c82829;
+      --hl-cmt:         #008000;
+      --hl-fn:          #795e26;
+      --hl-bool:        #0000ff;
+      --hl-var:         #001080;
     }
 
     [data-theme="dark"] {
@@ -45,7 +55,27 @@
       --input-border:   #555555;
       --modal-bg:       #252526;
       --overlay:        rgba(0,0,0,0.65);
+      --hl-kw:          #569cd6;
+      --hl-str:         #ce9178;
+      --hl-num:         #b5cea8;
+      --hl-key:         #9cdcfe;
+      --hl-tag:         #569cd6;
+      --hl-attr:        #9cdcfe;
+      --hl-cmt:         #6a9955;
+      --hl-fn:          #dcdcaa;
+      --hl-bool:        #569cd6;
+      --hl-var:         #9cdcfe;
     }
+    .hl-kw { color: var(--hl-kw); font-weight: 600; }
+    .hl-str { color: var(--hl-str); }
+    .hl-num { color: var(--hl-num); }
+    .hl-key { color: var(--hl-key); }
+    .hl-tag { color: var(--hl-tag); }
+    .hl-attr { color: var(--hl-attr); }
+    .hl-cmt { color: var(--hl-cmt); font-style: italic; }
+    .hl-fn { color: var(--hl-fn); }
+    .hl-bool { color: var(--hl-bool); font-weight: 600; }
+    .hl-var { color: var(--hl-var); }
 
     /* ═══════════════════════════════════════════
        RESET & BASE
@@ -1147,6 +1177,9 @@
         --dv-surface: var(--bg-card); --dv-surface-2: var(--bg-alt); --dv-border: var(--border);
         --dv-text: var(--text); --dv-muted: var(--text-sec); --dv-primary: var(--primary);
         --dv-danger: var(--err-color); --dv-mono: 'Cascadia Code', 'Consolas', monospace; --dv-radius: 6px;
+        --hl-kw: #0000ff; --hl-str: #a31515; --hl-num: #098658; --hl-key: #0451a5;
+        --hl-tag: #800000; --hl-attr: #c82829; --hl-cmt: #008000; --hl-fn: #795e26;
+        --hl-bool: #0000ff; --hl-var: #001080; --hl-caret: #1a1a1a; --hl-sel: rgba(0,120,212,0.22);
       }
       body.dark, [data-theme="dark"] {
         --bg: #1e1e1e; --bg-alt: #252526; --bg-card: #2d2d2d;
@@ -1164,6 +1197,9 @@
         --dv-surface: var(--bg-card); --dv-surface-2: var(--bg-alt); --dv-border: var(--border);
         --dv-text: var(--text); --dv-muted: var(--text-sec); --dv-primary: var(--primary);
         --dv-danger: var(--err-color); --dv-mono: 'Cascadia Code', 'Consolas', monospace; --dv-radius: 6px;
+        --hl-kw: #569cd6; --hl-str: #ce9178; --hl-num: #b5cea8; --hl-key: #9cdcfe;
+        --hl-tag: #569cd6; --hl-attr: #9cdcfe; --hl-cmt: #6a9955; --hl-fn: #dcdcaa;
+        --hl-bool: #569cd6; --hl-var: #9cdcfe; --hl-caret: #e5e5e5; --hl-sel: rgba(38,79,120,0.6);
       }
       body.dv-app, body.dv-app * { box-sizing: border-box; }
       html, body.dv-app { height: 100%; margin: 0; padding: 0; overflow: hidden; }
@@ -1327,7 +1363,343 @@
       .dv-headers-table td.hk { font-weight: 600; color: var(--primary); width: 42%; }
       .dv-headers-table tr.hi td { background: rgba(0,120,212,0.08); font-weight: 700; }
       .dv-code-editor { flex: 1; width: 100%; border: none !important; border-radius: 0 !important; resize: none; padding: 10px 14px !important; background: var(--code-bg) !important; font-family: var(--dv-mono) !important; line-height: 1.5; outline: none; }
+      .hl-kw { color: var(--hl-kw); font-weight: 600; }
+      .hl-str { color: var(--hl-str); }
+      .hl-num { color: var(--hl-num); }
+      .hl-key { color: var(--hl-key); }
+      .hl-tag { color: var(--hl-tag); }
+      .hl-attr { color: var(--hl-attr); }
+      .hl-cmt { color: var(--hl-cmt); font-style: italic; }
+      .hl-fn { color: var(--hl-fn); }
+      .hl-bool { color: var(--hl-bool); font-weight: 600; }
+      .hl-var { color: var(--hl-var); }
+      .dv-ce-wrap { position: relative; display: flex; flex-direction: column; width: 100%; min-width: 0; min-height: 0; overflow: hidden; background: var(--code-bg); }
+      .dv-ce-wrap:focus-within { outline: 1px solid var(--primary); outline-offset: -1px; }
+      .dv-ce-backdrop { position: absolute; top: 0; left: 0; margin: 0 !important; pointer-events: none; overflow: hidden; background: transparent !important; border-style: solid; border-color: transparent !important; color: var(--text); box-sizing: border-box; }
+      .dv-ce-backdrop code { display: block; margin: 0; padding: 0; font: inherit !important; color: inherit; background: transparent !important; border: none !important; white-space: inherit; word-break: inherit; overflow-wrap: inherit; tab-size: inherit; }
+      body.dv-app textarea.dv-ce-input { position: relative; z-index: 1; display: block; width: 100%; flex: 1 1 auto; min-height: 0; margin: 0 !important; background: transparent !important; color: transparent !important; caret-color: var(--hl-caret) !important; -webkit-text-fill-color: transparent !important; border-color: transparent !important; outline: none !important; box-shadow: none !important; }
+      body.dv-app textarea.dv-ce-input::selection { background: var(--hl-sel); color: transparent; -webkit-text-fill-color: transparent; }
+      body.dv-app textarea.dv-ce-input::placeholder { color: var(--text-muted); -webkit-text-fill-color: var(--text-muted); }
     `;
+
+    /* ─── Shared Code Highlighter, Prettifier & Overlay Editor ─ */
+    const HL_MAX_CHARS = 150000;
+    const HL_KW_SQL = /^(?:SELECT|DISTINCT|TOP|FROM|AS|INNER|LEFT|RIGHT|FULL|OUTER|CROSS|JOIN|ON|WHERE|AND|OR|NOT|IN|IS|NULL|LIKE|BETWEEN|GROUP|BY|HAVING|ORDER|ASC|DESC|UNION|ALL|CASE|WHEN|THEN|ELSE|END|COUNT|SUM|AVG|MIN|MAX|COALESCE|CAST|CONVERT|EXISTS|OFFSET|FETCH|NEXT|ROWS|ONLY|WITH)$/i;
+    const HL_KW_CODE = /^(?:const|let|var|function|return|if|else|for|while|do|switch|case|break|continue|try|catch|finally|throw|new|async|await|class|extends|import|export|from|default|typeof|instanceof|in|of|this|super|void|delete|using|public|private|protected|static|readonly|override|interface|namespace|string|int|bool|decimal|double|long|dynamic|Task)$/;
+    const HL_BOOL = /^(?:true|false|null|undefined|TRUE|FALSE|NULL)$/;
+    const hlSpan = (cls, txt) => `<span class="${cls}">${esc(txt)}</span>`;
+
+    function detectCodeLang(code) {
+      const t = String(code || '').trimStart();
+      if (!t) return 'text';
+      if (t[0] === '{' || t[0] === '[') return 'json';
+      if (t[0] === '<') return 'xml';
+      if (/^(?:SELECT|WITH)\b/i.test(t) && /\bFROM\b/i.test(t)) return 'sql';
+      if (/^(?:#\s|\$\w+\s*=|curl\s|Invoke-RestMethod\b|pac\s|az\s)/im.test(t)) return 'shell';
+      if (/\b(?:const|let|var|await|async|function|using\s+var|new\s+HttpRequestMessage|Xrm\.WebApi|fetch\s*\()\b/.test(t)) return 'js';
+      return 'text';
+    }
+
+    function normalizeCodeLang(lang, code) {
+      const l = String(lang || 'auto').toLowerCase().trim();
+      if (l === 'auto' || !l) return detectCodeLang(code);
+      if (l === 'javascript' || l === 'ts' || l === 'typescript' || l === 'jsx' || l === 'tsx') return 'js';
+      if (l === 'cs' || l === 'c#' || l === 'csharp') return 'js';
+      if (l === 'html' || l === 'svg' || l === 'resx' || l === 'xsl' || l === 'fetchxml' || l === 'layoutxml' || l === 'formxml') return 'xml';
+      if (l === 'bash' || l === 'sh' || l === 'curl' || l === 'powershell' || l === 'ps1') return 'shell';
+      return l;
+    }
+
+    function hlXmlTag(tag) {
+      let out = '', i = 0;
+      const re = /(<\/?\??[A-Za-z_][\w:.-]*)|([A-Za-z_][\w:.-]*)(\s*=\s*)("[^"]*"|'[^']*')|(\s*\/?\??>)/g;
+      let m;
+      while ((m = re.exec(tag)) !== null) {
+        if (m.index > i) out += esc(tag.slice(i, m.index));
+        if (m[1]) out += hlSpan('hl-tag', m[1]);
+        else if (m[2]) out += hlSpan('hl-attr', m[2]) + esc(m[3]) + hlSpan('hl-str', m[4]);
+        else if (m[5]) out += hlSpan('hl-tag', m[5]);
+        i = re.lastIndex;
+      }
+      return out + esc(tag.slice(i));
+    }
+
+    function highlightCode(code, lang = 'auto') {
+      const raw = String(code ?? '');
+      if (!raw) return '';
+      if (raw.length > HL_MAX_CHARS) return esc(raw);
+      const l = normalizeCodeLang(lang, raw);
+      if (l === 'text' || l === 'plain') return esc(raw);
+
+      let out = '', last = 0, m;
+      if (l === 'json') {
+        const re = /"(?:\\.|[^"\\])*"|-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b|\b(?:true|false|null)\b/g;
+        while ((m = re.exec(raw)) !== null) {
+          if (m.index > last) out += esc(raw.slice(last, m.index));
+          const tok = m[0];
+          if (tok[0] === '"') {
+            const isKey = /^\s*:/.test(raw.slice(re.lastIndex, re.lastIndex + 32));
+            out += hlSpan(isKey ? 'hl-key' : 'hl-str', tok);
+          } else if (tok === 'true' || tok === 'false' || tok === 'null') out += hlSpan('hl-bool', tok);
+          else out += hlSpan('hl-num', tok);
+          last = re.lastIndex;
+        }
+        return out + esc(raw.slice(last));
+      }
+      if (l === 'xml') {
+        const re = /\x3c!--[\s\S]*?--\x3e|\x3c!\[CDATA\[[\s\S]*?\]\]\x3e|\x3c\?[\s\S]*?\?\x3e|<\/?[A-Za-z_][\w:.-]*(?:\s+(?:[^>"']|"[^"]*"|'[^']*')*)?\s*\/?>|&[A-Za-z0-9#]+;/g;
+        while ((m = re.exec(raw)) !== null) {
+          if (m.index > last) out += esc(raw.slice(last, m.index));
+          const tok = m[0];
+          if (tok.startsWith('\x3c!--')) out += hlSpan('hl-cmt', tok);
+          else if (tok.startsWith('\x3c?') || tok.startsWith('\x3c![')) out += hlSpan('hl-var', tok);
+          else if (tok[0] === '&') out += hlSpan('hl-num', tok);
+          else out += hlXmlTag(tok);
+          last = re.lastIndex;
+        }
+        return out + esc(raw.slice(last));
+      }
+      if (l === 'sql') {
+        const re = /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|\[[^\]]+\]|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*\b/g;
+        while ((m = re.exec(raw)) !== null) {
+          if (m.index > last) out += esc(raw.slice(last, m.index));
+          const tok = m[0];
+          if (tok.startsWith('--') || tok.startsWith('/*')) out += hlSpan('hl-cmt', tok);
+          else if (tok[0] === "'") out += hlSpan('hl-str', tok);
+          else if (tok[0] === '[') out += hlSpan('hl-attr', tok);
+          else if (/^\d/.test(tok)) out += hlSpan('hl-num', tok);
+          else if (HL_KW_SQL.test(tok)) out += hlSpan('hl-kw', tok);
+          else if (HL_BOOL.test(tok)) out += hlSpan('hl-bool', tok);
+          else out += esc(tok);
+          last = re.lastIndex;
+        }
+        return out + esc(raw.slice(last));
+      }
+      if (l === 'css') {
+        const re = /\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|@[A-Za-z-]+|--[A-Za-z0-9-]+|#[0-9a-fA-F]{3,8}\b|[A-Za-z-]+(?=\s*:)|-?\b\d+(?:\.\d+)?(?:px|em|rem|%|vh|vw|s|ms|deg|fr)?\b/g;
+        while ((m = re.exec(raw)) !== null) {
+          if (m.index > last) out += esc(raw.slice(last, m.index));
+          const tok = m[0];
+          if (tok.startsWith('/*')) out += hlSpan('hl-cmt', tok);
+          else if (tok[0] === '"' || tok[0] === "'") out += hlSpan('hl-str', tok);
+          else if (tok[0] === '@') out += hlSpan('hl-kw', tok);
+          else if (tok.startsWith('--')) out += hlSpan('hl-var', tok);
+          else if (tok[0] === '#' || /^-?\d/.test(tok)) out += hlSpan('hl-num', tok);
+          else out += hlSpan('hl-attr', tok);
+          last = re.lastIndex;
+        }
+        return out + esc(raw.slice(last));
+      }
+      if (l === 'shell') {
+        const re = /#[^\n]*|"(?:\\.|[^"\\])*"|'[^']*'|@(?:\\.|'[\s\S]*?'@)|\$[A-Za-z_]\w*|\B--?[A-Za-z][\w-]*|\b(?:curl|pac|az|export|Invoke-RestMethod|Select-Object|ConvertTo-Json|ConvertFrom-Json|node|dotnet)\b/g;
+        while ((m = re.exec(raw)) !== null) {
+          if (m.index > last) out += esc(raw.slice(last, m.index));
+          const tok = m[0];
+          if (tok[0] === '#') out += hlSpan('hl-cmt', tok);
+          else if (tok[0] === '"' || tok[0] === "'" || tok[0] === '@') out += hlSpan('hl-str', tok);
+          else if (tok[0] === '$') out += hlSpan('hl-var', tok);
+          else if (tok[0] === '-') out += hlSpan('hl-attr', tok);
+          else out += hlSpan('hl-kw', tok);
+          last = re.lastIndex;
+        }
+        return out + esc(raw.slice(last));
+      }
+      // js / ts / csharp
+      const re = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b|\b[A-Za-z_]\w*\b/g;
+      while ((m = re.exec(raw)) !== null) {
+        if (m.index > last) out += esc(raw.slice(last, m.index));
+        const tok = m[0];
+        if (tok.startsWith('/*') || tok.startsWith('//')) out += hlSpan('hl-cmt', tok);
+        else if (tok[0] === '"' || tok[0] === "'" || tok[0] === '`') out += hlSpan('hl-str', tok);
+        else if (/^\d/.test(tok)) out += hlSpan('hl-num', tok);
+        else if (HL_BOOL.test(tok)) out += hlSpan('hl-bool', tok);
+        else if (HL_KW_CODE.test(tok)) out += hlSpan('hl-kw', tok);
+        else if (raw[re.lastIndex] === '(') out += hlSpan('hl-fn', tok);
+        else out += esc(tok);
+        last = re.lastIndex;
+      }
+      return out + esc(raw.slice(last));
+    }
+
+    function formatXmlCode(xmlStr) {
+      const pDoc = new DOMParser().parseFromString(String(xmlStr || '').trim(), 'text/xml');
+      if (pDoc.querySelector('parsererror')) throw new Error('Invalid XML syntax');
+      let out = '', indent = '';
+      new XMLSerializer().serializeToString(pDoc).split(/>\s*</).forEach(node => {
+        if (/^\/\w/.test(node)) indent = indent.slice(2);
+        out += `${indent}<${node}>\r\n`;
+        if (/^<?\w[^>]*[^\/]$/.test(node) && !node.startsWith('?')) indent += '  ';
+      });
+      return out.slice(1, out.length - 3);
+    }
+
+    function formatSqlCode(sqlText) {
+      const s = String(sqlText || '').trim().replace(/\s+/g, ' ');
+      return s
+        .replace(/\b(SELECT\s+(?:DISTINCT\s+)?(?:TOP\s+\d+\s+)?)/gi, '$1\n  ')
+        .replace(/,\s*(?=(?:[^']*'[^']*')*[^']*$)/g, ',\n  ')
+        .replace(/\s+\b(FROM|INNER JOIN|LEFT JOIN|RIGHT JOIN|FULL JOIN|WHERE|GROUP BY|HAVING|ORDER BY)\b/gi, '\n$1')
+        .replace(/\s+\b(AND|OR)\b(?=(?:[^']*'[^']*')*[^']*$)/gi, '\n  $1');
+    }
+
+    function formatJsCssCode(code) {
+      const src = String(code || '').trim();
+      let out = '', indent = 0, paren = 0, inLineCmt = false, inBlkCmt = false, str = '';
+      for (let i = 0; i < src.length; i++) {
+        const c = src[i], n = src[i + 1];
+        if (inLineCmt) { out += c; if (c === '\n') { inLineCmt = false; out += '  '.repeat(indent); } continue; }
+        if (inBlkCmt) { out += c; if (c === '*' && n === '/') { out += '/'; i++; inBlkCmt = false; } continue; }
+        if (str) { out += c; if (c === '\\' && i + 1 < src.length) { out += src[++i]; } else if (c === str) str = ''; continue; }
+        if (c === '/' && n === '/') { inLineCmt = true; out += '//'; i++; continue; }
+        if (c === '/' && n === '*') { inBlkCmt = true; out += '/*'; i++; continue; }
+        if (c === '"' || c === "'" || c === '`') { str = c; out += c; continue; }
+        if (c === '(') paren++;
+        else if (c === ')') paren = Math.max(0, paren - 1);
+        if (c === '{') {
+          out = out.trimEnd() + ' {\n'; indent++; out += '  '.repeat(indent);
+          while (src[i + 1] === ' ' || src[i + 1] === '\t' || src[i + 1] === '\r' || src[i + 1] === '\n') i++;
+        } else if (c === '}') {
+          indent = Math.max(0, indent - 1);
+          out = out.trimEnd() + '\n' + '  '.repeat(indent) + '}';
+          if (src[i + 1] && src[i + 1] !== ';' && src[i + 1] !== ',' && src[i + 1] !== ')' && src[i + 1] !== '}') {
+            out += '\n' + '  '.repeat(indent);
+          }
+          while (src[i + 1] === ' ' || src[i + 1] === '\t' || src[i + 1] === '\r' || src[i + 1] === '\n') i++;
+        } else if (c === ';' && paren === 0) {
+          out += ';\n' + '  '.repeat(indent);
+          while (src[i + 1] === ' ' || src[i + 1] === '\t' || src[i + 1] === '\r' || src[i + 1] === '\n') i++;
+        } else if (c === '\n') {
+          if (!out.endsWith('\n' + '  '.repeat(indent))) out = out.trimEnd() + '\n' + '  '.repeat(indent);
+          while (src[i + 1] === ' ' || src[i + 1] === '\t') i++;
+        } else {
+          out += c;
+        }
+      }
+      return out.replace(/[ \t]+\n/g, '\n').trim();
+    }
+
+    function formatCode(code, lang = 'auto') {
+      const raw = String(code ?? '');
+      if (!raw.trim()) return raw;
+      const l = normalizeCodeLang(lang, raw);
+      if (l === 'json') return JSON.stringify(JSON.parse(raw), null, 2);
+      if (l === 'xml') return formatXmlCode(raw);
+      if (l === 'sql') return formatSqlCode(raw);
+      if (l === 'js' || l === 'css') return formatJsCssCode(raw);
+      return raw;
+    }
+
+    function attachCodeEditor(ta, opts = {}) {
+      if (!ta || typeof ta !== 'object') return null;
+      if (ta._dvCodeEditor) {
+        if (opts.lang) ta._dvCodeEditor.setLang(opts.lang);
+        ta._dvCodeEditor.sync();
+        return ta._dvCodeEditor;
+      }
+      const ownerDoc = ta.ownerDocument || document;
+      const ownerWin = ownerDoc.defaultView || window;
+      if (!ownerDoc?.createElement || !ownerWin?.getComputedStyle || !ta.parentNode) return null;
+
+      let curLang = opts.lang || 'auto';
+      const cs = ownerWin.getComputedStyle(ta);
+      const wrap = ownerDoc.createElement('div');
+      wrap.className = 'dv-ce-wrap';
+      if (ta.style.display === 'none' || cs.display === 'none') wrap.style.display = 'none';
+      const isFlexFill = ta.style.flex || (cs.flexGrow && cs.flexGrow !== '0') || ta.classList?.contains('dv-code-editor') || ta.classList?.contains('af-adv-xml');
+      if (isFlexFill) {
+        wrap.style.flex = ta.style.flex || `${cs.flexGrow || 1} ${cs.flexShrink || 1} ${cs.flexBasis || '0%'}`;
+        if (cs.minHeight && cs.minHeight !== 'auto') wrap.style.minHeight = cs.minHeight;
+      } else {
+        if (ta.style.height) wrap.style.height = ta.style.height;
+        if (ta.style.minHeight) wrap.style.minHeight = ta.style.minHeight;
+        if (ta.style.maxHeight) wrap.style.maxHeight = ta.style.maxHeight;
+      }
+      wrap.style.borderRadius = cs.borderRadius;
+      wrap.style.borderTopWidth = cs.borderTopWidth;
+      wrap.style.borderRightWidth = cs.borderRightWidth;
+      wrap.style.borderBottomWidth = cs.borderBottomWidth;
+      wrap.style.borderLeftWidth = cs.borderLeftWidth;
+      wrap.style.borderStyle = cs.borderTopStyle === 'none' ? 'none' : cs.borderTopStyle;
+      if (cs.borderTopStyle !== 'none') wrap.style.borderColor = 'var(--border)';
+
+      const pre = ownerDoc.createElement('pre');
+      pre.className = 'dv-ce-backdrop';
+      pre.setAttribute('aria-hidden', 'true');
+      const codeEl = ownerDoc.createElement('code');
+      pre.appendChild(codeEl);
+
+      ta.parentNode.insertBefore(wrap, ta);
+      wrap.appendChild(pre);
+      wrap.appendChild(ta);
+      ta.classList.add('dv-ce-input');
+      ta.dataset.dvCe = '1';
+      ta.setAttribute('spellcheck', 'false');
+
+      function syncMetrics() {
+        const st = ownerWin.getComputedStyle(ta);
+        pre.style.fontFamily = st.fontFamily;
+        pre.style.fontSize = st.fontSize;
+        pre.style.fontWeight = st.fontWeight;
+        pre.style.lineHeight = st.lineHeight;
+        pre.style.letterSpacing = st.letterSpacing;
+        pre.style.tabSize = st.tabSize;
+        pre.style.paddingTop = st.paddingTop;
+        pre.style.paddingRight = st.paddingRight;
+        pre.style.paddingBottom = st.paddingBottom;
+        pre.style.paddingLeft = st.paddingLeft;
+        pre.style.borderWidth = `${st.borderTopWidth} ${st.borderRightWidth} ${st.borderBottomWidth} ${st.borderLeftWidth}`;
+        pre.style.whiteSpace = st.whiteSpace;
+        pre.style.wordBreak = st.wordBreak;
+        pre.style.overflowWrap = st.overflowWrap;
+        pre.style.width = `${ta.clientWidth}px`;
+        pre.style.height = `${ta.clientHeight}px`;
+        pre.scrollTop = ta.scrollTop;
+        pre.scrollLeft = ta.scrollLeft;
+      }
+
+      function sync() {
+        const val = ta.value || '';
+        const padded = val.endsWith('\n') ? val + ' ' : val;
+        codeEl.innerHTML = highlightCode(padded, curLang);
+        syncMetrics();
+      }
+
+      const syncDisplay = () => {
+        const hidden = ta.style.display === 'none';
+        wrap.style.display = hidden ? 'none' : '';
+        if (!hidden) sync();
+      };
+
+      const protoDesc = ownerWin.HTMLTextAreaElement ? Object.getOwnPropertyDescriptor(ownerWin.HTMLTextAreaElement.prototype, 'value') : null;
+      if (protoDesc?.get && protoDesc?.set) {
+        try {
+          Object.defineProperty(ta, 'value', {
+            configurable: true,
+            get() { return protoDesc.get.call(this); },
+            set(v) { protoDesc.set.call(this, v); sync(); }
+          });
+        } catch {}
+      }
+
+      ta.addEventListener('input', sync);
+      ta.addEventListener('change', sync);
+      ta.addEventListener('scroll', () => { pre.scrollTop = ta.scrollTop; pre.scrollLeft = ta.scrollLeft; });
+
+      if (typeof ownerWin.ResizeObserver === 'function') {
+        try { new ownerWin.ResizeObserver(syncMetrics).observe(ta); } catch {}
+      }
+      if (typeof ownerWin.MutationObserver === 'function') {
+        try { new ownerWin.MutationObserver(syncDisplay).observe(ta, { attributes: true, attributeFilter: ['style'] }); } catch {}
+      }
+
+      const api = {
+        sync,
+        setLang(nextLang) { curLang = nextLang || 'auto'; sync(); }
+      };
+      ta._dvCodeEditor = api;
+      sync();
+      return api;
+    }
 
     /* ─── Environment / Runtime Detection ────────────────────── */
     function detectHostRuntime() {
@@ -2796,20 +3168,20 @@
             return key.endsWith('s') ? key + 'es' : key.endsWith('y') ? key.slice(0, -1) + 'ies' : key + 's';
           },
           formatXml(xmlStr) {
-            const doc = new DOMParser().parseFromString(String(xmlStr || '').trim(), 'text/xml');
-            if (doc.querySelector('parsererror')) throw new Error('Invalid XML syntax');
-            let out = '', indent = '';
-            new XMLSerializer().serializeToString(doc).split(/>\s*</).forEach(node => {
-              if (/^\/\w/.test(node)) indent = indent.slice(2);
-              out += `${indent}<${node}>\r\n`;
-              if (/^<?\w[^>]*[^\/]$/.test(node) && !node.startsWith('?')) indent += '  ';
-            });
-            return out.slice(1, out.length - 3);
+            return formatXmlCode(xmlStr);
           },
           ui: {
             empty(msg) { return `<div class="dv-empty">${msg}</div>`; },
             error(msg) { return `<div class="dv-err-banner">❌ ${esc(msg)}</div>`; },
             badge(text, kind = 'info') { return `<span class="dv-badge dv-b-${esc(kind)}">${esc(text)}</span>`; },
+            highlightCode(code, lang = 'auto') { return highlightCode(code, lang); },
+            formatCode(code, lang = 'auto') { return formatCode(code, lang); },
+            renderCode(el, code, lang = 'auto') {
+              if (!el) return;
+              const txt = String(code ?? '');
+              el.innerHTML = highlightCode(txt, lang);
+            },
+            attachCodeEditor(ta, opts = {}) { return attachCodeEditor(ta, opts); },
             bindDragResize(handleEl, opts = {}) {
               const ownerDoc = handleEl?.ownerDocument || doc;
               if (!handleEl || typeof ownerDoc?.addEventListener !== 'function') return;
@@ -2941,7 +3313,8 @@
                 : [...new Set(list.flatMap(r => Object.keys(r || {}).filter(k => !k.startsWith('@odata.') && !k.includes('@OData.Community.') && !k.includes('@Microsoft.Dynamics.CRM.'))))];
               if (!cols.length) {
                 if (opts.rawFallback !== undefined) {
-                  container.innerHTML = `<pre class="dv-code" style="border:none;padding:12px 14px;">${esc(JSON.stringify(opts.rawFallback, null, 2))}</pre>`;
+                  const rawStr = JSON.stringify(opts.rawFallback, null, 2);
+                  container.innerHTML = `<pre class="dv-code" style="border:none;padding:12px 14px;">${highlightCode(rawStr, 'json')}</pre>`;
                 } else {
                   container.innerHTML = dvApi.ui.empty(opts.emptyMessage || 'No displayable columns.');
                 }
@@ -3871,7 +4244,10 @@
       const bodyPrev = document.getElementById('appr-body-preview');
       if (curr.body) {
         bodyWrap.style.display = 'block';
-        bodyPrev.textContent = typeof curr.body === 'string' ? curr.body : JSON.stringify(curr.body, null, 2);
+        const rawBody = typeof curr.body === 'string' ? curr.body : JSON.stringify(curr.body, null, 2);
+        let dispBody = rawBody;
+        try { if (typeof curr.body === 'string' && /^\s*[\[{]/.test(rawBody)) dispBody = JSON.stringify(JSON.parse(rawBody), null, 2); } catch {}
+        bodyPrev.innerHTML = highlightCode(dispBody, 'auto');
       } else {
         bodyWrap.style.display = 'none';
       }
@@ -3944,8 +4320,19 @@
       document.getElementById('nd-status').textContent = `${log.status} ${log.statusText}`;
       document.getElementById('nd-latency').textContent = `${log.latency} ms`;
       document.getElementById('nd-policy').textContent = log.policy || '—';
-      document.getElementById('nd-headers').textContent = Object.keys(log.headers || {}).length ? JSON.stringify(log.headers, null, 2) : 'None';
-      document.getElementById('nd-body').textContent = log.body ? (typeof log.body === 'string' ? log.body : JSON.stringify(log.body, null, 2)) : 'None';
+      const hdrStr = Object.keys(log.headers || {}).length ? JSON.stringify(log.headers, null, 2) : '';
+      const hdrEl = document.getElementById('nd-headers');
+      if (hdrStr) hdrEl.innerHTML = highlightCode(hdrStr, 'json');
+      else hdrEl.textContent = 'None';
+      const bodyStr = log.body ? (typeof log.body === 'string' ? log.body : JSON.stringify(log.body, null, 2)) : '';
+      const bodyEl = document.getElementById('nd-body');
+      if (bodyStr) {
+        let prettyBody = bodyStr;
+        try { if (typeof log.body === 'string' && /^\s*[\[{]/.test(bodyStr)) prettyBody = JSON.stringify(JSON.parse(bodyStr), null, 2); } catch {}
+        bodyEl.innerHTML = highlightCode(prettyBody, 'auto');
+      } else {
+        bodyEl.textContent = 'None';
+      }
     };
 
     function updateNetworkFilterDropdown() {

@@ -10,7 +10,7 @@
   "name": "Solutions Explorer",
   "icon": "📦",
   "category": "Solutions",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "minHostVersion": "2025.11.1",
   "description": "Unified Solutions hub: inspect Solutions, Components, Missing Dependencies, History/ImportJobs, Export ZIP, Managed vs Active Solution Layers, and Delete Blockers."
 }
@@ -427,7 +427,8 @@
           const res = await DV.fetch(`/RetrieveMissingDependencies(SolutionUniqueName=@s)?@s=${encodeURIComponent(`'${sol.uniquename}'`)}`);
           const deps = res.EntityCollection?.Entities || res.value || [];
           if (!deps.length) { body.innerHTML = '<div style="padding:20px;color:#107c10;font-weight:700;">✅ No missing dependencies reported for ' + DV.esc(sol.uniquename) + '.</div>'; return; }
-          body.innerHTML = `<pre class="dv-code">${DV.esc(JSON.stringify(deps, null, 2))}</pre>`;
+          const dStr = JSON.stringify(deps, null, 2);
+          body.innerHTML = `<pre class="dv-code">${DV.ui?.highlightCode ? DV.ui.highlightCode(dStr, 'json') : DV.esc(dStr)}</pre>`;
         }
       } catch (err) {
         body.innerHTML = DV.ui.error(err.message);
@@ -644,7 +645,7 @@
                   <div>${idx === 0 ? DV.ui.badge('Effective Top Layer', 'info') + ' ' : ''}${isActive ? DV.ui.badge('⚠ Active Unmanaged Override', 'warn') : DV.ui.badge('Managed / Base', 'ok')}</div>
                 </div>
                 <div style="font-size:11px;color:var(--text-sec);">Publisher: ${DV.esc(l.msdyn_publishername || '—')} | Name: ${DV.esc(l.msdyn_name || '—')}</div>
-                ${l.msdyn_changes ? `<pre class="dv-code" style="max-height:150px;">${DV.esc(l.msdyn_changes)}</pre>` : ''}
+                ${l.msdyn_changes ? `<pre class="dv-code" style="max-height:150px;">${DV.ui?.highlightCode ? DV.ui.highlightCode(l.msdyn_changes, 'auto') : DV.esc(l.msdyn_changes)}</pre>` : ''}
               </div>`;
             }).join('') + '</div>';
       } else {

@@ -9,7 +9,7 @@
   {
     "id":             "webapi-playground",
     "name":           "OData Web API",
-    "version":        "1.1.0",
+    "version":        "1.1.1",
     "description":    "Execute GET, POST, PATCH, PUT, and DELETE Dataverse OData Web API requests with custom headers, JSON body editor, @odata.nextLink paging, sortable/resizable grid, JS/C# code snippets, and CSV/JSON export.",
     "icon":           "🌐",
     "category":       "Query",
@@ -117,7 +117,7 @@
     window.addEventListener('message', e => {
       if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
       const { type, payload } = e.data;
-      if (type === 'CONTEXT_INIT') { context = payload; onContextReady(); }
+      if (type === 'CONTEXT_INIT') { context = payload; DV.ui?.attachCodeEditor?.(document.getElementById('odata-headers'), { lang: 'json' }); DV.ui?.attachCodeEditor?.(document.getElementById('odata-body'), { lang: 'json' }); onContextReady(); }
       if (type === 'TOOL_LAUNCH' && payload?.odataPath) applyLaunchOData(payload);
     });
 
@@ -227,7 +227,8 @@
       if (!lastRawJson) { container.innerHTML = DV.ui.empty('No results yet. Execute an OData Web API request to inspect data.'); return; }
       if (activeView === 'json') {
         document.getElementById('res-count-badge').textContent = `${lastRows.length} rows`;
-        container.innerHTML = `<pre class="dv-code" style="border:none;border-radius:0;padding:12px 14px;">${DV.esc(JSON.stringify(lastRawJson, null, 2))}</pre>`;
+        const jStr = JSON.stringify(lastRawJson, null, 2);
+        container.innerHTML = `<pre class="dv-code" style="border:none;border-radius:0;padding:12px 14px;">${DV.ui?.highlightCode ? DV.ui.highlightCode(jStr, 'json') : DV.esc(jStr)}</pre>`;
         return;
       }
 
@@ -252,7 +253,8 @@
       const csMethod = method === 'GET' ? 'HttpMethod.Get' : method === 'POST' ? 'HttpMethod.Post' : method === 'DELETE' ? 'HttpMethod.Delete' : `HttpMethod.Patch`;
       const csSnippet = `// 2. C# HttpClient (.NET)\nusing var req = new HttpRequestMessage(${csMethod}, "${baseUrl}${relPath}");\nreq.Headers.Add("OData-MaxVersion", "4.0");\nreq.Headers.Add("OData-Version", "4.0");\nreq.Headers.Add("Prefer", "odata.include-annotations=\\"*\\"");${hasBody ? `\nreq.Content = new StringContent(${JSON.stringify(body)}, Encoding.UTF8, "application/json");` : ''}\nusing var resp = await httpClient.SendAsync(req);\nvar json = await resp.Content.ReadAsStringAsync();`;
 
-      container.innerHTML = `<pre class="dv-code" style="border:none;padding:12px 14px;">${DV.esc(jsSnippet + '\n\n' + csSnippet)}</pre>`;
+      const snStr = jsSnippet + '\n\n' + csSnippet;
+      container.innerHTML = `<pre class="dv-code" style="border:none;padding:12px 14px;">${DV.ui?.highlightCode ? DV.ui.highlightCode(snStr, 'js') : DV.esc(snStr)}</pre>`;
     }
 
     function addHistory(label, data) {
@@ -298,7 +300,7 @@
     document.getElementById('btn-format').addEventListener('click', () => {
       ['odata-body', 'odata-headers'].forEach(id => {
         const el = document.getElementById(id);
-        try { if (el.value.trim()) el.value = JSON.stringify(JSON.parse(el.value), null, 2); } catch { DV.notify(`Invalid JSON in ${id}`, 'warning'); }
+        try { if (el.value.trim()) el.value = DV.ui?.formatCode ? DV.ui.formatCode(el.value, 'json') : JSON.stringify(JSON.parse(el.value), null, 2); } catch { DV.notify(`Invalid JSON in ${id}`, 'warning'); }
       });
     });
 

@@ -9,7 +9,7 @@
   {
     "id":             "ribbon-inspector",
     "name":           "Command Bar & Ribbon",
-    "version":        "1.0.0",
+    "version":        "1.0.1",
     "description":    "Inspect Modern Command Bar buttons (appactions Power Fx & JavaScript) and Classic RibbonDiffXml diffs (ribbondiffs) per table.",
     "icon":           "🎀",
     "category":       "Extensibility",
@@ -260,7 +260,10 @@
         if (!item) return;
         document.getElementById('md-title').textContent = `⚡ ${item.label} (${item.entity})`;
         document.getElementById('md-meta').textContent = `${item.location} · ${item.eventType}`;
-        document.getElementById('md-body').textContent = JSON.stringify(item.raw, null, 2);
+        const jStr = JSON.stringify(item.raw, null, 2);
+        const mb = document.getElementById('md-body');
+        if (DV.ui?.highlightCode) mb.innerHTML = DV.ui.highlightCode(jStr, 'json');
+        else mb.textContent = jStr;
         document.getElementById('detail-modal').classList.add('open');
       }));
 
@@ -279,7 +282,9 @@
         if (!item) return;
         document.getElementById('md-title').textContent = `📜 ${item.diffId}`;
         document.getElementById('md-meta').textContent = `${item.entity} · ${item.diffType} · ${item.tabId}`;
-        document.getElementById('md-body').textContent = item.rdx || '(empty XML)';
+        const mb = document.getElementById('md-body');
+        if (DV.ui?.highlightCode && item.rdx) mb.innerHTML = DV.ui.highlightCode(item.rdx, 'xml');
+        else mb.textContent = item.rdx || '(empty XML)';
         document.getElementById('detail-modal').classList.add('open');
       }));
     }

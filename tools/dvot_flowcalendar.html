@@ -12,7 +12,7 @@
   {
     "id":             "flow-calendar",
     "name":           "Flow Calendar",
-    "version":        "1.0.1",
+    "version":        "1.0.2",
     "description":    "Visualise Power Automate cloud flow run history across a 7-day hourly timeline with response headers inspection.",
     "icon":           "📅",
     "category":       "Flow",
@@ -1166,7 +1166,10 @@
         errSec.style.display = 'none';
       }
 
-      document.getElementById('modal-raw-json').textContent = JSON.stringify(run.raw, null, 2);
+      const rStr = JSON.stringify(run.raw, null, 2);
+      const rEl = document.getElementById('modal-raw-json');
+      if (DV.ui?.highlightCode) rEl.innerHTML = DV.ui.highlightCode(rStr, 'json');
+      else rEl.textContent = rStr;
 
       // Cloud Flow Run Navigation Link
       const flowRunUrl = getFlowRunUrl(run);

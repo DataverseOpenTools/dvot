@@ -10,7 +10,7 @@
   "name": "Flow Schedules & Connections",
   "icon": "⏰",
   "category": "Flow",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "minHostVersion": "2025.11.1",
   "description": "List Scheduled Cloud Flows by Solution with recurrence timelines and audit Connection References, dependent Cloud Flows, and disconnected references."
 }
@@ -1225,7 +1225,10 @@
         <strong>Trigger:</strong> <code>${DV.esc(f.triggerName)}</code> &nbsp;|&nbsp;
         <strong>Start:</strong> <code>${DV.esc(f.startTime || 'Not set')}</code>${f.endTime ? ` &nbsp;|&nbsp; <strong>End:</strong> <code>${DV.esc(f.endTime)}</code>` : ''}
       `;
-      document.getElementById('md-json').textContent = JSON.stringify(f.recurrence, null, 2);
+      const jStr = JSON.stringify(f.recurrence, null, 2);
+      const jEl = document.getElementById('md-json');
+      if (DV.ui?.highlightCode) jEl.innerHTML = DV.ui.highlightCode(jStr, 'json');
+      else jEl.textContent = jStr;
       document.getElementById('md-open-pa').href = getFlowUrl(f.id);
       document.getElementById('md-copy-id').onclick = () => {
         navigator.clipboard?.writeText(f.id).then(() => DV.notify('Copied Flow ID', 'success'));

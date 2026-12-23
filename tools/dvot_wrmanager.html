@@ -10,7 +10,7 @@
   "name": "Web Resources",
   "icon": "🗂️",
   "category": "Extensibility",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "minHostVersion": "2025.11.1",
   "description": "Browse Web Resources in a virtual folder tree, edit inline or upload, preview images/SVGs, diff, publish, and full-text / regex search across JS, HTML, CSS, XML, and ResX."
 }
@@ -256,6 +256,7 @@
           <button class="dv-seg-btn" data-tab="preview">Preview</button>
           <button class="dv-seg-btn" data-tab="diff">Diff vs Server</button>
         </div>
+        <button class="dv-btn dv-btn-sm" id="manager_btn-format" title="Format current Web Resource">✨ Format</button>
       </div>
 
       <div class="wrm-editor-wrap" id="manager_editor-dropzone">
@@ -636,7 +637,7 @@
     };
     void _escapeId;
   })();
-  window.__dvRegisterSub("manager", "manager_", ["btn-new","btn-upload-file","file-replace-input","btn-save","btn-save-publish","btn-add-sol","btn-download","btn-delete","btn-sample","btn-refresh","f-solution","f-type","f-scope","f-search","btn-expand-all","btn-collapse-all","st-count","st-dirty","wr-tree","meta-bar","m-type","m-name","m-scope","m-displayname","m-desc","view-tabs","editor-dropzone","empty-editor","code-editor","image-preview","diff-view","tel-pill","tel-msg","editor-stats","create-modal","cm-close","new-name","new-displayname","new-type","new-solution","new-desc","new-file-input","cm-cancel","cm-create","sol-modal","sm-close","sm-solution","sm-cancel","sm-confirm","del-modal","del-msg","dm-cancel","dm-confirm"], function (window, document) {
+  window.__dvRegisterSub("manager", "manager_", ["btn-new","btn-upload-file","file-replace-input","btn-save","btn-save-publish","btn-add-sol","btn-download","btn-delete","btn-sample","btn-refresh","f-solution","f-type","f-scope","f-search","btn-expand-all","btn-collapse-all","st-count","st-dirty","wr-tree","meta-bar","m-type","m-name","m-scope","m-displayname","m-desc","view-tabs","btn-format","editor-dropzone","empty-editor","code-editor","image-preview","diff-view","tel-pill","tel-msg","editor-stats","create-modal","cm-close","new-name","new-displayname","new-type","new-solution","new-desc","new-file-input","cm-cancel","cm-create","sol-modal","sm-close","sm-solution","sm-cancel","sm-confirm","del-modal","del-msg","dm-cancel","dm-confirm"], function (window, document) {
 
     'use strict';
 
@@ -1034,9 +1035,11 @@
       diffEl.style.display = 'none';
 
       if (activeTab === 'edit' && ti.isText) {
+        const langByType = { 1: 'html', 2: 'css', 3: 'js', 4: 'xml', 9: 'xml', 11: 'xml', 12: 'xml' };
         editorEl.style.display = 'block';
         editorEl.readOnly = readOnly;
         editorEl.value = working.text;
+        DV.ui?.attachCodeEditor?.(editorEl, { lang: langByType[wr.type] || 'auto' });
         updateEditorStats(working.text, working.base64);
       } else if (activeTab === 'preview') {
         prevEl.style.display = 'flex';
@@ -1271,6 +1274,17 @@
     document.getElementById('m-displayname').addEventListener('input', markDraftChanged);
     document.getElementById('m-desc').addEventListener('input', markDraftChanged);
 
+    document.getElementById('btn-format').addEventListener('click', () => {
+      const wr = webResources.find(x => x.id === selectedId);
+      if (!wr || !TYPE_INFO[wr.type]?.isText || activeTab !== 'edit' || editorEl.readOnly) return;
+      const langByType = { 1: 'html', 2: 'css', 3: 'js', 4: 'xml', 9: 'xml', 11: 'xml', 12: 'xml' };
+      try {
+        editorEl.value = DV.ui?.formatCode ? DV.ui.formatCode(editorEl.value, langByType[wr.type] || 'auto') : editorEl.value;
+        markDraftChanged();
+      } catch (e) {
+        DV.notify(`Cannot format ${TYPE_INFO[wr.type]?.label || 'file'}: ${e.message}`, 'warning');
+      }
+    });
     document.getElementById('btn-save').addEventListener('click', () => saveCurrent(false));
     document.getElementById('btn-save-publish').addEventListener('click', () => saveCurrent(true));
     document.getElementById('btn-refresh').addEventListener('click', loadOrgWebResources);

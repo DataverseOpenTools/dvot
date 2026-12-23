@@ -8,7 +8,7 @@
   {
     "id":             "advanced-find",
     "name":           "Advanced Find",
-    "version":        "3.2.2",
+    "version":        "3.2.3",
     "description":    "Classic OOTB-style Advanced Find for Dataverse: grouped command ribbon, tabular filter grid with inline Select row, vertical AND/OR brackets, horizontal Edit Columns + Configure Sorting designer, System/Personal Views, clickable Results grid, and toggleable FetchXML/SQL drawer.",
     "icon":           "🔎",
     "category":       "Query",
@@ -2890,7 +2890,7 @@
     window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
     window.addEventListener('message', e => {
       if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
-      if (e.data.type === 'CONTEXT_INIT') onContextReady(e.data.payload);
+      if (e.data.type === 'CONTEXT_INIT') { DV.ui?.attachCodeEditor?.($('xml-output'), { lang: 'xml' }); onContextReady(e.data.payload); }
       if (e.data.type === 'TOOL_LAUNCH' && e.data.payload?.fetchXml) parseXmlToBuilder(e.data.payload.fetchXml, null);
     });
   </script>

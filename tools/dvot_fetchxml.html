@@ -9,7 +9,7 @@
   {
     "id":             "fetchxml-playground",
     "name":           "FetchXML Runner",
-    "version":        "1.3.0",
+    "version":        "1.3.1",
     "description":    "Execute FetchXML queries (with paging-cookie pagination, aggregates, $batch fallback, sortable/resizable grid, XML formatting, JS/Xrm snippets, and CSV/JSON export).",
     "icon":           "🔍",
     "category":       "Query",
@@ -94,7 +94,7 @@
     window.addEventListener('message', e => {
       if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
       const { type, payload } = e.data;
-      if (type === 'CONTEXT_INIT') { context = payload; onContextReady(); }
+      if (type === 'CONTEXT_INIT') { context = payload; DV.ui?.attachCodeEditor?.(document.getElementById('fetchxml-input'), { lang: 'xml' }); onContextReady(); }
       if (type === 'TOOL_LAUNCH' && payload?.fetchXml) applyLaunchFetchXml(payload.fetchXml);
     });
 
@@ -263,7 +263,8 @@
       if (!lastRawJson) { container.innerHTML = DV.ui.empty('No results yet. Execute a FetchXML query to inspect data.'); return; }
       if (activeView === 'json') {
         document.getElementById('res-count-badge').textContent = `${lastRows.length} rows`;
-        container.innerHTML = `<pre class="dv-code" style="border:none;border-radius:0;padding:12px 14px;">${DV.esc(JSON.stringify(lastRawJson, null, 2))}</pre>`;
+        const jStr = JSON.stringify(lastRawJson, null, 2);
+        container.innerHTML = `<pre class="dv-code" style="border:none;border-radius:0;padding:12px 14px;">${DV.ui?.highlightCode ? DV.ui.highlightCode(jStr, 'json') : DV.esc(jStr)}</pre>`;
         return;
       }
 
@@ -282,7 +283,7 @@
       const entity = new DOMParser().parseFromString(xml, 'text/xml').querySelector('entity')?.getAttribute('name') || 'account';
       const entitySet = entityMap.get(entity.toLowerCase())?.entitySetName || (entity + 's');
       const snippet = `// 1. JavaScript Fetch API\nconst fetchXml = ${JSON.stringify(xml)};\nconst res = await fetch(\`${baseUrl}/${entitySet}?fetchXml=\${encodeURIComponent(fetchXml)}\`, {\n  headers: { "OData-MaxVersion": "4.0", "OData-Version": "4.0", "Accept": "application/json", "Prefer": "odata.include-annotations=\\"*\\"" }\n});\nconst data = await res.json();\n\n// 2. Xrm.WebApi (Form / Web Resource JS)\nconst result = await Xrm.WebApi.retrieveMultipleRecords("${entity}", "?fetchXml=" + encodeURIComponent(fetchXml));\n\n// 3. C# (Dataverse ServiceClient)\nvar fetchXmlCs = ${JSON.stringify(xml)};\nvar ec = serviceClient.RetrieveMultiple(new FetchExpression(fetchXmlCs));`;
-      container.innerHTML = `<pre class="dv-code" style="border:none;padding:12px 14px;">${DV.esc(snippet)}</pre>`;
+      container.innerHTML = `<pre class="dv-code" style="border:none;padding:12px 14px;">${DV.ui?.highlightCode ? DV.ui.highlightCode(snippet, 'js') : DV.esc(snippet)}</pre>`;
     }
 
     function addHistory(label, data) {
@@ -320,15 +321,11 @@
 
     document.getElementById('btn-format').addEventListener('click', () => {
       const el = document.getElementById('fetchxml-input');
-      const doc = new DOMParser().parseFromString(el.value.trim(), 'text/xml');
-      if (doc.querySelector('parsererror')) { DV.notify('Invalid XML cannot be formatted', 'warning'); return; }
-      let formatted = '', indent = '';
-      new XMLSerializer().serializeToString(doc).split(/>\s*</).forEach(node => {
-        if (node.match(/^\/\w/)) indent = indent.substring(2);
-        formatted += indent + '<' + node + '>\r\n';
-        if (node.match(/^<?\w[^>]*[^\/]$/) && !node.startsWith('?')) indent += '  ';
-      });
-      el.value = formatted.substring(1, formatted.length - 3);
+      try {
+        el.value = DV.ui?.formatCode ? DV.ui.formatCode(el.value, 'xml') : DV.formatXml(el.value);
+      } catch {
+        DV.notify('Invalid XML cannot be formatted', 'warning');
+      }
     });
 
     document.getElementById('btn-save').addEventListener('click', () => {

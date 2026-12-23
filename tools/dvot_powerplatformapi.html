@@ -9,7 +9,7 @@
   {
     "id":             "powerplatform-api",
     "name":           "Power Platform API",
-    "version":        "1.1.0",
+    "version":        "1.1.1",
     "description":    "Test modern Microsoft Power Platform REST API endpoints (api.powerplatform.com) using a pasted Bearer token (e.g. pac auth token): cloudFlows, flowRuns, flowActions, Environments, Connections, Governance, AppManagement, sortable/resizable grid, and Licensing.",
     "icon":           "☁️",
     "category":       "Query",
@@ -807,7 +807,8 @@
         return;
       }
       if (S.activeView === 'json') {
-        box.innerHTML = `<pre class="dv-code${S.lastStatus >= 400 ? ' err' : ''}" style="border:none;border-radius:0;padding:12px 14px;">${DV.esc(JSON.stringify(S.rawJson, null, 2))}</pre>`;
+        const jStr = JSON.stringify(S.rawJson, null, 2);
+        box.innerHTML = `<pre class="dv-code${S.lastStatus >= 400 ? ' err' : ''}" style="border:none;border-radius:0;padding:12px 14px;">${DV.ui?.highlightCode && S.lastStatus < 400 ? DV.ui.highlightCode(jStr, 'json') : DV.esc(jStr)}</pre>`;
         return;
       }
 
@@ -834,7 +835,8 @@
 
       const jsSnippet = `// 3. JavaScript fetch\nconst res = await fetch("${resolved}", {\n  method: "${method}",\n  headers: { Authorization: "Bearer <YOUR_PP_TOKEN>", Accept: "application/json"${hasBody ? ', "Content-Type": "application/json"' : ''} }${hasBody ? `,\n  body: ${JSON.stringify(body)}` : ''}\n});\nconst data = await res.json();`;
 
-      box.innerHTML = `<pre class="dv-code" style="border:none;border-radius:0;padding:12px 14px;">${DV.esc(curlSnippet + '\n\n' + psSnippet + '\n\n' + jsSnippet)}</pre>`;
+      const hl = (code, lang) => DV.ui?.highlightCode ? DV.ui.highlightCode(code, lang) : DV.esc(code);
+      box.innerHTML = `<pre class="dv-code" style="border:none;border-radius:0;padding:12px 14px;">${hl(curlSnippet, 'shell')}\n\n${hl(psSnippet, 'shell')}\n\n${hl(jsSnippet, 'js')}</pre>`;
     }
 
     async function loadPickerList(kind) {
@@ -896,7 +898,7 @@
       $('btn-format').addEventListener('click', () => {
         ['req-headers', 'req-body'].forEach(id => {
           const el = $(id);
-          try { if (el.value.trim()) el.value = JSON.stringify(JSON.parse(el.value), null, 2); }
+          try { if (el.value.trim()) el.value = DV.ui?.formatCode ? DV.ui.formatCode(el.value, 'json') : JSON.stringify(JSON.parse(el.value), null, 2); }
           catch { DV.notify(`Invalid JSON in ${id}`, 'warning'); }
         });
       });
@@ -943,6 +945,8 @@
     window.addEventListener('message', e => {
       if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
       if (e.data.type === 'CONTEXT_INIT') {
+        DV.ui?.attachCodeEditor?.($('req-headers'), { lang: 'json' });
+        DV.ui?.attachCodeEditor?.($('req-body'), { lang: 'json' });
         S.context = e.data.payload;
         S.store = window.DV?.store?.('powerplatform-api') || null;
         S.history = S.store?.get('history', []) || [];

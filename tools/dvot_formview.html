@@ -9,7 +9,7 @@
   {
     "id":             "form-view",
     "name":           "Form & View XML",
-    "version":        "1.0.0",
+    "version":        "1.0.1",
     "description":    "Audit FormXML JavaScript libraries, OnLoad/OnSave/OnChange handlers, tabs & fields, plus SavedQuery view layouts and FetchXML.",
     "icon":           "📋",
     "category":       "Metadata",
@@ -163,7 +163,7 @@
               ${controls.map(c => `<tr><td><code>${DV.esc(c.id)}</code></td><td><code>${DV.esc(c.field)}</code></td><td>${c.disabled ? '🔒 Yes' : 'No'}</td></tr>`).join('')}
             </tbody></table>
           </div></div>
-          <div class="dv-card"><div class="dv-card-hdr">Raw FormXML</div><div class="dv-card-body"><pre class="dv-code" style="max-height:240px;">${DV.esc(selected.formxml || '')}</pre></div></div>`;
+          <div class="dv-card"><div class="dv-card-hdr">Raw FormXML</div><div class="dv-card-body"><pre class="dv-code" style="max-height:240px;">${DV.ui?.highlightCode ? DV.ui.highlightCode(selected.formxml || '', 'xml') : DV.esc(selected.formxml || '')}</pre></div></div>`;
       } else {
         document.getElementById('sel-sub').textContent = `SavedQuery ID: ${selected.savedqueryid}`;
         document.getElementById('btn-open-fetchxml').style.display = selected.fetchxml ? 'inline-flex' : 'none';
@@ -175,7 +175,7 @@
               ${cols.map((c, i) => `<tr><td>${i + 1}</td><td><code>${DV.esc(c.name)}</code></td><td>${DV.esc(c.width)}</td></tr>`).join('')}
             </tbody></table>
           </div></div>
-          <div class="dv-card"><div class="dv-card-hdr">View FetchXML</div><div class="dv-card-body"><pre class="dv-code" style="max-height:240px;">${DV.esc(selected.fetchxml || '(none)')}</pre></div></div>`;
+          <div class="dv-card"><div class="dv-card-hdr">View FetchXML</div><div class="dv-card-body"><pre class="dv-code" style="max-height:240px;">${DV.ui?.highlightCode && selected.fetchxml ? DV.ui.highlightCode(selected.fetchxml, 'xml') : DV.esc(selected.fetchxml || '(none)')}</pre></div></div>`;
       }
     }
 

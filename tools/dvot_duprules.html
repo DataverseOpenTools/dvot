@@ -9,7 +9,7 @@
   {
     "id":             "dup-rules",
     "name":           "Duplicate Rules Auditor",
-    "version":        "1.0.0",
+    "version":        "1.0.1",
     "description":    "Inspect all Dataverse Duplicate Detection Rules, match conditions, operator parameters, case-sensitivity, and test records via RetrieveDuplicates.",
     "icon":           "👯",
     "category":       "Data",
@@ -256,8 +256,9 @@
         const reqBody = encodeURIComponent(JSON.stringify({ '@odata.type': `Microsoft.Dynamics.CRM.${currentRule.baseEntity}`, ...rec }));
         const res = await DV.fetch(`/RetrieveDuplicates(BusinessEntity=@b,MatchingEntityName='${encodeURIComponent(currentRule.matchEntity)}',PagingInfo=@p)?@b=${reqBody}&@p=${encodeURIComponent(JSON.stringify({ PageNumber: 1, Count: 25 }))}`);
         const dups = res.value || [];
+        const dStr = JSON.stringify(dups, null, 2);
         out.innerHTML = dups.length
-          ? `<pre class="dv-code">${DV.esc(JSON.stringify(dups, null, 2))}</pre>`
+          ? `<pre class="dv-code">${DV.ui?.highlightCode ? DV.ui.highlightCode(dStr, 'json') : DV.esc(dStr)}</pre>`
           : '<div style="padding:12px;color:var(--ok-color);">✅ No duplicate records detected for this record.</div>';
       } catch (err) {
         out.innerHTML = `<div style="padding:12px;color:var(--err-color);">${DV.esc(err.message)}</div>`;

@@ -10,7 +10,7 @@
   "name": "Record Inspector & Audit",
   "icon": "🔎",
   "category": "Data",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "minHostVersion": "2025.11.1",
   "description": "Inspect and edit all fields (including hidden attributes) on any record by URL or GUID, and browse field-level RetrieveRecordChangeHistory audit diffs."
 }
@@ -633,7 +633,8 @@
           </div>`;
 
         if (!keys.length) {
-          $('right-pane').innerHTML = headerInfo + `<pre class="dv-code">${DV.esc(JSON.stringify(detail || auditRow, null, 2))}</pre>`;
+          const jStr = JSON.stringify(detail || auditRow, null, 2);
+          $('right-pane').innerHTML = headerInfo + `<pre class="dv-code">${DV.ui?.highlightCode ? DV.ui.highlightCode(jStr, 'json') : DV.esc(jStr)}</pre>`;
         } else {
           $('right-pane').innerHTML = headerInfo + `
             <table class="dv-table">

@@ -8,7 +8,7 @@
   {
     "id":             "custom-api",
     "name":           "Custom API & Action Runner",
-    "version":        "1.0.0",
+    "version":        "1.0.1",
     "description":    "Browse Custom APIs (with Request Parameters, Response Properties & linked Plugin Types) and Classic Actions, auto-build inputs, execute GET/POST requests, and copy snippets.",
     "icon":           "🧰",
     "category":       "Extensibility",
@@ -201,6 +201,7 @@
       };
       $('api-detail').querySelectorAll('.ca-param-inp').forEach(inp => inp.addEventListener('input', syncPayload));
       syncPayload();
+      DV.ui?.attachCodeEditor?.($('txt-payload'), { lang: 'json' });
 
       const buildPath = () => {
         if (api.binding === 0) return `/${api.uniquename}`;
@@ -230,7 +231,9 @@
           } else {
             res = await DV.fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: bodyText || '{}' });
           }
-          $('pre-response').textContent = JSON.stringify(res, null, 2);
+          const jStr = JSON.stringify(res, null, 2);
+          if (DV.ui?.highlightCode) $('pre-response').innerHTML = DV.ui.highlightCode(jStr, 'json');
+          else $('pre-response').textContent = jStr;
           DV.notify(`${api.uniquename} succeeded.`, 'success');
         } catch (err) {
           $('pre-response').textContent = `ERROR: ${err.message}`;

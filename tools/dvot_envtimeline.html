@@ -12,7 +12,7 @@
   {
     "id":             "env-timeline",
     "name":           "Environment Timeline",
-    "version":        "1.0.3",
+    "version":        "1.0.4",
     "description":    "Unified chronological event timeline across Dataverse & Power Automate: Audits, Plugin Traces, Flow Runs (+ opt-in live Running flows via api.powerplatform.com), System Jobs, Solution Operations, and Sync Logs.",
     "icon":           "🕒",
     "category":       "Diagnostics",
@@ -2001,7 +2001,8 @@
       }
 
       // 4. Fallback: Generic JSON
-      container.innerHTML = `<pre class="dv-code">${esc(JSON.stringify(detail, null, 2))}</pre>`;
+      const jStr = JSON.stringify(detail, null, 2);
+      container.innerHTML = `<pre class="dv-code">${DV.ui?.highlightCode ? DV.ui.highlightCode(jStr, 'json') : esc(jStr)}</pre>`;
     }
 
     const ASYNC_OP_TYPES = {
@@ -2862,7 +2863,10 @@
       }
 
       // Raw json
-      document.getElementById('md-raw-json').textContent = JSON.stringify(ev.raw, null, 2);
+      const rawJsonEl = document.getElementById('md-raw-json');
+      const rawJsonStr = JSON.stringify(ev.raw, null, 2);
+      if (DV.ui?.highlightCode) rawJsonEl.innerHTML = DV.ui.highlightCode(rawJsonStr, 'json');
+      else rawJsonEl.textContent = rawJsonStr;
 
       // Audited Record Quick-Open Section
       const recNavSec = document.getElementById('md-audit-record-nav');

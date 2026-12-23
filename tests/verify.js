@@ -2254,6 +2254,71 @@ const recentTools = [
     console.log('PASS: 29 real tools (10 native multi-tab), _tab routing, collapsible sidebar, Recents, and Task Launchpad verified');
   }
 
+  // 23. Shared code highlighter, prettifier & overlay editor SDK checks
+  {
+    const hlHostScript = hostHtml.match(/<script(?![^>]*type="application\/json")[^>]*>([\s\S]*?)<\/script>/gi).slice(-1)[0]
+      .replace(/^<script[^>]*>/i, '').replace(/<\/script>$/i, '');
+    const hCtx = vm.createContext({
+      console, Math, Date, Map, Set, Promise, URLSearchParams, Blob, Response,
+      DecompressionStream, CompressionStream, TextEncoder, Uint8Array,
+      atob: s => Buffer.from(s, 'base64').toString('binary'),
+      btoa: s => Buffer.from(s, 'binary').toString('base64'),
+      URL: { createObjectURL: () => 'blob:h', revokeObjectURL() {} },
+      setTimeout: () => 1, clearTimeout() {},
+      location: { origin: 'https://org.crm.dynamics.com', protocol: 'https:', hostname: 'org.crm.dynamics.com', search: '' },
+      DOMParser: class {
+        parseFromString(str) {
+          if (String(str).includes('INVALID')) return { querySelector: () => ({}) };
+          return { querySelector: () => null, _raw: str };
+        }
+      },
+      XMLSerializer: class { serializeToString(d) { return d._raw || '<fetch/>'; } },
+      document: {
+        title: 'DVOT',
+        documentElement: new FakeEl('html'),
+        body: new FakeEl('body'),
+        getElementById: () => new FakeEl(),
+        createElement: () => new FakeEl(),
+        querySelectorAll: () => [],
+        querySelector: () => null,
+        addEventListener() {}
+      },
+      navigator: { clipboard: { writeText: async () => {} } },
+      addEventListener() {},
+      assert
+    });
+    hCtx.window = hCtx;
+    vm.runInContext(hlHostScript.replace(/\binit\(\);\s*$/, ''), hCtx);
+    const hlRes = vm.runInContext(`(() => {
+      const jsonHl = highlightCode('{"name":"<img src=x onerror=1>","count":42,"ok":true}', 'json');
+      const xmlHl = highlightCode('<fetch top="5"><!-- note --><entity name="account"/></fetch>', 'xml');
+      const sqlHl = highlightCode("SELECT TOP 10 [name] FROM account WHERE name = 'SELECT'", 'sql');
+      const jsHl = highlightCode('const x = await fetch("/api"); // comment', 'js');
+      const cssHl = highlightCode('@media screen { .a { color: #ff0000; --v: 10px; } }', 'css');
+      const shHl = highlightCode('# test\\n$token = (pac auth token)\\ncurl -X GET "$URL"', 'shell');
+      const autoJson = highlightCode('{"a":1}', 'auto');
+      const huge = highlightCode('{"a":"' + 'x'.repeat(150010) + '"}', 'json');
+      const fmtJson = formatCode('{"a":1,"b":[2,3]}', 'json');
+      const fmtSql = formatCode("SELECT a, b FROM account WHERE a = 'x, y' AND b = 1", 'sql');
+      const fmtJs = formatCode('function f(){const a="x;y";return a;}', 'js');
+      return { jsonHl, xmlHl, sqlHl, jsHl, cssHl, shHl, autoJson, huge, fmtJson, fmtSql, fmtJs };
+    })()`, hCtx);
+    assert(hlRes.jsonHl.includes('class="hl-key"') && hlRes.jsonHl.includes('class="hl-num"') && hlRes.jsonHl.includes('class="hl-bool"'), 'JSON highlight missing token classes');
+    assert(!hlRes.jsonHl.includes('<img') && hlRes.jsonHl.includes('&lt;img'), 'Highlighter must HTML-escape untrusted content');
+    assert(hlRes.xmlHl.includes('class="hl-tag"') && hlRes.xmlHl.includes('class="hl-attr"') && hlRes.xmlHl.includes('class="hl-cmt"'), 'XML highlight missing token classes');
+    assert(hlRes.sqlHl.includes('class="hl-kw"') && hlRes.sqlHl.includes('class="hl-str"') && hlRes.sqlHl.includes('class="hl-attr"'), 'SQL highlight missing token classes');
+    assert(hlRes.jsHl.includes('class="hl-kw"') && hlRes.jsHl.includes('class="hl-fn"') && hlRes.jsHl.includes('class="hl-cmt"'), 'JS highlight missing token classes');
+    assert(hlRes.cssHl.includes('class="hl-kw"') && hlRes.cssHl.includes('class="hl-num"') && hlRes.cssHl.includes('class="hl-var"'), 'CSS highlight missing token classes');
+    assert(hlRes.shHl.includes('class="hl-cmt"') && hlRes.shHl.includes('class="hl-kw"') && hlRes.shHl.includes('class="hl-var"'), 'Shell highlight missing token classes');
+    assert(hlRes.autoJson.includes('class="hl-key"'), 'auto language detection should detect JSON');
+    assert(!hlRes.huge.includes('<span class="hl-'), 'Payloads > 150KB must skip span wrapping for perf');
+    assert(hlRes.fmtJson.includes('\n  "a": 1'), 'formatCode JSON should indent cleanly');
+    assert(hlRes.fmtSql.includes("'x, y'") && hlRes.fmtSql.includes('\nFROM account'), 'formatCode SQL must preserve string literals');
+    assert(hlRes.fmtJs.includes('"x;y"') && hlRes.fmtJs.includes('{\n  const'), 'formatCode JS must preserve string literals while indenting');
+    assert(hostHtml.includes('--hl-kw:') && hostHtml.includes('.dv-ce-backdrop') && hostHtml.includes('attachCodeEditor('), 'Host missing shared highlighter CSS or SDK hooks');
+    console.log('PASS: Shared code highlighter (JSON/XML/SQL/JS/CSS/Shell/auto), XSS safety, >150KB guard, and prettifier verified');
+  }
+
   function reqHttpOn(port, method, p, hdrs = {}) {
     return new Promise((resolve, reject) => {
       const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: hdrs }, res => {

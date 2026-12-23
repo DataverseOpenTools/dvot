@@ -9,7 +9,7 @@
   {
     "id":             "flow-codeview",
     "name":           "Flow CodeView Reader",
-    "version":        "1.0.1",
+    "version":        "1.0.2",
     "description":    "Decode Cloud Flow clientdata or Peek-Code JSON into a readable action tree by resolving OptionSet integer codes to labels and GUIDs to actual Dataverse record names.",
     "icon":           "🧬",
     "category":       "Flow",
@@ -224,6 +224,7 @@
     window.addEventListener('message', e => {
       if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
       if (e.data.type === 'CONTEXT_INIT') {
+        DV.ui?.attachCodeEditor?.(document.getElementById('json-input'), { lang: 'json' });
         context = e.data.payload;
         initMetadataAndFlows();
       }
@@ -1233,7 +1234,7 @@
           const prettyJson = JSON.stringify(rawVal, null, 2);
           return `<div class="expr-box">
             <div class="expr-human">${highlightReadableExpr(humanCond)}</div>
-            <details class="expr-raw-toggle"><summary>Show raw condition JSON</summary><pre>${DV.esc(prettyJson)}</pre></details>
+            <details class="expr-raw-toggle"><summary>Show raw condition JSON</summary><pre>${DV.ui?.highlightCode ? DV.ui.highlightCode(prettyJson, 'json') : DV.esc(prettyJson)}</pre></details>
           </div>`;
         }
         const exprToks = [];
@@ -1648,7 +1649,7 @@
     });
     document.getElementById('btn-format').addEventListener('click', () => {
       const inp = document.getElementById('json-input');
-      try { inp.value = JSON.stringify(JSON.parse(inp.value), null, 2); }
+      try { inp.value = DV.ui?.formatCode ? DV.ui.formatCode(inp.value, 'json') : JSON.stringify(JSON.parse(inp.value), null, 2); }
       catch (e) { DV.notify(`Invalid JSON: ${e.message}`, 'error'); }
     });
     document.getElementById('btn-copy-md').addEventListener('click', () => {
