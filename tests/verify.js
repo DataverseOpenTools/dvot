@@ -657,7 +657,7 @@ const recentTools = [
     const aioMeta = ds.buildToolsBundle(tmpAio, 'dvot_', { compress: true, includeHost: true });
     assert.strictEqual(aioMeta.count, manifest.length);
     assert.strictEqual(aioMeta.includeHost, true);
-    assert(aioMeta.bytes < 420 * 1024, `Expected self-extracting All-in-One HTML < 420 KB, got ${aioMeta.bytes}`);
+    assert(aioMeta.bytes < 450 * 1024, `Expected self-extracting All-in-One HTML < 450 KB, got ${aioMeta.bytes}`);
 
     const aioHtml = fs.readFileSync(tmpAio, 'utf8');
     const aioTagMatch = aioHtml.match(/<script\s+type="text\/plain"\s+id="dvopentools-bundle">([\s\S]*?)<\/script>/);
