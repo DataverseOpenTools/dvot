@@ -1032,7 +1032,7 @@
       </div>
       <div id="conn-pane-direct">
         <div class="proxy-err-box" id="direct-file-warn" style="margin-top:0;margin-bottom:12px;">
-          <strong>Unavailable on <code>file://</code>:</strong> Browsers send <code>Origin: null</code> from local files, which Dataverse CORS rejects. Open the hosted HTTPS page (<a href="https://dataverseopentools.github.io/dvot/dvot_host.html" target="_blank" rel="noopener noreferrer">dataverseopentools.github.io/dvot/</a>) or switch to <strong>Local Proxy (Pro-Code)</strong>.
+          <strong>Unavailable on <code>file://</code>:</strong> Browsers send <code>Origin: null</code> from local files, which Dataverse CORS rejects. Open the hosted HTTPS page (<a href="https://dataverseopentools.github.io/dvot/" target="_blank" rel="noopener noreferrer">dataverseopentools.github.io/dvot/</a>) or switch to <strong>Local Proxy (Pro-Code)</strong>.
         </div>
         <div class="form-row" style="margin-bottom:10px;">
           <label>Bearer Token (In-Memory Only)</label>
@@ -1048,21 +1048,10 @@
           <input type="url" id="direct-env-input" placeholder="Auto-detected from JWT (or enter https://yourorg.crm.dynamics.com)">
           <div class="form-hint">Automatically populated from your token's <code>aud</code> claim (only override if your token uses a GUID audience).</div>
         </div>
-        <div class="resolve-steps">
-          <strong>1. Get an org-scoped token</strong> <em>(<a href="https://shell.azure.com" target="_blank" rel="noopener noreferrer">Azure Cloud Shell</a> in browser, Azure CLI, or Az PowerShell)</em>:
-          <div class="cli-copy-row">
-            <code id="direct-az-cmd">az account get-access-token --resource https://yourorg.crm.dynamics.com --query accessToken -o tsv</code>
-            <button type="button" class="btn-mini" id="direct-az-copy">Copy</button>
-          </div>
-          <div class="cli-copy-row" style="margin-bottom:6px;">
-            <code id="direct-ps-cmd">(Get-AzAccessToken -ResourceUrl https://yourorg.crm.dynamics.com).Token</code>
-            <button type="button" class="btn-mini" id="direct-ps-copy">Copy</button>
-          </div>
-          <strong>2. Notes:</strong> Standard Web API calls work directly over HTTPS (~60m token lifetime). Cross-user <code>MSCRMCallerID</code> impersonation or Conditional Access blocks require the <strong>Local Proxy (Pro-Code)</strong> tab.
-          <div class="modal-doc-links">
-            <a href="https://dataverseopentools.github.io/setup/#hosted-direct" target="_blank" rel="noopener noreferrer">How to grab a Bearer Token &rarr;</a>
-            <a href="https://dataverseopentools.github.io/setup/#troubleshooting" target="_blank" rel="noopener noreferrer">CORS &amp; 401 Troubleshooting &rarr;</a>
-          </div>
+        <div class="modal-doc-links" style="margin-top:4px;">
+          <a href="https://shell.azure.com" target="_blank" rel="noopener noreferrer">Azure Cloud Shell &rarr;</a>
+          <a href="https://dataverseopentools.github.io/setup/#hosted-direct" target="_blank" rel="noopener noreferrer">How to grab a Bearer Token &rarr;</a>
+          <a href="https://dataverseopentools.github.io/setup/#troubleshooting" target="_blank" rel="noopener noreferrer">CORS &amp; 401 Troubleshooting &rarr;</a>
         </div>
       </div>
       <div id="conn-pane-proxy" style="display:none;">
@@ -4721,11 +4710,6 @@
         badge.className = `jwt-badge${info.level ? ' ' + info.level : ''}`;
         badge.textContent = info.summary || '';
       }
-      const displayOrg = envUrl || S.cfg.directEnvUrl || 'https://yourorg.crm.dynamics.com';
-      const azCmd = document.getElementById('direct-az-cmd');
-      const psCmd = document.getElementById('direct-ps-cmd');
-      if (azCmd) azCmd.textContent = `az account get-access-token --resource ${displayOrg} --query accessToken -o tsv`;
-      if (psCmd) psCmd.textContent = `(Get-AzAccessToken -ResourceUrl ${displayOrg}).Token`;
     }
 
     async function copyBtnCommand(btn, text) {
@@ -5130,12 +5114,6 @@
       const el = document.getElementById('direct-token-input');
       if (el) el.type = (el.type === 'password') ? 'text' : 'password';
     });
-    document.getElementById('direct-az-copy')?.addEventListener('click', e => {
-      copyBtnCommand(e.currentTarget, document.getElementById('direct-az-cmd')?.textContent || '');
-    });
-    document.getElementById('direct-ps-copy')?.addEventListener('click', e => {
-      copyBtnCommand(e.currentTarget, document.getElementById('direct-ps-cmd')?.textContent || '');
-    });
     document.getElementById('auth-direct-env')?.addEventListener('input', () => updateAuthJwtStatus(false));
     document.getElementById('auth-direct-token')?.addEventListener('input', () => updateAuthJwtStatus(true));
     document.getElementById('auth-direct-token')?.addEventListener('keydown', e => {
@@ -5424,7 +5402,8 @@
       }
 
       // Outside Power Platform without an active connection (no Direct token or Proxy URL):
-      // Load embedded All-in-One or ./tools/manifest.json preview, restore/launch requested tool, and prompt Connection modal.
+      // Load embedded All-in-One or ./tools/manifest.json preview and restore/launch requested tool;
+      // open Connect modal only when the user clicks a Connect button.
       if (S.isExternalMode && !getApiBaseUrl()) {
         S.ctx = {
           environmentUrl: location.origin, apiVersion: S.cfg.apiVersion,
@@ -5439,8 +5418,6 @@
           S.pendingLaunchToolId = '';
           await openTool(targetTool);
           toast('Previewing tools — click "🔑 Connect" in the header to connect to Dataverse.', 'info', 6000);
-        } else {
-          openProxyModal();
         }
         renderNetworkLogs();
         return;
