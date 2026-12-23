@@ -10,7 +10,7 @@
   "name": "Views & User Settings",
   "icon": "🔭",
   "category": "Configuration",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "minHostVersion": "2025.11.1",
   "description": "Discover, run FetchXML + LayoutXML, edit, share, reassign, clone, or promote Personal Views/Charts/Dashboards to System Views, and bulk-update User Settings."
 }
@@ -43,6 +43,8 @@
       grid-template-columns: minmax(360px, 43%) minmax(0, 1fr);
       gap: 12px;
       align-items: start; }
+#dv-panel-views .pv-split.list-collapsed { grid-template-columns: minmax(0, 1fr); }
+#dv-panel-views .pv-split.list-collapsed .pv-list-pane { display: none; }
 @media (max-width: 1080px) {
 #dv-panel-views .pv-split { grid-template-columns: 1fr; }
 }
@@ -300,9 +302,9 @@
   </div>
 
   <!-- Master-Detail Split -->
-  <div class="pv-split">
+  <div class="pv-split" id="views_pv-split">
     <!-- Left List Pane -->
-    <div class="pv-panel">
+    <div class="pv-panel pv-list-pane">
       <div class="pv-panel-head">
         <span style="font-size:12px; font-weight:700;" id="views_list-summary">0 items shown</span>
         <span style="font-size:11px; color:var(--dv-muted);" id="views_list-tip">Click a row to inspect or run</span>
@@ -336,6 +338,7 @@
           <button class="pv-tab" data-tab="actions">🛠️ Actions</button>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;" id="views_detail-quick-btns">
+          <button type="button" class="dv-btn dv-btn-sm" id="views_btn-toggle-list" title="Expand/collapse left list pane">⤢ Expand</button>
           <button class="dv-btn dv-btn-sm dv-btn-primary" id="views_btn-run-view" disabled>▶ Run View</button>
           <button class="dv-btn dv-btn-sm" id="views_btn-open-fetchxml" disabled title="Open this view's FetchXML in FetchXML Runner">🔍 Open in FetchXML</button>
           <button class="dv-btn dv-btn-sm dv-btn-danger" id="views_btn-delete-one" disabled>🗑️ Delete</button>
@@ -935,7 +938,7 @@
     };
     void _escapeId;
   })();
-  window.__dvRegisterSub("views", "views_", ["hdr-scope-badge","hdr-count-badge","btn-sample","btn-export-list","btn-load","sel-scope","sel-target-user","lbl-conc","sel-concurrency","type-tabs","cnt-view","cnt-chart","cnt-dashboard","txt-search","sel-entity","sel-owner","sel-state","scan-progress","scan-progress-text","scan-progress-fill","btn-stop-scan","bulk-bar","bulk-count","btn-clear-sel","btn-bulk-share","btn-bulk-reassign","btn-bulk-activate","btn-bulk-deactivate","btn-bulk-delete","list-summary","list-tip","tbl-items","chk-all","tbody-items","detail-panel","detail-tabs","cnt-shares","detail-quick-btns","btn-run-view","btn-open-fetchxml","btn-delete-one","detail-empty","detail-content","det-name","det-entity","det-owner","det-state-mod","btn-copy-id","det-id","det-shared-via-wrap","det-seen-via","tab-run","sel-run-as","sel-page-size","txt-filter-rows","btn-export-rows-csv","btn-export-rows-json","run-status","run-results-wrap","tbl-results","thead-results","tbody-results","run-pager","run-page-info","btn-prev-page","btn-next-page","tab-xml","edit-name","edit-state","edit-desc","wrap-xml-1","lbl-xml-1","btn-fmt-xml-1","btn-copy-xml-1","edit-xml-1","wrap-xml-2","lbl-xml-2","btn-fmt-xml-2","btn-copy-xml-2","edit-xml-2","btn-save-xml","tab-share","btn-refresh-shares","tbl-shares","tbody-shares","share-principal-type","share-principal-filter","share-principal-select","btn-preset-read","btn-preset-rw","btn-preset-full","share-perm-boxes","btn-grant-share","tab-actions","reassign-type","reassign-target","btn-reassign-one","clone-name","clone-user-filter","clone-users-box","btn-clone-users","card-promote","promote-entity-lbl","promote-name","promote-qtype","promote-solution","promote-desc","chk-promote-publish","btn-promote-sys","pv-modal-backdrop","pv-modal-title","pv-modal-close","pv-modal-body","pv-modal-cancel","pv-modal-confirm"], function (window, document) {
+  window.__dvRegisterSub("views", "views_", ["pv-split","btn-toggle-list","hdr-scope-badge","hdr-count-badge","btn-sample","btn-export-list","btn-load","sel-scope","sel-target-user","lbl-conc","sel-concurrency","type-tabs","cnt-view","cnt-chart","cnt-dashboard","txt-search","sel-entity","sel-owner","sel-state","scan-progress","scan-progress-text","scan-progress-fill","btn-stop-scan","bulk-bar","bulk-count","btn-clear-sel","btn-bulk-share","btn-bulk-reassign","btn-bulk-activate","btn-bulk-deactivate","btn-bulk-delete","list-summary","list-tip","tbl-items","chk-all","tbody-items","detail-panel","detail-tabs","cnt-shares","detail-quick-btns","btn-run-view","btn-open-fetchxml","btn-delete-one","detail-empty","detail-content","det-name","det-entity","det-owner","det-state-mod","btn-copy-id","det-id","det-shared-via-wrap","det-seen-via","tab-run","sel-run-as","sel-page-size","txt-filter-rows","btn-export-rows-csv","btn-export-rows-json","run-status","run-results-wrap","tbl-results","thead-results","tbody-results","run-pager","run-page-info","btn-prev-page","btn-next-page","tab-xml","edit-name","edit-state","edit-desc","wrap-xml-1","lbl-xml-1","btn-fmt-xml-1","btn-copy-xml-1","edit-xml-1","wrap-xml-2","lbl-xml-2","btn-fmt-xml-2","btn-copy-xml-2","edit-xml-2","btn-save-xml","tab-share","btn-refresh-shares","tbl-shares","tbody-shares","share-principal-type","share-principal-filter","share-principal-select","btn-preset-read","btn-preset-rw","btn-preset-full","share-perm-boxes","btn-grant-share","tab-actions","reassign-type","reassign-target","btn-reassign-one","clone-name","clone-user-filter","clone-users-box","btn-clone-users","card-promote","promote-entity-lbl","promote-name","promote-qtype","promote-solution","promote-desc","chk-promote-publish","btn-promote-sys","pv-modal-backdrop","pv-modal-title","pv-modal-close","pv-modal-body","pv-modal-cancel","pv-modal-confirm"], function (window, document) {
 
   (function () {
     'use strict';
@@ -2493,6 +2496,10 @@
       });
       $('btn-copy-xml-1').addEventListener('click', () => DV.copyText($('edit-xml-1').value, 'Copied XML'));
       $('btn-copy-xml-2').addEventListener('click', () => DV.copyText($('edit-xml-2').value, 'Copied XML'));
+      $('btn-toggle-list').addEventListener('click', () => {
+        const collapsed = $('pv-split').classList.toggle('list-collapsed');
+        $('btn-toggle-list').textContent = collapsed ? '⤡ Split' : '⤢ Expand';
+      });
       $('btn-save-xml').addEventListener('click', () => {
         saveXmlChanges().catch(err => DV.notify(err.message || String(err), 'error', 5000));
       });

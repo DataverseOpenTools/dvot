@@ -9,7 +9,7 @@
   {
     "id":             "flow-codeview",
     "name":           "Flow CodeView Reader",
-    "version":        "1.0.2",
+    "version":        "1.0.3",
     "description":    "Decode Cloud Flow clientdata or Peek-Code JSON into a readable action tree by resolving OptionSet integer codes to labels and GUIDs to actual Dataverse record names.",
     "icon":           "🧬",
     "category":       "Flow",
@@ -23,6 +23,8 @@
       display: grid; grid-template-columns: 380px 1fr; gap: 0;
       flex: 1; min-height: 0; overflow: hidden;
     }
+    .cv-split.input-collapsed { grid-template-columns: minmax(0, 1fr); }
+    .cv-split.input-collapsed .cv-left { display: none; }
     .cv-left {
       border-right: 1px solid var(--border); display: flex; flex-direction: column;
       background: var(--bg-card); min-height: 0;
@@ -157,6 +159,7 @@
     <span>GUIDs → Records: <strong id="st-recs" style="color:var(--accent,#0078d4)">0</strong></span>
     <span>Tables Touched: <strong id="st-tables">0</strong></span>
     <div class="dv-spacer"></div>
+    <button type="button" class="dv-btn dv-btn-sm" id="btn-toggle-input" title="Show/hide JSON input pane">◧ JSON</button>
     <div class="dv-seg-group" role="tablist">
       <button type="button" class="dv-seg-btn active" data-tab="tree">🪜 Decoded Flow Tree</button>
       <button type="button" class="dv-seg-btn" data-tab="annotated">📝 Annotated JSON</button>
@@ -164,7 +167,7 @@
     </div>
   </div>
 
-  <div class="cv-split">
+  <div class="cv-split" id="cv-split">
     <section class="cv-left">
       <div class="cv-panel-head">
         <span>CodeView JSON (Flow <code>clientdata</code> or Peek Code)</span>
@@ -1638,6 +1641,10 @@
       document.getElementById('tab-tokens').style.display = tab === 'tokens' ? 'block' : 'none';
     }
 
+    document.getElementById('btn-toggle-input').addEventListener('click', () => {
+      const collapsed = document.getElementById('cv-split').classList.toggle('input-collapsed');
+      document.getElementById('btn-toggle-input').textContent = collapsed ? '◧ Show JSON' : '◧ JSON';
+    });
     document.querySelectorAll('.dv-seg-btn[data-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
     document.getElementById('btn-decode').addEventListener('click', () => {
       if (isSampleMode && context) isSampleMode = false;

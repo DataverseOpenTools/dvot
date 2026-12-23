@@ -2317,10 +2317,13 @@ const recentTools = [
     assert(hlRes.fmtJs.includes('"x;y"') && hlRes.fmtJs.includes('{\n  const'), 'formatCode JS must preserve string literals while indenting');
     assert(hostHtml.includes('--hl-kw:') && hostHtml.includes('.dv-ce-backdrop') && hostHtml.includes('attachCodeEditor('), 'Host missing shared highlighter CSS or SDK hooks');
     assert(hostHtml.includes('.dv-split-handle') && hostHtml.includes('initSplitPane('), 'Host missing shared split-pane CSS or SDK hook');
-    for (const fn of ['dvot_sql.html', 'dvot_fetchxml.html', 'dvot_webapi.html']) {
+    for (const fn of ['dvot_sql.html', 'dvot_fetchxml.html', 'dvot_webapi.html', 'dvot_powerplatformapi.html', 'dvot_bulkops.html']) {
       const th = fs.readFileSync(path.join(TOOLS_DIR, fn), 'utf8');
       assert(th.includes('btn-expand-query') && th.includes('btn-expand-results') && th.includes('initSplitPane'), `${fn} missing expandable pane controls`);
     }
+    assert(fs.readFileSync(path.join(TOOLS_DIR, 'dvot_wrmanager.html'), 'utf8').includes('btn-toggle-tree'), 'dvot_wrmanager.html missing tree collapse toggle');
+    assert(fs.readFileSync(path.join(TOOLS_DIR, 'dvot_flowcodeview.html'), 'utf8').includes('btn-toggle-input'), 'dvot_flowcodeview.html missing JSON pane collapse toggle');
+    assert(fs.readFileSync(path.join(TOOLS_DIR, 'dvot_personalviews.html'), 'utf8').includes('btn-toggle-list'), 'dvot_personalviews.html missing list pane collapse toggle');
     console.log('PASS: Shared code highlighter (JSON/XML/SQL/JS/CSS/Shell/auto), XSS safety, >150KB guard, prettifier, and split-pane controls verified');
   }
 

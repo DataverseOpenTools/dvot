@@ -9,7 +9,7 @@
   {
     "id":             "powerplatform-api",
     "name":           "Power Platform API",
-    "version":        "1.1.1",
+    "version":        "1.1.2",
     "description":    "Test modern Microsoft Power Platform REST API endpoints (api.powerplatform.com) using a pasted Bearer token (e.g. pac auth token): cloudFlows, flowRuns, flowActions, Environments, Connections, Governance, AppManagement, sortable/resizable grid, and Licensing.",
     "icon":           "☁️",
     "category":       "Query",
@@ -120,7 +120,7 @@
     </aside>
 
     <main class="dv-pane-right">
-      <div class="pp-editor-pane">
+      <div class="pp-editor-pane" id="pp-editor-pane">
         <div class="dv-strip" style="gap:8px;">
           <select id="req-method" style="width:94px;font-weight:700;">
             <option value="GET">GET</option>
@@ -131,6 +131,7 @@
           </select>
           <span style="font-size:11px;color:var(--text-sec);font-family:var(--dv-mono);white-space:nowrap;">https://api.powerplatform.com</span>
           <input type="text" id="req-path" class="pp-mono" style="flex:1;min-width:220px;" value="/powerautomate/environments/{environmentId}/cloudFlows?api-version=2024-10-01">
+          <button type="button" class="dv-btn dv-btn-sm" id="btn-expand-query" title="Expand Request pane">⤢ Expand</button>
         </div>
         <div class="pp-hint-note" id="ep-doc-bar" style="display:none;">
           <span id="ep-doc-text"></span>
@@ -155,7 +156,7 @@
         </div>
       </div>
 
-      <div class="dv-toolbar" style="padding:6px 14px;">
+      <div class="dv-toolbar" id="results-toolbar" style="padding:6px 14px;">
         <div class="dv-seg-group" id="view-btns">
           <button type="button" class="dv-seg-btn active" data-view="table">Table</button>
           <button type="button" class="dv-seg-btn" data-view="json">Raw JSON</button>
@@ -171,6 +172,7 @@
         <div class="dv-spacer"></div>
         <button type="button" class="dv-btn dv-btn-sm" id="btn-copy-json" disabled>📋 Copy JSON</button>
         <button type="button" class="dv-btn dv-btn-sm" id="btn-export-csv" disabled>📥 CSV</button>
+        <button type="button" class="dv-btn dv-btn-sm" id="btn-expand-results" title="Expand Results pane">⤢ Expand</button>
       </div>
 
       <div class="dv-scroll" id="results-body">
@@ -723,6 +725,7 @@
     }
 
     async function executeRequest(isNextPage = false) {
+      if (S.splitCtrl?.getMode?.() === 'top') S.splitCtrl.setMode('split');
       const btn = $('btn-run');
       btn.disabled = true;
       btn.textContent = '⏳ Running…';
@@ -949,6 +952,12 @@
         DV.ui?.attachCodeEditor?.($('req-body'), { lang: 'json' });
         S.context = e.data.payload;
         S.store = window.DV?.store?.('powerplatform-api') || null;
+        S.splitCtrl = DV.ui?.initSplitPane?.($('pp-editor-pane'), $('results-body'), {
+          store: S.store,
+          bottomHideEls: [$('results-toolbar')],
+          topExpandBtn: $('btn-expand-query'),
+          bottomExpandBtn: $('btn-expand-results')
+        }) || null;
         S.history = S.store?.get('history', []) || [];
         renderHistoryDropdown();
         selectEndpoint('pa-list-flows');

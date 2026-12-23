@@ -10,7 +10,7 @@
   "name": "Web Resources",
   "icon": "🗂️",
   "category": "Extensibility",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "minHostVersion": "2025.11.1",
   "description": "Browse Web Resources in a virtual folder tree, edit inline or upload, preview images/SVGs, diff, publish, and full-text / regex search across JS, HTML, CSS, XML, and ResX."
 }
@@ -43,6 +43,8 @@
       grid-template-columns: 330px 1fr;
       min-height: 0;
       overflow: hidden; }
+#dv-panel-manager .wrm-layout.tree-collapsed { grid-template-columns: minmax(0, 1fr); }
+#dv-panel-manager .wrm-layout.tree-collapsed .wrm-left { display: none; }
 #dv-panel-manager .wrm-left { display: flex;
       flex-direction: column;
       border-right: 1px solid var(--border);
@@ -190,6 +192,7 @@
 
   <div class="dv-toolbar">
     <strong>🗂️ Web Resource Manager</strong>
+    <button type="button" class="dv-btn dv-btn-sm" id="manager_btn-toggle-tree" title="Show/hide Web Resource folder tree">◧ Tree</button>
     <button class="dv-btn dv-btn-primary" id="manager_btn-new" disabled>➕ New</button>
     <button class="dv-btn" id="manager_btn-upload-file" disabled>📤 Upload Local File</button>
     <input type="file" id="manager_file-replace-input" style="display:none;">
@@ -203,7 +206,7 @@
     <button class="dv-btn" id="manager_btn-refresh" disabled>↻ Reload</button>
   </div>
 
-  <div class="wrm-layout">
+  <div class="wrm-layout" id="manager_wrm-layout">
     <aside class="wrm-left">
       <div class="wrm-filters">
         <div class="wrm-filter-row">
@@ -637,7 +640,7 @@
     };
     void _escapeId;
   })();
-  window.__dvRegisterSub("manager", "manager_", ["btn-new","btn-upload-file","file-replace-input","btn-save","btn-save-publish","btn-add-sol","btn-download","btn-delete","btn-sample","btn-refresh","f-solution","f-type","f-scope","f-search","btn-expand-all","btn-collapse-all","st-count","st-dirty","wr-tree","meta-bar","m-type","m-name","m-scope","m-displayname","m-desc","view-tabs","btn-format","editor-dropzone","empty-editor","code-editor","image-preview","diff-view","tel-pill","tel-msg","editor-stats","create-modal","cm-close","new-name","new-displayname","new-type","new-solution","new-desc","new-file-input","cm-cancel","cm-create","sol-modal","sm-close","sm-solution","sm-cancel","sm-confirm","del-modal","del-msg","dm-cancel","dm-confirm"], function (window, document) {
+  window.__dvRegisterSub("manager", "manager_", ["btn-toggle-tree","wrm-layout","btn-new","btn-upload-file","file-replace-input","btn-save","btn-save-publish","btn-add-sol","btn-download","btn-delete","btn-sample","btn-refresh","f-solution","f-type","f-scope","f-search","btn-expand-all","btn-collapse-all","st-count","st-dirty","wr-tree","meta-bar","m-type","m-name","m-scope","m-displayname","m-desc","view-tabs","btn-format","editor-dropzone","empty-editor","code-editor","image-preview","diff-view","tel-pill","tel-msg","editor-stats","create-modal","cm-close","new-name","new-displayname","new-type","new-solution","new-desc","new-file-input","cm-cancel","cm-create","sol-modal","sm-close","sm-solution","sm-cancel","sm-confirm","del-modal","del-msg","dm-cancel","dm-confirm"], function (window, document) {
 
     'use strict';
 
@@ -1244,6 +1247,10 @@
     document.getElementById('btn-expand-all').addEventListener('click', () => {
       collectAllFolderPaths(buildFolderTree(getFilteredWebResources())).forEach(p => expandedFolders.add(p));
       renderTree();
+    });
+    document.getElementById('btn-toggle-tree').addEventListener('click', () => {
+      const collapsed = document.getElementById('wrm-layout').classList.toggle('tree-collapsed');
+      document.getElementById('btn-toggle-tree').textContent = collapsed ? '◧ Show Tree' : '◧ Tree';
     });
     document.getElementById('btn-collapse-all').addEventListener('click', () => {
       expandedFolders.clear();

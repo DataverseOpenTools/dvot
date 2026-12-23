@@ -9,7 +9,7 @@
   {
     "id":             "bulk-ops",
     "name":           "Bulk Operations",
-    "version":        "1.0.1",
+    "version":        "1.0.2",
     "description":    "Preview records with FetchXML and execute throttled bulk PATCH, state activation/deactivation, or DELETE operations safely under Host Security Gateway.",
     "icon":           "♻️",
     "category":       "Data",
@@ -36,9 +36,13 @@
     <button class="dv-btn" id="btn-stop" style="display:none;color:var(--err-color);">⏹ Stop</button>
   </div>
 
-  <div class="bo-grid">
+  <div class="bo-grid" id="bo-grid">
     <div class="bo-col">
-      <div class="dv-strip" style="font-weight:700;">FetchXML Target Query (Max 250 per batch)</div>
+      <div class="dv-strip" style="font-weight:700;">
+        FetchXML Target Query (Max 250 per batch)
+        <div class="dv-spacer"></div>
+        <button type="button" class="dv-btn dv-btn-sm" id="btn-expand-query" title="Expand Query &amp; Payload pane">⤢ Expand</button>
+      </div>
       <textarea id="fetch-input" style="flex:1;border:none;border-radius:0;resize:none;background:var(--code-bg);font-family:monospace;padding:10px 14px;" spellcheck="false"><fetch top="25">
   <entity name="account">
     <attribute name="accountid" />
@@ -80,10 +84,11 @@
     </div>
   </div>
 
-  <div class="dv-strip">
+  <div class="dv-strip" id="preview-strip">
     <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="chk-all" checked> Select All (<span id="sel-cnt">0</span>)</label>
     <div class="dv-spacer"></div>
     <span id="exec-stats" style="font-size:11px;color:var(--text-sec);">—</span>
+    <button type="button" class="dv-btn dv-btn-sm" id="btn-expand-results" title="Expand Preview Results pane">⤢ Expand</button>
   </div>
 
   <div class="dv-scroll" id="preview-wrap">
@@ -101,7 +106,7 @@
     'use strict';
 
     const HOST_ORIGIN = window.location.origin;
-    let entityMap = new Map(), rows = [], targetEntity = null, stopFlag = false;
+    let entityMap = new Map(), rows = [], targetEntity = null, stopFlag = false, splitCtrl = null;
 
     window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
     window.addEventListener('message', e => {
@@ -114,6 +119,12 @@
     });
 
     async function initTool(ctx) {
+      splitCtrl = DV.ui?.initSplitPane?.(document.getElementById('bo-grid'), document.getElementById('preview-wrap'), {
+        store: DV.store?.('bulk-ops'),
+        bottomHideEls: [document.getElementById('preview-strip')],
+        topExpandBtn: document.getElementById('btn-expand-query'),
+        bottomExpandBtn: document.getElementById('btn-expand-results')
+      }) || null;
       if (ctx?.launchData?.fetchXml) {
         document.getElementById('fetch-input').value = ctx.launchData.fetchXml;
       }
@@ -127,6 +138,7 @@
     }
 
     async function previewQuery() {
+      if (splitCtrl?.getMode?.() === 'top') splitCtrl.setMode('split');
       const xml = document.getElementById('fetch-input').value.trim();
       const doc = new DOMParser().parseFromString(xml, 'text/xml');
       if (doc.querySelector('parsererror')) { DV.notify('Invalid FetchXML', 'error'); return; }
