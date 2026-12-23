@@ -17,7 +17,7 @@
       --sidebar-text:   #c8cdd8;
       --sidebar-hover:  rgba(255,255,255,0.08);
       --sidebar-active: rgba(0,120,212,0.18);
-      --sidebar-width:  220px;
+      --sidebar-width:  244px;
       --sidebar-rail-width: 46px;
       --main-bg:        #f4f4f4;
       --tab-bar-bg:     #e4e4e4;
@@ -185,11 +185,18 @@
     .sb-scroll-cue:hover { color: #fff; }
 
     .cat-label {
-      padding: 10px 12px 3px;
+      padding: 9px 10px 4px 12px;
       font-size: 10px; font-weight: 700; text-transform: uppercase;
-      letter-spacing: .8px; color: rgba(255,255,255,0.28);
+      letter-spacing: .8px; color: rgba(255,255,255,0.42);
       white-space: nowrap; overflow: hidden; position: relative;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      cursor: pointer; user-select: none; border-radius: 4px; margin: 2px 4px 0;
     }
+    .cat-label:hover { color: rgba(255,255,255,0.78); background: rgba(255,255,255,0.04); }
+    .cat-label.static { cursor: default; color: rgba(255,255,255,0.52); }
+    .cat-label.static:hover { background: none; color: rgba(255,255,255,0.52); }
+    .cat-chev { font-size: 10px; opacity: .75; margin-right: 2px; }
+    .cat-cnt { font-size: 9.5px; opacity: .55; font-weight: 600; margin-left: auto; }
     .tool-item {
       display: flex; align-items: center; gap: 7px;
       padding: 7px 10px 7px 12px;
@@ -273,7 +280,9 @@
     .sidebar.collapsed:not(:hover):not(:focus-within) .sb-search { opacity: 0; pointer-events: none; padding-left: 0; padding-right: 0; }
     .sidebar.collapsed:not(:hover):not(:focus-within) .sb-search-ico { display: flex; }
     .sidebar.collapsed:not(:hover):not(:focus-within) .sb-clear { display: none; }
-    .sidebar.collapsed:not(:hover):not(:focus-within) .cat-label { color: transparent; padding-left: 0; padding-right: 0; }
+    .sidebar.collapsed:not(:hover):not(:focus-within) .cat-label { color: transparent; padding-left: 0; padding-right: 0; margin: 4px 0; }
+    .sidebar.collapsed:not(:hover):not(:focus-within) .cat-chev,
+    .sidebar.collapsed:not(:hover):not(:focus-within) .cat-cnt { display: none; }
     .sidebar.collapsed:not(:hover):not(:focus-within) .cat-label::after {
       content: ''; position: absolute; left: 13px; right: 13px; top: 55%; height: 1px; background: rgba(255,255,255,0.12);
     }
@@ -304,11 +313,19 @@
     }
     .tab-bar::-webkit-scrollbar { height: 3px; }
     .tab-bar::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 2px; }
+    .home-tab-btn {
+      width: 38px; flex-shrink: 0; border: none; border-right: 1px solid var(--border);
+      background: var(--tab-bar-bg); color: var(--text-secondary); cursor: pointer;
+      font-size: 14px; display: flex; align-items: center; justify-content: center;
+      transition: background .1s, color .1s;
+    }
+    .home-tab-btn:hover { background: var(--tab-hover-bg); color: var(--text-primary); }
+    .home-tab-btn.active { background: var(--tab-active-bg); color: var(--accent); border-top: 2px solid var(--accent); }
 
     .tab {
       display: flex; align-items: center; gap: 6px;
       padding: 0 10px 0 12px;
-      min-width: 110px; max-width: 190px;
+      min-width: 110px; max-width: 230px;
       cursor: pointer;
       border-right: 1px solid var(--border);
       background: var(--tab-bar-bg);
@@ -372,26 +389,74 @@
 
     /* Iframe container */
     .frames {
-      flex: 1; min-height: 0; position: relative; overflow: hidden; background: #fff;
+      flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--main-bg);
     }
     .tool-frame {
       position: absolute; inset: 0;
       width: 100%; height: 100%;
-      border: none; display: none;
+      border: none; display: none; background: #fff;
     }
     .tool-frame.active { display: block; }
+    .suite-pane {
+      position: absolute; inset: 0; display: none; flex-direction: column; min-height: 0; background: var(--main-bg);
+    }
+    .suite-pane.active { display: flex; }
+    .suite-bar {
+      height: 33px; flex-shrink: 0; display: flex; align-items: stretch; gap: 2px;
+      padding: 0 10px; background: var(--tab-bar-bg); border-bottom: 1px solid var(--border);
+      overflow-x: auto; overflow-y: hidden;
+    }
+    .suite-tab {
+      border: none; background: transparent; color: var(--text-secondary);
+      padding: 0 12px; font-size: 12px; font-weight: 500; font-family: inherit;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      border-bottom: 2px solid transparent; white-space: nowrap; flex-shrink: 0;
+    }
+    .suite-tab:hover { color: var(--text-primary); background: var(--tab-hover-bg); }
+    .suite-tab.active { color: var(--accent); font-weight: 600; border-bottom-color: var(--accent); background: var(--tab-active-bg); }
+    .suite-frames { flex: 1; min-height: 0; position: relative; }
 
-    /* Empty state */
+    /* Home Launchpad (empty state & Home button) */
     .empty {
       position: absolute; inset: 0;
       display: flex; flex-direction: column;
-      align-items: center; justify-content: center;
-      gap: 14px; color: var(--text-secondary);
-      pointer-events: none;
+      align-items: center; justify-content: flex-start;
+      padding: 28px 24px 36px; overflow-y: auto;
+      gap: 18px; color: var(--text-secondary);
+      background: var(--main-bg);
     }
-    .empty .e-icon { font-size: 52px; opacity: .7; }
-    .empty h2 { font-size: 20px; font-weight: 600; color: var(--text-primary); }
-    .empty p { font-size: 13px; max-width: 300px; text-align: center; line-height: 1.65; }
+    .lp-wrap { width: 100%; max-width: 980px; display: flex; flex-direction: column; gap: 20px; }
+    .lp-hero {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;
+      padding-bottom: 14px; border-bottom: 1px solid var(--border);
+    }
+    .lp-hero h2 { font-size: 20px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+    .lp-hero p { font-size: 12.5px; color: var(--text-secondary); }
+    .lp-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .lp-sec-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: var(--text-secondary); margin-bottom: 9px; }
+    .lp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .lp-chip {
+      display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 7px;
+      border: 1px solid var(--border); background: var(--modal-bg); color: var(--text-primary);
+      font-size: 12.5px; font-weight: 500; cursor: pointer; font-family: inherit;
+      transition: border-color .12s, background .12s, transform .1s;
+    }
+    .lp-chip:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .lp-chip small { color: var(--text-secondary); font-size: 10.5px; font-weight: 400; }
+    .lp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+    .lp-card {
+      background: var(--modal-bg); border: 1px solid var(--border); border-radius: 9px;
+      padding: 14px 15px; display: flex; flex-direction: column; gap: 9px;
+    }
+    .lp-card-hdr { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 700; color: var(--text-primary); }
+    .lp-card-desc { font-size: 11.5px; color: var(--text-secondary); line-height: 1.45; }
+    .lp-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+    .lp-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--tab-bar-bg); color: var(--text-primary);
+      font-size: 11.5px; font-weight: 500; cursor: pointer; font-family: inherit;
+    }
+    .lp-pill:hover { border-color: var(--accent); color: var(--accent); }
     .empty .e-btn { pointer-events: auto; }
 
     /* ═══════════════════════════════════════════
@@ -675,16 +740,23 @@
     <!-- MAIN -->
     <main class="main">
       <div class="tab-bar" id="tab-bar">
+        <button class="home-tab-btn active" id="home-tab-btn" title="Home &amp; Task Launchpad">🏠</button>
         <button class="tab-add" id="tab-add" title="Load tool from file  Ctrl+O">+</button>
       </div>
       <div class="frames" id="frames">
         <div class="empty" id="empty-state">
-          <div class="e-icon">⚡</div>
-          <h2>Dataverse Open Tools</h2>
-          <p>Select a tool from the sidebar, or load a local <strong>.html</strong> tool file.</p>
-          <div style="display:flex;gap:10px;pointer-events:auto;">
-            <button class="btn btn-primary e-btn" id="empty-proxy-btn" style="display:none;">🔑 Connect to Dataverse</button>
-            <button class="btn btn-secondary e-btn" id="empty-load-btn">📂 Load from File</button>
+          <div class="lp-wrap">
+            <div class="lp-hero">
+              <div>
+                <h2><span>⚡</span> Dataverse Open Tools</h2>
+                <p>Pick a workflow below, jump back into recent tools, or filter the sidebar on the left.</p>
+              </div>
+              <div class="lp-actions">
+                <button class="btn btn-primary e-btn" id="empty-proxy-btn" style="display:none;">🔑 Connect to Dataverse</button>
+                <button class="btn btn-secondary e-btn" id="empty-load-btn">📂 Load from File</button>
+              </div>
+            </div>
+            <div id="lp-body"></div>
           </div>
         </div>
       </div>
@@ -1326,6 +1398,9 @@
       sidebarOpen: true,
       sidebarFilter: '',
       pinnedTools: new Set(),
+      collapsedCats: new Set(),
+      recentTools: [],
+      showHome: true,
       launchPayloads: Object.create(null),
       tabLastResponse: Object.create(null),
       networkLogs: [],
@@ -2036,12 +2111,177 @@
       document.getElementById('sidebar-list').innerHTML =
         '<div class="sb-loading"><span class="spin"></span> <span class="sb-loading-txt">Discovering tools…</span></div>';
       scheduleSidebarScrollCues();
+      if (S.showHome) renderLaunchpad();
+    }
+
+    const SUITE_DEFS = [
+      {
+        id: 'suite-web-resources', name: 'Web Resources', icon: '🗂️', category: 'Extensibility',
+        description: 'Browse, edit, diff, publish, and full-text / regex search across JS, HTML, CSS, XML, and SVG Web Resources.',
+        members: [{ id: 'wr-manager', label: 'Manager' }, { id: 'wr-code-search', label: 'Code Search' }]
+      },
+      {
+        id: 'suite-solutions', name: 'Solutions Explorer', icon: '📦', category: 'Solutions',
+        description: 'Inspect Solutions, Components, Missing Dependencies, History/ImportJobs, Export ZIP, Managed vs Active Layers, and Delete Blockers.',
+        members: [{ id: 'solution-inspector', label: 'Inspector & History' }, { id: 'solution-layers', label: 'Layers & Blockers' }]
+      },
+      {
+        id: 'suite-personal-views', name: 'Views & User Settings', icon: '🔭', category: 'Configuration',
+        description: 'Discover, run, share, clone, or promote Personal Views/Charts/Dashboards and bulk-update User Settings.',
+        members: [{ id: 'personal-views', label: 'Personal Views' }, { id: 'user-settings', label: 'User Settings' }]
+      },
+      {
+        id: 'suite-automation-map', name: 'Automation & Cascade Map', icon: '🕸️', category: 'Diagnostics',
+        description: 'Table automation inventory (Plugins, Workflows, Business Rules, Flows) plus interactive multi-hop Cascade Flowchart & loop detection.',
+        members: [{ id: 'table-map', label: 'Table Inventory' }, { id: 'process-chain', label: 'Cascade Tracer' }]
+      },
+      {
+        id: 'suite-schema', name: 'Schema & Metadata', icon: '📖', category: 'Metadata',
+        description: 'Explore EntityDefinitions, columns, OptionSets, multi-language Display Labels, and interactive SVG/Mermaid ERD diagrams.',
+        members: [{ id: 'schema-browser', label: 'Schema Browser' }, { id: 'label-explorer', label: 'Labels & Translations' }, { id: 'erd-visualizer', label: 'ERD Diagram' }]
+      },
+      {
+        id: 'suite-storage', name: 'Table Stats & Storage', icon: '📊', category: 'Data',
+        description: 'Count records across Dataverse tables (Total, Active, Inactive, Filter) and pinpoint log/file storage bloat.',
+        members: [{ id: 'row-counter', label: 'Row Counter' }, { id: 'storage-analyzer', label: 'Storage Analyzer' }]
+      },
+      {
+        id: 'suite-plugins', name: 'Plugins & Webhooks', icon: '🧩', category: 'Extensibility',
+        description: 'Manage Plugin Assemblies & Steps (Enable/Disable), inspect Plugin Trace Logs & correlation cascades, and audit Webhooks.',
+        members: [{ id: 'plugin-manager', label: 'Steps & Assemblies' }, { id: 'plugin-traces', label: 'Trace Logs' }, { id: 'webhook-inspector', label: 'Webhooks' }]
+      },
+      {
+        id: 'suite-security', name: 'Security & Access', icon: '🛡️', category: 'Security',
+        description: 'Diagnose effective record permissions (RetrievePrincipalAccess), compare Security Role privileges side-by-side, and edit Column Security Profiles.',
+        members: [{ id: 'access-checker', label: 'Access Diagnostics' }, { id: 'role-matrix', label: 'Role Matrix' }, { id: 'field-security', label: 'Column Security' }]
+      },
+      {
+        id: 'suite-record-inspector', name: 'Record Inspector & Audit', icon: '🔎', category: 'Data',
+        description: 'Inspect and edit all fields (including hidden attributes) by URL/GUID and inspect field-level RetrieveRecordChangeHistory audit diffs.',
+        members: [{ id: 'record-inspector', label: 'Record Fields' }, { id: 'audit-history', label: 'Audit History' }]
+      },
+      {
+        id: 'suite-flow-schedules', name: 'Flow Schedules & Connections', icon: '⏰', category: 'Flow',
+        description: 'List Scheduled Cloud Flows with recurrence timelines and audit Connection References & disconnected flows.',
+        members: [{ id: 'flow-schedules', label: 'Scheduled Flows' }, { id: 'conn-refs', label: 'Connection Audit' }]
+      }
+    ];
+
+    const TASK_SHORTCUTS = [
+      {
+        icon: '🔎', title: 'Query & Bulk Edit Data',
+        desc: 'Filter records visually, run FetchXML or T-SQL, import CSV/JSON, or update rows safely.',
+        tools: ['advanced-find', 'fetchxml-playground', 'sql-playground', 'bulk-ops', 'data-importer']
+      },
+      {
+        icon: '🔄', title: 'Investigate a Failing Flow',
+        desc: 'Check run calendars, decode Peek-Code JSON, inspect schedules, or trace live flow runs.',
+        tools: ['flow-calendar', 'flow-codeview', 'suite-flow-schedules', 'env-timeline']
+      },
+      {
+        icon: '🛡️', title: 'Why Can\'t a User See a Record?',
+        desc: 'Check effective permissions, compare Security Roles, Column Security, and Business Units.',
+        tools: ['access-checker', 'role-matrix', 'field-security', 'bu-queues']
+      },
+      {
+        icon: '🕵️', title: 'Audit Who Changed What',
+        desc: 'Inspect field-level audit diffs, shared Dev collisions, and environment-wide timelines.',
+        tools: ['audit-history', 'team-changes', 'env-timeline', 'record-inspector']
+      },
+      {
+        icon: '📦', title: 'Pre-Deploy & Solution Checks',
+        desc: 'Compare flow states before/after deploy, check layers, delete blockers, and Env Variables.',
+        tools: ['suite-solutions', 'flow-state-diff', 'env-vars', 'app-sitemap']
+      },
+      {
+        icon: '⚡', title: 'Inspect Automation & Plugins',
+        desc: 'Trace multi-hop cascades, inspect plugin trace logs, enable/disable steps, or run Custom APIs.',
+        tools: ['suite-automation-map', 'suite-plugins', 'custom-api', 'suite-web-resources']
+      }
+    ];
+
+    function getActiveSuiteById(suiteId) {
+      const def = SUITE_DEFS.find(s => s.id === suiteId);
+      if (!def) return null;
+      const present = def.members.filter(m => S.tools.some(t => t.id === m.id));
+      return present.length >= 2 ? { ...def, members: present } : null;
+    }
+
+    function resolveSuiteForMember(toolId) {
+      if (!toolId) return null;
+      for (const def of SUITE_DEFS) {
+        if (def.id === toolId) return getActiveSuiteById(def.id);
+        if (def.members.some(m => m.id === toolId)) return getActiveSuiteById(def.id);
+      }
+      return null;
+    }
+
+    function getCatalogItemById(id) {
+      const suite = getActiveSuiteById(id);
+      if (suite) return { ...suite, isSuite: true, memberIds: suite.members.map(m => m.id), memberSearch: suite.members.map(m => { const t = S.tools.find(x => x.id === m.id); return `${m.label} ${t?.name || ''} ${t?.description || ''}`; }).join(' ') };
+      const raw = S.tools.find(t => t.id === id);
+      if (!raw) return null;
+      return { ...raw, isSuite: false, memberIds: [raw.id], memberSearch: raw.description || '' };
+    }
+
+    function getVisibleCatalog() {
+      const consumed = new Set();
+      const items = [];
+      for (const def of SUITE_DEFS) {
+        const active = getActiveSuiteById(def.id);
+        if (active) {
+          active.members.forEach(m => consumed.add(m.id));
+          const memberTools = active.members.map(m => S.tools.find(t => t.id === m.id)).filter(Boolean);
+          const minHostVer = memberTools.map(t => t.minHostVer).find(v => v && semverGt(v, HOST_VERSION)) || '';
+          items.push({
+            id: active.id, name: active.name, icon: active.icon, category: active.category,
+            description: active.description, isSuite: true, members: active.members,
+            memberIds: active.members.map(m => m.id), minHostVer,
+            memberSearch: memberTools.map(t => `${t.name} ${t.description || ''}`).join(' ')
+          });
+        }
+      }
+      for (const t of S.tools) {
+        if (consumed.has(t.id)) continue;
+        items.push({ ...t, isSuite: false, memberIds: [t.id], memberSearch: t.description || '' });
+      }
+      items.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
+      return items;
+    }
+
+    function canonicalToolKey(id) {
+      const suite = resolveSuiteForMember(id);
+      return suite ? suite.id : id;
+    }
+
+    function isItemPinned(item) {
+      return S.pinnedTools.has(item.id) || (item.memberIds || []).some(mid => S.pinnedTools.has(mid));
+    }
+
+    function recordRecentTool(id) {
+      const key = canonicalToolKey(id);
+      if (!key || String(key).startsWith('file_')) return;
+      S.recentTools = [key, ...(S.recentTools || []).filter(x => x !== key)].slice(0, 6);
+      ls.set('recentTools', S.recentTools);
+    }
+
+    function toggleCategoryCollapse(cat) {
+      if (S.collapsedCats.has(cat)) S.collapsedCats.delete(cat);
+      else S.collapsedCats.add(cat);
+      ls.set('collapsedCats', [...S.collapsedCats]);
+      renderSidebar();
     }
 
     function togglePin(toolId, e) {
       e?.stopPropagation();
-      if (S.pinnedTools.has(toolId)) S.pinnedTools.delete(toolId);
-      else S.pinnedTools.add(toolId);
+      const item = getCatalogItemById(toolId);
+      const isPinned = item ? isItemPinned(item) : S.pinnedTools.has(toolId);
+      if (isPinned) {
+        S.pinnedTools.delete(toolId);
+        if (item?.memberIds) item.memberIds.forEach(mid => S.pinnedTools.delete(mid));
+      } else {
+        S.pinnedTools.add(canonicalToolKey(toolId));
+      }
       ls.set('pinnedTools', [...S.pinnedTools]);
       renderSidebar();
     }
@@ -2061,8 +2301,29 @@
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(updateSidebarScrollCues);
     }
 
+    function renderSidebarItem(t) {
+      const openTabs = S.tabs.filter(x => x.toolId === t.id || (t.isSuite && x.suiteId === t.id));
+      const isActive = !S.showHome && S.activeTabId && openTabs.some(x => x.tabId === S.activeTabId);
+      const isOpen   = openTabs.length > 0;
+      const isPinned = isItemPinned(t);
+      const warn     = t.minHostVer && semverGt(t.minHostVer, HOST_VERSION)
+        ? `<span class="tool-warn" title="Requires host v${esc(t.minHostVer)}">⚠</span>` : '';
+      const countBadge = openTabs.length > 1
+        ? `<span class="tool-count" title="${openTabs.length} tabs open">${openTabs.length}</span>`
+        : (t.isSuite ? `<span class="tool-count" title="${t.members.length} tools combined" style="background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.58);">${t.members.length}</span>` : '');
+      return `<div class="tool-item${isActive ? ' active' : isOpen ? ' open' : ''}"
+        data-id="${esc(t.id)}" role="button" tabindex="0"
+        title="${esc(t.description || t.name)}">
+        <span class="tool-icon">${t.icon}</span>
+        <span class="tool-name">${esc(t.name)}</span>${warn}${countBadge}
+        <button class="tool-newtab" data-newtab="${esc(t.id)}" title="Open in new tab (Ctrl/Middle-click)">+</button>
+        <button class="tool-pin${isPinned ? ' pinned' : ''}" data-pin="${esc(t.id)}" title="${isPinned ? 'Unpin tool' : 'Pin tool'}">${isPinned ? '★' : '☆'}</button>
+      </div>`;
+    }
+
     function renderSidebar() {
       const el = document.getElementById('sidebar-list');
+      if (!el) return;
       if (!S.tools.length) {
         if (S.isExternalMode && !getApiBaseUrl()) {
           el.innerHTML = `<div class="sb-empty">Local proxy not configured.<br>Set your local <code>dev-server</code> Proxy URL to load tools.</div>`;
@@ -2075,9 +2336,10 @@
         return;
       }
 
+      const catalog = getVisibleCatalog();
       const q = (S.sidebarFilter || '').trim().toLowerCase();
-      const filtered = !q ? S.tools : S.tools.filter(t =>
-        `${t.name} ${t.category} ${t.description || ''}`.toLowerCase().includes(q)
+      const filtered = !q ? catalog : catalog.filter(t =>
+        `${t.name} ${t.category} ${t.description || ''} ${t.memberSearch || ''}`.toLowerCase().includes(q)
       );
 
       if (!filtered.length) {
@@ -2086,34 +2348,41 @@
         return;
       }
 
+      const pinned = filtered.filter(t => isItemPinned(t));
+      const pinnedIds = new Set(pinned.map(t => t.id));
+      const recentList = !q ? (S.recentTools || [])
+        .map(id => filtered.find(t => t.id === canonicalToolKey(id)))
+        .filter((t, i, arr) => t && !pinnedIds.has(t.id) && arr.indexOf(t) === i)
+        .slice(0, 5) : [];
+
       const groups = {};
-      const pinned = filtered.filter(t => S.pinnedTools.has(t.id));
-      if (pinned.length) groups['★ Pinned'] = pinned;
-      for (const t of filtered) (groups[t.category] ??= []).push(t);
+      for (const t of filtered) {
+        if (!q && pinnedIds.has(t.id)) continue;
+        (groups[t.category] ??= []).push(t);
+      }
 
       let h = '';
+      if (pinned.length) {
+        h += `<div class="cat-label static"><span>★ Pinned</span><span class="cat-cnt">${pinned.length}</span></div>`;
+        for (const t of pinned) h += renderSidebarItem(t);
+      }
+      if (recentList.length) {
+        h += `<div class="cat-label static"><span>⏱ Recent</span><span class="cat-cnt">${recentList.length}</span></div>`;
+        for (const t of recentList) h += renderSidebarItem(t);
+      }
       for (const [cat, list] of Object.entries(groups)) {
-        h += `<div class="cat-label">${esc(cat)}</div>`;
-        for (const t of list) {
-          const openTabs = S.tabs.filter(x => x.toolId === t.id);
-          const isActive = S.activeTabId && openTabs.some(x => x.tabId === S.activeTabId);
-          const isOpen   = openTabs.length > 0;
-          const isPinned = S.pinnedTools.has(t.id);
-          const warn     = t.minHostVer && semverGt(t.minHostVer, HOST_VERSION)
-            ? `<span class="tool-warn" title="Requires host v${esc(t.minHostVer)}">⚠</span>` : '';
-          const countBadge = openTabs.length > 1
-            ? `<span class="tool-count" title="${openTabs.length} tabs open">${openTabs.length}</span>` : '';
-          h += `<div class="tool-item${isActive ? ' active' : isOpen ? ' open' : ''}"
-            data-id="${esc(t.id)}" role="button" tabindex="0"
-            title="${esc(t.description || t.name)}">
-            <span class="tool-icon">${t.icon}</span>
-            <span class="tool-name">${esc(t.name)}</span>${warn}${countBadge}
-            <button class="tool-newtab" data-newtab="${esc(t.id)}" title="Open in new tab (Ctrl/Middle-click)">+</button>
-            <button class="tool-pin${isPinned ? ' pinned' : ''}" data-pin="${esc(t.id)}" title="${isPinned ? 'Unpin tool' : 'Pin tool'}">${isPinned ? '★' : '☆'}</button>
-          </div>`;
+        const isCollapsed = !q && S.collapsedCats.has(cat);
+        h += `<div class="cat-label" data-cat-toggle="${esc(cat)}" title="${isCollapsed ? 'Expand' : 'Collapse'} ${esc(cat)}">
+          <span class="cat-chev">${isCollapsed ? '▸' : '▾'}</span><span>${esc(cat)}</span><span class="cat-cnt">${list.length}</span>
+        </div>`;
+        if (!isCollapsed) {
+          for (const t of list) h += renderSidebarItem(t);
         }
       }
       el.innerHTML = h;
+      el.querySelectorAll('[data-cat-toggle]').forEach(hdr => {
+        hdr.addEventListener('click', () => toggleCategoryCollapse(hdr.dataset.catToggle));
+      });
       el.querySelectorAll('.tool-newtab').forEach(btn => {
         btn.addEventListener('click', e => {
           e.stopPropagation();
@@ -2141,6 +2410,67 @@
         });
       });
       scheduleSidebarScrollCues();
+      if (S.showHome) renderLaunchpad();
+    }
+
+    function renderLaunchpad() {
+      const container = document.getElementById('lp-body');
+      if (!container) return;
+      if (!S.tools.length) {
+        container.innerHTML = `<div style="padding:20px 0;font-size:13px;color:var(--text-secondary);">Connect to Dataverse or load a local <strong>.html</strong> tool file to get started.</div>`;
+        return;
+      }
+      const catalog = getVisibleCatalog();
+      const pinned = catalog.filter(t => isItemPinned(t));
+      const seenRec = new Set();
+      const recents = (S.recentTools || []).map(id => {
+        const k = canonicalToolKey(id);
+        if (seenRec.has(k)) return null;
+        seenRec.add(k);
+        return catalog.find(t => t.id === k);
+      }).filter(Boolean).slice(0, 6);
+
+      const chipHtml = t => `<button type="button" class="lp-chip" data-lp-open="${esc(t.id)}"><span>${t.icon}</span><span>${esc(t.name)}</span><small>${esc(t.category)}</small></button>`;
+      let html = '';
+      if (pinned.length) {
+        html += `<div><div class="lp-sec-title">★ Pinned</div><div class="lp-chips">${pinned.map(chipHtml).join('')}</div></div>`;
+      }
+      if (recents.length) {
+        html += `<div><div class="lp-sec-title">⏱ Recently Used</div><div class="lp-chips">${recents.map(chipHtml).join('')}</div></div>`;
+      }
+      const cards = TASK_SHORTCUTS.map(sc => {
+        const pills = sc.tools.map(tid => {
+          const suite = resolveSuiteForMember(tid);
+          const raw = S.tools.find(t => t.id === tid);
+          const target = raw || suite;
+          if (!target) return '';
+          const openId = raw ? raw.id : suite.id;
+          const label = raw ? raw.name : suite.name;
+          const ico = raw ? raw.icon : suite.icon;
+          return `<button type="button" class="lp-pill" data-lp-open="${esc(openId)}">${ico} ${esc(label)}</button>`;
+        }).filter(Boolean).join('');
+        if (!pills) return '';
+        return `<div class="lp-card"><div class="lp-card-hdr"><span>${sc.icon}</span><span>${esc(sc.title)}</span></div><div class="lp-card-desc">${esc(sc.desc)}</div><div class="lp-pills">${pills}</div></div>`;
+      }).filter(Boolean).join('');
+      if (cards) {
+        html += `<div><div class="lp-sec-title">What are you trying to do?</div><div class="lp-grid">${cards}</div></div>`;
+      }
+      container.innerHTML = html;
+      container.querySelectorAll('[data-lp-open]').forEach(btn => {
+        btn.addEventListener('click', () => openTool(btn.dataset.lpOpen));
+      });
+    }
+
+    function showHomeLaunchpad() {
+      S.showHome = true;
+      document.querySelectorAll('.tool-frame').forEach(f => f.classList.remove('active'));
+      document.querySelectorAll('.suite-pane').forEach(p => p.classList.remove('active'));
+      const emptyEl = document.getElementById('empty-state');
+      if (emptyEl) emptyEl.style.display = 'flex';
+      document.getElementById('home-tab-btn')?.classList.add('active');
+      renderTabs();
+      renderSidebar();
+      syncDocumentTitle();
     }
 
     /* ─── Tab management ─────────────────────────────────────── */
@@ -2182,10 +2512,121 @@
       return html || null;
     }
 
+    function createSuitePane(tab) {
+      const pane = document.createElement('div');
+      pane.className = 'suite-pane';
+      pane.dataset.tabId = tab.tabId;
+      const bar = document.createElement('div');
+      bar.className = 'suite-bar';
+      for (const m of tab.members) {
+        const mt = S.tools.find(t => t.id === m.id);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `suite-tab${m.id === tab.activeMemberId ? ' active' : ''}`;
+        btn.dataset.memberId = m.id;
+        btn.innerHTML = `<span>${mt?.icon || '🔧'}</span><span>${esc(m.label)}</span>`;
+        btn.addEventListener('click', () => switchSuiteMember(tab.tabId, m.id));
+        bar.appendChild(btn);
+      }
+      const framesWrap = document.createElement('div');
+      framesWrap.className = 'suite-frames';
+      pane.appendChild(bar);
+      pane.appendChild(framesWrap);
+      document.getElementById('frames')?.appendChild(pane);
+      return pane;
+    }
+
+    async function ensureSuiteSubFrame(tab, memberId, launchData = null) {
+      const tool = S.tools.find(t => t.id === memberId);
+      if (!tool) { toast(`Tool "${memberId}" not found.`, 'warning'); return null; }
+      const pane = document.querySelector(`.suite-pane[data-tab-id="${tab.tabId}"]`);
+      const framesWrap = pane?.querySelector('.suite-frames');
+      if (!framesWrap) return null;
+      const frameKey = `${tab.tabId}::${memberId}`;
+      let frame = framesWrap.querySelector(`.tool-frame[data-member-id="${memberId}"]`);
+      if (!frame) {
+        if (launchData) S.launchPayloads[frameKey] = launchData;
+        const isBundled = !!(tool.bundleCacheKey || tool.bundleWrName || tool.source === 'embedded_bundle');
+        if (shouldUseBlobFrame(tool)) {
+          let html = null;
+          try {
+            html = await resolveToolHtml(tool);
+            if (!html) throw new Error('Tool HTML returned empty or 404');
+          } catch (e) {
+            delete S.launchPayloads[frameKey];
+            toast(`Failed to load "${tool.name}": ${e.message}`, 'error');
+            return null;
+          }
+          frame = createFrame(tab.tabId, { type: 'file', html, memberId, container: framesWrap });
+        } else {
+          frame = createFrame(tab.tabId, { type: 'wr', src: `/WebResources/${tool.wrName}`, memberId, container: framesWrap });
+        }
+        void isBundled;
+      } else if (launchData) {
+        postToTool(frame, 'TOOL_LAUNCH', launchData);
+      }
+      return frame;
+    }
+
+    async function switchSuiteMember(tabId, memberId, launchData = null) {
+      const tab = S.tabs.find(t => t.tabId === tabId);
+      if (!tab || !tab.suiteId) return;
+      if (!tab.members.some(m => m.id === memberId)) memberId = tab.members[0]?.id;
+      if (!memberId) return;
+      tab.activeMemberId = memberId;
+      S.sessionUsedTools.add(memberId);
+      const pane = document.querySelector(`.suite-pane[data-tab-id="${tabId}"]`);
+      if (pane) {
+        pane.querySelectorAll('.suite-tab').forEach(b => b.classList.toggle('active', b.dataset.memberId === memberId));
+      }
+      const frame = await ensureSuiteSubFrame(tab, memberId, launchData);
+      if (pane) {
+        pane.querySelectorAll('.tool-frame').forEach(f => {
+          const isMatch = f.dataset.memberId === memberId;
+          f.classList.toggle('active', isMatch && !S.showHome && S.activeTabId === tabId);
+        });
+      }
+      if (frame && !S.showHome && S.activeTabId === tabId) postToTool(frame, 'TOOL_FOCUS', {});
+      persistTabs();
+      syncDocumentTitle();
+    }
+
     async function openTool(toolId, launchData = null, opts = {}) {
+      const suite = resolveSuiteForMember(toolId);
+      if (suite) {
+        const targetMemberId = suite.members.some(m => m.id === toolId) ? toolId : suite.members[0].id;
+        const matching = S.tabs.filter(t => t.suiteId === suite.id);
+        if (matching.length && !opts?.newTab) {
+          const target = matching.find(t => t.tabId === S.activeTabId) || matching[0];
+          recordRecentTool(suite.id);
+          S.sessionUsedTools.add(targetMemberId);
+          activate(target.tabId);
+          await switchSuiteMember(target.tabId, targetMemberId, launchData);
+          return target.tabId;
+        }
+        if (S.tabs.length >= S.cfg.tabLimit) { toast(`Max ${S.cfg.tabLimit} tabs open — close one first.`, 'warning'); return null; }
+        const tabId = uid();
+        const tabName = nextTabName(suite.name, suite.id);
+        const tab = {
+          tabId, toolId: suite.id, suiteId: suite.id,
+          name: tabName, baseName: suite.name, icon: suite.icon,
+          type: 'suite', members: suite.members, activeMemberId: targetMemberId
+        };
+        S.tabs.push(tab);
+        recordRecentTool(suite.id);
+        S.sessionUsedTools.add(targetMemberId);
+        createSuitePane(tab);
+        renderTabs();
+        activate(tabId);
+        await switchSuiteMember(tabId, targetMemberId, launchData);
+        persistTabs();
+        return tabId;
+      }
+
       const matching = S.tabs.filter(t => t.toolId === toolId);
       if (matching.length && !opts?.newTab) {
         S.sessionUsedTools.add(toolId);
+        recordRecentTool(toolId);
         const curIdx = matching.findIndex(t => t.tabId === S.activeTabId);
         const target = curIdx >= 0 ? matching[(curIdx + 1) % matching.length] : matching[0];
         activate(target.tabId);
@@ -2199,6 +2640,7 @@
       const tool  = S.tools.find(t => t.id === toolId);
       if (!tool) { toast(`Tool "${toolId}" not found in environment.`, 'warning'); return null; }
       S.sessionUsedTools.add(tool.id);
+      recordRecentTool(tool.id);
       const tabId = uid();
       const tabName = nextTabName(tool.name, toolId);
       if (launchData) S.launchPayloads[tabId] = launchData;
@@ -2239,6 +2681,9 @@
     async function duplicateTab(tabId) {
       const tab = S.tabs.find(t => t.tabId === tabId);
       if (!tab) return null;
+      if (tab.suiteId) {
+        return openTool(tab.activeMemberId || tab.suiteId, null, { newTab: true });
+      }
       if (S.tools.some(t => t.id === tab.toolId)) {
         return openTool(tab.toolId, null, { newTab: true });
       }
@@ -2250,11 +2695,13 @@
     }
 
     function reloadTab(tabId) {
-      const frame = document.querySelector(`.tool-frame[data-tab-id="${tabId}"]`);
+      const tab = S.tabs.find(t => t.tabId === tabId);
+      const frame = tab?.suiteId
+        ? document.querySelector(`.tool-frame[data-tab-id="${tabId}"][data-member-id="${tab.activeMemberId}"]`)
+        : document.querySelector(`.tool-frame[data-tab-id="${tabId}"]`);
       if (!frame) return;
       frame.dataset.ready = '0';
-      const tab = S.tabs.find(t => t.tabId === tabId);
-      const tool = tab ? S.tools.find(t => t.id === tab.toolId) : null;
+      const tool = tab && !tab.suiteId ? S.tools.find(t => t.id === tab.toolId) : null;
       const base = tool?.name || tab?.baseName;
       if (tab && base) {
         const same = S.tabs.filter(t => t.toolId === tab.toolId);
@@ -2274,11 +2721,23 @@
     }
 
     function activate(tabId) {
+      S.showHome = false;
       S.activeTabId = tabId;
-      document.querySelectorAll('.tool-frame').forEach(f => f.classList.toggle('active', f.dataset.tabId === tabId));
-      const frame = document.querySelector(`.tool-frame[data-tab-id="${tabId}"]`);
+      const tab = S.tabs.find(t => t.tabId === tabId);
+      document.querySelectorAll('.suite-pane')?.forEach?.(p => p.classList.toggle('active', p.dataset.tabId === tabId));
+      document.querySelectorAll('.tool-frame').forEach(f => {
+        const isMatch = tab?.suiteId
+          ? (f.dataset.tabId === tabId && f.dataset.memberId === tab.activeMemberId)
+          : (f.dataset.tabId === tabId);
+        f.classList.toggle('active', isMatch);
+      });
+      const frame = tab?.suiteId
+        ? document.querySelector(`.tool-frame[data-tab-id="${tabId}"][data-member-id="${tab.activeMemberId}"]`)
+        : document.querySelector(`.tool-frame[data-tab-id="${tabId}"]`);
       if (frame) postToTool(frame, 'TOOL_FOCUS', {});
-      document.getElementById('empty-state').style.display = S.tabs.length ? 'none' : 'flex';
+      const emptyEl = document.getElementById('empty-state');
+      if (emptyEl) emptyEl.style.display = S.tabs.length ? 'none' : 'flex';
+      document.getElementById('home-tab-btn')?.classList.remove('active');
       renderTabs(); renderSidebar(); syncDocumentTitle();
       ls.set('activeTab', tabId);
     }
@@ -2300,26 +2759,38 @@
       S.alwaysAllowedTabs.delete(tabId);
       delete S.tabLastResponse[tabId];
       delete S.launchPayloads[tabId];
+      for (const k of Object.keys(S.launchPayloads)) {
+        if (k.startsWith(`${tabId}::`)) delete S.launchPayloads[k];
+      }
       S.fileHtmlCache.delete(tabId);
       showNextApproval();
 
-      const frame = document.querySelector(`.tool-frame[data-tab-id="${tabId}"]`);
-      if (frame?.dataset.blob) URL.revokeObjectURL(frame.dataset.blob);
-      frame?.remove();
+      const pane = document.querySelector(`.suite-pane[data-tab-id="${tabId}"]`);
+      if (pane) {
+        pane.querySelectorAll('.tool-frame').forEach(f => {
+          if (f.dataset.blob) URL.revokeObjectURL(f.dataset.blob);
+        });
+        pane.remove();
+      } else {
+        const frame = document.querySelector(`.tool-frame[data-tab-id="${tabId}"]`);
+        if (frame?.dataset.blob) URL.revokeObjectURL(frame.dataset.blob);
+        frame?.remove();
+      }
       S.tabs.splice(idx, 1);
       if (S.activeTabId === tabId) {
         const next = S.tabs[Math.min(idx, S.tabs.length - 1)];
         if (next) activate(next.tabId);
-        else { S.activeTabId = null; document.getElementById('empty-state').style.display = 'flex'; syncDocumentTitle(); }
+        else { S.activeTabId = null; S.showHome = true; document.getElementById('empty-state').style.display = 'flex'; renderLaunchpad(); syncDocumentTitle(); }
       }
       renderTabs(); renderSidebar(); persistTabs();
     }
 
     function openTabHelp(tabId) {
       const tab = S.tabs.find(t => t.tabId === tabId);
-      const isBuiltIn = tab && S.tools.some(t => t.id === tab.toolId) && !String(tab.toolId || '').startsWith('file_');
+      const helpId = tab?.suiteId ? tab.activeMemberId : tab?.toolId;
+      const isBuiltIn = helpId && S.tools.some(t => t.id === helpId) && !String(helpId || '').startsWith('file_');
       const url = isBuiltIn
-        ? `${DOCS_BASE_URL}/tools/${encodeURIComponent(tab.toolId)}/`
+        ? `${DOCS_BASE_URL}/tools/${encodeURIComponent(helpId)}/`
         : `${DOCS_BASE_URL}/guides/`;
       window.open(url, '_blank', 'noopener,noreferrer');
     }
@@ -2327,10 +2798,12 @@
     function renderTabs() {
       const bar  = document.getElementById('tab-bar');
       const addBtn = document.getElementById('tab-add');
+      const homeBtn = document.getElementById('home-tab-btn');
+      if (homeBtn) homeBtn.classList.toggle('active', Boolean(S.showHome || !S.tabs.length));
       bar.querySelectorAll('.tab').forEach(t => t.remove());
       for (const tab of S.tabs) {
         const el = document.createElement('div');
-        el.className = `tab${tab.tabId === S.activeTabId ? ' active' : ''}`;
+        el.className = `tab${!S.showHome && tab.tabId === S.activeTabId ? ' active' : ''}`;
         el.dataset.tabId = tab.tabId;
         el.innerHTML = `<span class="tab-icon">${tab.icon}</span>
           <span class="tab-name" title="${esc(tab.name)}">${esc(tab.name)}</span>
@@ -2352,7 +2825,7 @@
     }
 
     function persistTabs() {
-      ls.set('tabs', S.tabs.filter(t => t.type === 'wr').map(({ tabId, toolId, name, baseName, icon, type, wrName }) => ({ tabId, toolId, name, baseName, icon, type, wrName })));
+      ls.set('tabs', S.tabs.filter(t => t.type === 'wr' || t.type === 'suite').map(({ tabId, toolId, suiteId, activeMemberId, name, baseName, icon, type, wrName }) => ({ tabId, toolId, suiteId, activeMemberId, name, baseName, icon, type, wrName })));
     }
 
     /* ─── Shared Tool Runtime & CSS Injection ────────────────── */
@@ -2850,6 +3323,7 @@
       const frame = document.createElement('iframe');
       frame.className     = 'tool-frame';
       frame.dataset.tabId = tabId;
+      if (opts.memberId) frame.dataset.memberId = opts.memberId;
       frame.dataset.ready = '0';
 
       frame.addEventListener('load', () => {
@@ -2885,18 +3359,21 @@
       }, TOOL_READY_MS);
       frame.dataset.timeout = tid;
 
-      document.getElementById('frames').appendChild(frame);
+      (opts.container || document.getElementById('frames')).appendChild(frame);
+      return frame;
     }
 
     function sendContext(frame) {
       if (!S.ctx) return;
       const tabId = frame.dataset.tabId;
+      const memberId = frame.dataset.memberId || '';
       const tab = S.tabs.find(t => t.tabId === tabId);
       injectToolRuntime(frame, tabId);
       frame.dataset.ready = '1';
       clearTimeout(Number(frame.dataset.timeout));
-      const launchData = tab ? S.launchPayloads[tab.tabId] : null;
-      if (tab && launchData) delete S.launchPayloads[tab.tabId];
+      const payloadKey = memberId ? `${tabId}::${memberId}` : tabId;
+      const launchData = tab ? S.launchPayloads[payloadKey] : null;
+      if (tab && launchData) delete S.launchPayloads[payloadKey];
       const fullCtx = { ...S.ctx, sharedCss: SHARED_TOOL_CSS, launchData: launchData || null };
       if (Array.isArray(frame._dvReadyCbs)) {
         const cbs = frame._dvReadyCbs.splice(0);
@@ -2937,7 +3414,10 @@
           toast(payload?.message || '', payload?.level || 'info', payload?.duration || 3500);
           break;
         case 'SET_TITLE':
-          if (tabId && payload?.title) updateTabTitle(tabId, payload.title);
+          if (tabId && payload?.title) {
+            const st = S.tabs.find(t => t.tabId === tabId);
+            if (st && !st.suiteId) updateTabTitle(tabId, payload.title);
+          }
           break;
         case 'OPEN_TOOL':
           if (payload?.toolId) openTool(payload.toolId, payload.data || payload.launchData || null, { newTab: !!payload.newTab });
@@ -3764,7 +4244,7 @@
     }
 
     function syncDocumentTitle() {
-      const activeTab = S.activeTabId ? S.tabs.find(t => t.tabId === S.activeTabId) : null;
+      const activeTab = (!S.showHome && S.activeTabId) ? S.tabs.find(t => t.tabId === S.activeTabId) : null;
       document.title = activeTab?.name ? `${activeTab.name} — ${BASE_PAGE_TITLE}` : BASE_PAGE_TITLE;
     }
 
@@ -3777,9 +4257,10 @@
     }
 
     function updateTabMeta(tabId, m) {
+      const tab = S.tabs.find(t => t.tabId === tabId);
+      if (tab?.suiteId) return;
       if (m.name) updateTabTitle(tabId, m.name);
       if (m.icon) {
-        const tab = S.tabs.find(t => t.tabId === tabId);
         if (tab) tab.icon = m.icon;
         const el = document.querySelector(`.tab[data-tab-id="${tabId}"] .tab-icon`);
         if (el) el.textContent = m.icon;
@@ -4523,6 +5004,8 @@
       document.getElementById('shared-headers-modal').classList.remove('open');
     });
 
+    document.getElementById('home-tab-btn')?.addEventListener('click', showHomeLaunchpad);
+
     // Command Palette (Ctrl+K)
     let cmdItems = [];
     let cmdSelectedIdx = 0;
@@ -4538,20 +5021,36 @@
 
     function renderCommandPalette(query) {
       const q = query.trim().toLowerCase();
+      const catalog = getVisibleCatalog();
+      const memberEntries = [];
+      for (const item of catalog) {
+        if (item.isSuite) {
+          for (const m of item.members) {
+            const mt = S.tools.find(t => t.id === m.id);
+            if (!mt) continue;
+            memberEntries.push({
+              icon: mt.icon, label: mt.name, sub: `${item.name} · ${item.category}`,
+              search: `${mt.name} ${m.label} ${item.name} ${item.category} ${mt.description || ''}`,
+              run: () => openTool(mt.id)
+            });
+          }
+        }
+      }
       const all = [
-        ...S.tabs.map(t => ({ icon: t.icon, label: `Switch to ${t.name}`, sub: 'Open Tab', run: () => activate(t.tabId) })),
-        ...S.tools.map(t => ({ icon: t.icon, label: t.name, sub: t.category, run: () => openTool(t.id) })),
-        ...S.tools.map(t => ({ icon: t.icon, label: `New Tab: ${t.name}`, sub: `${t.category} · New Tab`, run: () => openTool(t.id, null, { newTab: true }) })),
-        ...(S.isExternalMode ? [{ icon: '🔌', label: 'Connect to Dataverse (Direct Token / Proxy)', sub: 'External Mode', run: openProxyModal }] : []),
-        { icon: '🌙', label: 'Toggle Light / Dark Theme', sub: 'Command', run: () => document.getElementById('theme-btn').click() },
-        { icon: '📡', label: 'Toggle Network Activity Console', sub: 'Command', run: () => document.getElementById('network-drawer').classList.toggle('open') },
-        { icon: '⚙️', label: 'Open Host Settings & Security Policy', sub: 'Command', run: openSettings },
-        { icon: '🔄', label: 'Check for Host & Tool Updates', sub: 'Opens dataverseopentools.github.io', run: openCheckForUpdates },
-        { icon: '↻', label: 'Refresh Discovered Tools', sub: 'Command', run: () => discoverTools(true) },
-        { icon: '📂', label: 'Load Tool from Local .html File', sub: 'Command', run: triggerFilePicker }
+        { icon: '🏠', label: 'Home & Task Launchpad', sub: 'Navigation', search: 'home launchpad tasks recent pinned', run: showHomeLaunchpad },
+        ...S.tabs.map(t => ({ icon: t.icon, label: `Switch to ${t.name}`, sub: 'Open Tab', search: t.name, run: () => activate(t.tabId) })),
+        ...catalog.map(t => ({ icon: t.icon, label: t.name, sub: t.isSuite ? `${t.category} · Suite (${t.members.length})` : t.category, search: `${t.name} ${t.category} ${t.description || ''} ${t.memberSearch || ''}`, run: () => openTool(t.id) })),
+        ...(q ? memberEntries : []),
+        ...(S.isExternalMode ? [{ icon: '🔌', label: 'Connect to Dataverse (Direct Token / Proxy)', sub: 'External Mode', search: 'connect auth token proxy', run: openProxyModal }] : []),
+        { icon: '🌙', label: 'Toggle Light / Dark Theme', sub: 'Command', search: 'theme dark light', run: () => document.getElementById('theme-btn').click() },
+        { icon: '📡', label: 'Toggle Network Activity Console', sub: 'Command', search: 'network console api log', run: () => document.getElementById('network-drawer').classList.toggle('open') },
+        { icon: '⚙️', label: 'Open Host Settings & Security Policy', sub: 'Command', search: 'settings security policy safe mode zero trust', run: openSettings },
+        { icon: '🔄', label: 'Check for Host & Tool Updates', sub: 'Opens dataverseopentools.github.io', search: 'updates version', run: openCheckForUpdates },
+        { icon: '↻', label: 'Refresh Discovered Tools', sub: 'Command', search: 'refresh reload scan tools', run: () => discoverTools(true) },
+        { icon: '📂', label: 'Load Tool from Local .html File', sub: 'Command', search: 'load open file html', run: triggerFilePicker }
       ];
 
-      cmdItems = !q ? all : all.filter(i => `${i.label} ${i.sub}`.toLowerCase().includes(q));
+      cmdItems = !q ? all : all.filter(i => `${i.label} ${i.sub} ${i.search || ''}`.toLowerCase().includes(q));
       cmdSelectedIdx = 0;
       paintCommandList();
     }
@@ -4572,6 +5071,7 @@
       list.querySelectorAll('.cmd-item').forEach(el => {
         el.addEventListener('click', () => runCommandAt(Number(el.dataset.idx)));
       });
+      list.querySelector('.cmd-item.selected')?.scrollIntoView?.({ block: 'nearest' });
     }
 
     function runCommandAt(idx) {
@@ -4631,6 +5131,20 @@
       const saved_tabs   = ls.get('tabs', []);
       const saved_active = ls.get('activeTab');
       for (const t of saved_tabs) {
+        if (t.suiteId) {
+          const suite = getActiveSuiteById(t.suiteId);
+          if (!suite) continue;
+          const activeMemberId = suite.members.some(m => m.id === t.activeMemberId) ? t.activeMemberId : suite.members[0].id;
+          const tab = {
+            tabId: t.tabId, toolId: suite.id, suiteId: suite.id,
+            name: t.name || suite.name, baseName: suite.name, icon: suite.icon,
+            type: 'suite', members: suite.members, activeMemberId
+          };
+          S.tabs.push(tab);
+          createSuitePane(tab);
+          await ensureSuiteSubFrame(tab, activeMemberId, null);
+          continue;
+        }
         const tool = S.tools.find(x => x.id === t.toolId);
         if (!tool) continue;
         if (shouldUseBlobFrame(tool)) {
@@ -4651,7 +5165,7 @@
         const toActivate = S.tabs.find(t => t.tabId === saved_active) || S.tabs[0];
         activate(toActivate.tabId);
       } else {
-        renderTabs();
+        showHomeLaunchpad();
       }
     }
 
@@ -4662,6 +5176,8 @@
       delete S.cfg.directToken;
       delete S.cfg.token;
       S.pinnedTools = new Set(ls.get('pinnedTools', []));
+      S.collapsedCats = new Set(ls.get('collapsedCats', []));
+      S.recentTools = Array.isArray(ls.get('recentTools', [])) ? ls.get('recentTools', []) : [];
       applyTheme(S.cfg.theme);
 
       // Warn if localStorage is unavailable — settings won't persist

@@ -2132,6 +2132,138 @@ const recentTools = [
     console.log('PASS: Shared Host grid & universal column resize SDK + FetchXML/SQL/WebAPI/PP/PV adoption verified');
   }
 
+  // 22. Tool Suites (42 -> 29 unified items), collapsible sidebar, Recents & Task Launchpad checks
+  {
+    const suiteHostScript = hostHtml.match(/<script(?![^>]*type="application\/json")[^>]*>([\s\S]*?)<\/script>/gi).slice(-1)[0]
+      .replace(/^<script[^>]*>/i, '').replace(/<\/script>$/i, '');
+    const suiteEls = new Map();
+    const makeEl = (tag = 'div') => {
+      const el = new FakeEl();
+      el.tagName = tag.toUpperCase();
+      el.children = [];
+      el.appendChild = c => { el.children.push(c); return c; };
+      el.insertBefore = c => { el.children.push(c); return c; };
+      el.remove = () => {};
+      el.querySelectorAll = sel => {
+        if (sel === '.tool-frame') return el.children.flatMap(ch => ch.querySelectorAll ? ch.querySelectorAll('.tool-frame') : []);
+        return [];
+      };
+      el.querySelector = () => null;
+      return el;
+    };
+    const framesEl = makeEl('div');
+    const panes = [];
+    const subFrames = [];
+    const suiteDoc = {
+      title: 'Dataverse Open Tools',
+      documentElement: makeEl('html'),
+      body: makeEl('body'),
+      getElementById: id => {
+        if (id === 'frames') return framesEl;
+        if (!suiteEls.has(id)) suiteEls.set(id, makeEl('div'));
+        return suiteEls.get(id);
+      },
+      createElement: tag => {
+        const el = makeEl(tag);
+        el.contentWindow = { postMessage() {} };
+        const origAppend = el.appendChild;
+        el.appendChild = c => {
+          origAppend(c);
+          if (c.className === 'tool-frame') subFrames.push(c);
+          return c;
+        };
+        const origSetAttr = el;
+        void origSetAttr;
+        el.querySelectorAll = sel => {
+          if (sel === '.suite-tab') return el.children.flatMap(ch => ch.className === 'suite-bar' ? ch.children : []);
+          if (sel === '.tool-frame') return subFrames.filter(f => f.dataset.tabId === el.dataset.tabId);
+          return [];
+        };
+        el.querySelector = sel => {
+          if (sel === '.suite-frames') return el.children.find(ch => ch.className === 'suite-frames') || null;
+          const m = sel.match(/data-member-id="([^"]+)"/);
+          if (m) return subFrames.find(f => f.dataset.tabId === el.dataset.tabId && f.dataset.memberId === m[1]) || null;
+          return null;
+        };
+        if (tag === 'div') panes.push(el);
+        return el;
+      },
+      querySelectorAll: sel => {
+        if (sel === '.suite-pane') return panes.filter(p => p.className === 'suite-pane');
+        if (sel === '.tool-frame') return subFrames;
+        return [];
+      },
+      querySelector: sel => {
+        const mt = sel.match(/\.suite-pane\[data-tab-id="([^"]+)"\]/);
+        if (mt) return panes.find(p => p.className === 'suite-pane' && p.dataset.tabId === mt[1]) || null;
+        const mf = sel.match(/\.tool-frame\[data-tab-id="([^"]+)"\]\[data-member-id="([^"]+)"\]/);
+        if (mf) return subFrames.find(f => f.dataset.tabId === mf[1] && f.dataset.memberId === mf[2]) || null;
+        return null;
+      },
+      addEventListener() {}
+    };
+    const origFramesAppend = framesEl.appendChild;
+    framesEl.appendChild = c => {
+      origFramesAppend(c);
+      if (c.className === 'suite-pane' && !panes.includes(c)) panes.push(c);
+      return c;
+    };
+    const sCtx = vm.createContext({
+      console, Math, Date, Map, Set, Promise, URLSearchParams, Blob, Response,
+      DecompressionStream, CompressionStream, TextEncoder, Uint8Array,
+      atob: s => Buffer.from(s, 'base64').toString('binary'),
+      btoa: s => Buffer.from(s, 'binary').toString('base64'),
+      URL: { createObjectURL: () => 'blob:s', revokeObjectURL() {} },
+      setTimeout: () => 1, clearTimeout() {},
+      location: { origin: 'https://org.crm.dynamics.com', protocol: 'https:', hostname: 'org.crm.dynamics.com', search: '' },
+      document: suiteDoc,
+      navigator: { clipboard: { writeText: async () => {} } },
+      addEventListener() {},
+      assert
+    });
+    sCtx.window = sCtx;
+    vm.runInContext(suiteHostScript.replace(/\binit\(\);\s*$/, ''), sCtx);
+    sCtx.manifestData = manifest;
+    await vm.runInContext(`(async () => {
+      S.tools = manifestData.map(m => ({ id: m.id, name: m.name, icon: m.icon, category: m.category, description: m.description, version: m.version, wrName: m.wrName }));
+      const catItems = getVisibleCatalog();
+      assert.strictEqual(S.tools.length, 42, 'Expected 42 raw tools in manifest');
+      assert.strictEqual(catItems.length, 29, 'Expected 29 unified catalog items (10 suites + 19 standalone), got ' + catItems.length);
+      assert.strictEqual(catItems.filter(x => x.isSuite).length, 10, 'Expected 10 suites');
+
+      const s1 = resolveSuiteForMember('wr-code-search');
+      assert(s1 && s1.id === 'suite-web-resources', 'wr-code-search should map to suite-web-resources');
+
+      const tId = await openTool('wr-code-search', { q: 'Xrm.Page' });
+      assert.strictEqual(S.tabs.length, 1);
+      assert.strictEqual(S.tabs[0].suiteId, 'suite-web-resources');
+      assert.strictEqual(S.tabs[0].activeMemberId, 'wr-code-search');
+      assert.deepStrictEqual(S.launchPayloads[tId + '::wr-code-search'], { q: 'Xrm.Page' });
+
+      const tId2 = await openTool('wr-manager');
+      assert.strictEqual(tId2, tId, 'Opening sibling suite member should reuse the same suite tab');
+      assert.strictEqual(S.tabs[0].activeMemberId, 'wr-manager');
+      assert.deepStrictEqual(S.recentTools[0], 'suite-web-resources');
+
+      toggleCategoryCollapse('Query');
+      assert(S.collapsedCats.has('Query'));
+      renderSidebar();
+      assert(!document.getElementById('sidebar-list').innerHTML.includes('data-id="advanced-find"'), 'Collapsed Query category must hide items');
+      toggleCategoryCollapse('Query');
+      renderSidebar();
+      assert(document.getElementById('sidebar-list').innerHTML.includes('data-id="advanced-find"'), 'Expanded Query category must show items');
+
+      showHomeLaunchpad();
+      const lpHtml = document.getElementById('lp-body').innerHTML;
+      assert(lpHtml.includes('Recently Used') && lpHtml.includes('Web Resources') && lpHtml.includes('What are you trying to do?'), 'Launchpad must show Recents and task cards');
+
+      closeTab(tId);
+      assert.strictEqual(S.tabs.length, 0);
+      assert(!Object.keys(S.launchPayloads).some(k => k.startsWith(tId + '::')), 'closeTab must clean up suite sub-frame launch payloads');
+    })()`, sCtx);
+    console.log('PASS: Tool suites (42 -> 29), tab reuse/sub-tab switching, collapsible sidebar, Recents, and Task Launchpad verified');
+  }
+
   function reqHttpOn(port, method, p, hdrs = {}) {
     return new Promise((resolve, reject) => {
       const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: hdrs }, res => {
