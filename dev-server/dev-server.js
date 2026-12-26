@@ -1167,13 +1167,14 @@ async function proxyToDataverse(req, res, opts, reqBodyBuffer, retried = false, 
   });
 
   proxyReq.on('error', err => {
+    const detail = err?.message || err?.code || (Array.isArray(err?.errors) && err.errors[0]?.message) || String(err);
     if (!res.headersSent) {
       res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: `Dataverse proxy error: ${err.message}` } }));
+      res.end(JSON.stringify({ error: { message: `Dataverse proxy error: ${detail}` } }));
     } else if (!res.writableEnded) {
       res.destroy();
     }
-    if (onLogDone) onLogDone(502, 'error', err.message);
+    if (onLogDone) onLogDone(502, 'error', detail);
   });
 
   if (reqBodyBuffer.length > 0) proxyReq.write(reqBodyBuffer);

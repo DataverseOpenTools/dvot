@@ -10,7 +10,7 @@
   "name": "Table Stats & Storage",
   "icon": "📊",
   "category": "Data",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "minHostVersion": "2025.11.1",
   "description": "Count records across Dataverse tables (Total, Active, Inactive, Custom Filter) with HTTP headers inspection, CSV export, and log/file Storage Analyzer."
 }
@@ -672,10 +672,9 @@ body.dark #dv-panel-counts { --method-totalrec-bg: rgba(180, 140, 240, 0.2); --m
         if (cancelBatch) break;
         const chunk = items.slice(i, i + 50);
         try {
-          const resp = await dvFetchWithHeaders('/RetrieveTotalRecordCount', {
-            method: 'POST',
-            body: JSON.stringify({ EntityNames: chunk.map(c => c.logicalName) })
-          });
+          const resp = await dvFetchWithHeaders(
+            `/RetrieveTotalRecordCount(EntityNames=@e)?@e=${encodeURIComponent(JSON.stringify(chunk.map(c => c.logicalName)))}`
+          );
           for (const item of chunk) {
             const val = parseRetrieveTotalRecordCount(resp, item.logicalName);
             if (val !== null) {
@@ -762,14 +761,31 @@ body.dark #dv-panel-counts { --method-totalrec-bg: rgba(180, 140, 240, 0.2); --m
       const tr = document.createElement('tr');
       tr.id = `row-${e.logicalName}`;
 
-      const totalDisplay = e.loading ? '<span class="dv-spin"></span>' : (e.totalCount === null ? '—' : (typeof e.totalCount === 'number' ? e.totalCount.toLocaleString() : String(e.totalCount)));
+      const liveSum = (typeof e.activeCount === 'number' || typeof e.inactiveCount === 'number')
+        ? ((Number(e.activeCount) || 0) + (Number(e.inactiveCount) || 0))
+        : null;
+      const isStaleSnapshot = e.method === 'RetrieveTotalRecordCount' && liveSum !== null && typeof e.totalCount === 'number' && e.totalCount < liveSum;
+      const effectiveTotal = isStaleSnapshot ? liveSum : e.totalCount;
+      const totalDisplay = e.loading
+        ? '<span class="dv-spin"></span>'
+        : (effectiveTotal === null
+          ? '—'
+          : (typeof effectiveTotal === 'number'
+            ? (isStaleSnapshot
+              ? `<span title="Cached RetrieveTotalRecordCount returned ${e.totalCount.toLocaleString()}; showing live Active + Inactive count">${effectiveTotal.toLocaleString()}</span>`
+              : (e.method === 'RetrieveTotalRecordCount'
+                ? `<span title="Cached snapshot from RetrieveTotalRecordCount">~${effectiveTotal.toLocaleString()}</span>`
+                : effectiveTotal.toLocaleString()))
+            : String(effectiveTotal)));
       const activeDisplay = e.loading ? '…' : (e.activeCount === null ? '—' : Number(e.activeCount).toLocaleString());
       const inactiveDisplay = e.loading ? '…' : (e.inactiveCount === null ? '—' : Number(e.inactiveCount).toLocaleString());
 
       // Method badge
       let methodBadge = '<span style="color:var(--text-muted);font-size:11px;">—</span>';
       if (e.method === 'RetrieveTotalRecordCount') {
-        methodBadge = '<span class="method-badge total-rec" title="Microsoft.Dynamics.CRM.RetrieveTotalRecordCount (Cached Snapshot)">TotalRecordCount</span>';
+        methodBadge = isStaleSnapshot
+          ? '<span class="method-badge fetchxml" title="Snapshot was stale; total reflects live Active + Inactive FetchXML counts">Live (stale snap)</span>'
+          : '<span class="method-badge total-rec" title="Microsoft.Dynamics.CRM.RetrieveTotalRecordCount (Cached Snapshot)">TotalRecordCount</span>';
       } else if (e.method === 'FetchXML Aggregate') {
         methodBadge = '<span class="method-badge fetchxml" title="FetchXML aggregate=\'true\' (Fast Primary ID Count)">FetchXML</span>';
       } else if (e.method) {

@@ -9,7 +9,7 @@
   {
     "id":             "fetchxml-playground",
     "name":           "FetchXML Runner",
-    "version":        "1.3.2",
+    "version":        "1.3.3",
     "description":    "Execute FetchXML queries (with paging-cookie pagination, aggregates, $batch fallback, sortable/resizable grid, XML formatting, JS/Xrm snippets, and CSV/JSON export).",
     "icon":           "🔍",
     "category":       "Query",
@@ -209,6 +209,7 @@
         store.set('lastFetchXml', xmlText);
         addHistory(logicalName, xmlText);
       } else if (nextPageInfo?.type === 'fetchxml') {
+        fetchEl.removeAttribute('top');
         fetchEl.setAttribute('page', String(nextPageInfo.nextPage));
         if (nextPageInfo.cookie) fetchEl.setAttribute('paging-cookie', nextPageInfo.cookie);
         xmlText = new XMLSerializer().serializeToString(doc);

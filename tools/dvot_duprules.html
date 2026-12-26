@@ -9,7 +9,7 @@
   {
     "id":             "dup-rules",
     "name":           "Duplicate Rules Auditor",
-    "version":        "1.0.2",
+    "version":        "1.0.3",
     "description":    "Inspect all Dataverse Duplicate Detection Rules, match conditions, operator parameters, case-sensitivity, and test records via RetrieveDuplicates.",
     "icon":           "👯",
     "category":       "Data",
@@ -86,6 +86,9 @@
         <input type="text" id="tm-rec-guid" placeholder="Enter Base Record GUID to check RetrieveDuplicates…" style="flex:1;font-family:monospace;">
         <button class="dv-btn dv-btn-primary" id="tm-run">🔎 Check Duplicates</button>
       </div>
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-sec);cursor:pointer;">
+        <input type="checkbox" id="tm-omit-id"> Simulate as new record (omit primary ID so Dataverse matches existing records including itself)
+      </label>
       <div id="tm-res" style="max-height:280px;overflow:auto;"></div>
       <div style="display:flex;justify-content:flex-end;">
         <button class="dv-btn" id="tm-ok">Close</button>
@@ -261,11 +264,13 @@
       try {
         const rec = await DV.fetch(`/${eset}(${guid})`);
         const pk = `${currentRule.baseEntity.toLowerCase()}id`;
-        const allow = new Set([pk, ...(currentRule.baseAttrs || [])]);
+        const omitId = Boolean(document.getElementById('tm-omit-id')?.checked);
+        const allow = new Set([...(omitId ? [] : [pk]), ...(currentRule.baseAttrs || [])]);
         const clean = { '@odata.type': `Microsoft.Dynamics.CRM.${currentRule.baseEntity}` };
         for (const [k, v] of Object.entries(rec || {})) {
           if (v === null || v === undefined || k.includes('@') || /^_.*_value$/i.test(k)) continue;
-          if (!allow.size || allow.size === 1 || allow.has(k.toLowerCase())) clean[k] = v;
+          if (omitId && k.toLowerCase() === pk) continue;
+          if (!allow.size || (omitId ? allow.has(k.toLowerCase()) : (allow.size === 1 || allow.has(k.toLowerCase())))) clean[k] = v;
         }
         const reqBody = encodeURIComponent(JSON.stringify(clean));
         const res = await DV.fetch(`/RetrieveDuplicates(BusinessEntity=@b,MatchingEntityName='${encodeURIComponent(currentRule.matchEntity)}',PagingInfo=@p)?@b=${reqBody}&@p=${encodeURIComponent(JSON.stringify({ PageNumber: 1, Count: 25 }))}`);
