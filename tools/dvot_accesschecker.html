@@ -10,7 +10,7 @@
   "name": "Security & Access",
   "icon": "🛡️",
   "category": "Security",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "minHostVersion": "2025.11.1",
   "description": "Diagnose effective record permissions (RetrievePrincipalAccess), compare Security Role table privileges side-by-side, and edit Column Security Profiles."
 }
@@ -543,7 +543,7 @@
       try {
         const [rRes, eRes] = await Promise.all([
           DV.fetch('/roles?$select=roleid,name,_businessunitid_value&$filter=_parentroleid_value eq null&$orderby=name asc'),
-          DV.fetch('/EntityDefinitions?$select=LogicalName,DisplayName,ObjectTypeCode&$expand=Privileges($select=PrivilegeId,Name,AccessRight)')
+          DV.fetch('/EntityDefinitions?$select=LogicalName,DisplayName,ObjectTypeCode,Privileges')
         ]);
         roles = rRes.value || [];
         const optHtml = roles.map(r => `<option value="${DV.esc(r.roleid)}">${DV.esc(r.name)}</option>`).join('');
@@ -553,8 +553,9 @@
         entitiesWithPrivs = (eRes.value || []).filter(e => (e.Privileges || []).length > 0).map(e => {
           const map = {};
           for (const p of e.Privileges) {
-            privLookup.set(p.PrivilegeId, { logicalName: e.LogicalName, accessRight: p.AccessRight });
-            map[p.AccessRight] = p.PrivilegeId;
+            const right = p.PrivilegeType || p.AccessRight;
+            privLookup.set(p.PrivilegeId, { logicalName: e.LogicalName, accessRight: right });
+            map[right] = p.PrivilegeId;
           }
           return { logicalName: e.LogicalName, displayName: e.DisplayName?.UserLocalizedLabel?.Label || e.LogicalName, privs: map };
         }).sort((a, b) => a.displayName.localeCompare(b.displayName));

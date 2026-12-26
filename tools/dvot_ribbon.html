@@ -9,7 +9,7 @@
   {
     "id":             "ribbon-inspector",
     "name":           "Command Bar & Ribbon",
-    "version":        "1.0.1",
+    "version":        "1.0.2",
     "description":    "Inspect Modern Command Bar buttons (appactions Power Fx & JavaScript) and Classic RibbonDiffXml diffs (ribbondiffs) per table.",
     "icon":           "🎀",
     "category":       "Extensibility",
@@ -120,7 +120,7 @@
     let classicRows = [];
 
     const LOC_LABELS = { 0: 'Main Form', 1: 'Main Grid', 2: 'SubGrid', 3: 'Associated Grid' };
-    const EVENT_LABELS = { 0: 'Power Fx', 1: 'JavaScript' };
+    const EVENT_LABELS = { 0: 'None', 1: 'Power Fx', 2: 'JavaScript' };
 
     function toHost(type, payload = {}) {
       window.parent?.postMessage({ source: 'dvopentools-tool', type, payload }, HOST_ORIGIN);
@@ -171,31 +171,36 @@
 
     async function loadRibbonData() {
       const selEnt = document.getElementById('ent-select').value;
-      const appFilter = selEnt ? `&$filter=${encodeURIComponent(`contextentitylogicalname eq '${selEnt}'`)}` : '';
+      const appFilter = selEnt ? `&$filter=${encodeURIComponent(`contextvalue eq '${selEnt}'`)}` : '';
       const diffFilter = selEnt ? `&$filter=${encodeURIComponent(`entity eq '${selEnt}'`)}` : '';
+      const warnings = [];
 
       try {
         const [appRes, diffRes] = await Promise.all([
-          DV.fetch(`/appactions?$select=appactionid,name,buttonlabeltext,contextentitylogicalname,location,onclickeventtype,onclickeventjavascriptfunctionname,onclickeventjavascriptparameters,visibilityformula,hidden,statecode&$expand=onclickeventjavascriptwebresourceid($select=name)&$orderby=buttonlabeltext asc&$top=500${appFilter}`).catch(() => ({ value: [] })),
-          DV.fetch(`/ribbondiffs?$select=ribbondiffid,entity,diffid,difftype,tabid,ismanaged,rdx&$orderby=entity asc&$top=500${diffFilter}`).catch(() => ({ value: [] }))
+          DV.fetch(`/appactions?$select=appactionid,name,buttonlabeltext,_contextentity_value,contextvalue,location,onclickeventtype,onclickeventjavascriptfunctionname,onclickeventjavascriptparameters,visibilitytype,visibilityformulafunctionname,visibilityformulacomponentname,hidden,statecode&$expand=OnClickEventJavaScriptWebResourceId($select=name),ContextEntity($select=logicalname)&$orderby=buttonlabeltext asc&$top=500${appFilter}`).catch(e => { warnings.push(`Modern commands: ${e.message}`); return { value: [] }; }),
+          DV.fetch(`/ribbondiffs?$select=ribbondiffid,entity,diffid,difftype,tabid,ismanaged,rdx&$orderby=entity asc&$top=500${diffFilter}`).catch(e => { warnings.push(`Classic diffs: ${e.message}`); return { value: [] }; })
         ]);
 
-        modernRows = (appRes.value || []).map(a => ({
-          id: a.appactionid,
-          label: a.buttonlabeltext || a.name || 'Unnamed',
-          name: a.name || '',
-          entity: a.contextentitylogicalname || 'Global',
-          location: LOC_LABELS[a.location] || `Loc ${a.location}`,
-          eventType: EVENT_LABELS[a.onclickeventtype] || `Type ${a.onclickeventtype}`,
-          isJs: a.onclickeventtype === 1,
-          jsWebResource: a.onclickeventjavascriptwebresourceid?.name || '',
-          jsFunction: a.onclickeventjavascriptfunctionname || '',
-          jsParams: a.onclickeventjavascriptparameters || '',
-          visibilityFormula: a.visibilityformula || '',
-          hidden: !!a.hidden,
-          stateLabel: a.statecode === 0 ? 'Active' : 'Inactive',
-          raw: a
-        }));
+        modernRows = (appRes.value || []).map(a => {
+          const eventType = a['onclickeventtype@OData.Community.Display.V1.FormattedValue'] || EVENT_LABELS[a.onclickeventtype] || `Type ${a.onclickeventtype}`;
+          const visType = a['visibilitytype@OData.Community.Display.V1.FormattedValue'] || '';
+          return {
+            id: a.appactionid,
+            label: a.buttonlabeltext || a.name || 'Unnamed',
+            name: a.name || '',
+            entity: a.contextvalue || a.ContextEntity?.logicalname || a['_contextentity_value@OData.Community.Display.V1.FormattedValue'] || 'Global',
+            location: a['location@OData.Community.Display.V1.FormattedValue'] || LOC_LABELS[a.location] || `Loc ${a.location}`,
+            eventType,
+            isJs: a.onclickeventtype === 2 || /javascript/i.test(eventType),
+            jsWebResource: a.OnClickEventJavaScriptWebResourceId?.name || '',
+            jsFunction: a.onclickeventjavascriptfunctionname || '',
+            jsParams: a.onclickeventjavascriptparameters || '',
+            visibilityFormula: [visType, a.visibilityformulacomponentname, a.visibilityformulafunctionname].filter(Boolean).join(' · '),
+            hidden: !!a.hidden,
+            stateLabel: a.statecode === 0 ? 'Active' : 'Inactive',
+            raw: a
+          };
+        });
 
         classicRows = (diffRes.value || []).map(d => {
           const parsed = parseRibbonDiffXml(d.rdx);
@@ -212,7 +217,8 @@
         });
 
         renderView();
-        DV.notify(`Loaded ${modernRows.length} modern commands & ${classicRows.length} classic ribbon diffs.`, 'success');
+        if (warnings.length) DV.notify(`Loaded ${modernRows.length} modern & ${classicRows.length} classic (partial error: ${warnings.join('; ')})`, 'warning', 6000);
+        else DV.notify(`Loaded ${modernRows.length} modern commands & ${classicRows.length} classic ribbon diffs.`, 'success');
       } catch (err) {
         DV.notify(err.message, 'error');
       }

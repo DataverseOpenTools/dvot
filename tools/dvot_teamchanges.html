@@ -8,7 +8,7 @@
   {
     "id":             "team-changes",
     "name":           "Team Change Radar",
-    "version":        "1.0.1",
+    "version":        "1.0.2",
     "description":    "Track who modified which Dataverse components in a shared Dev environment, flag multi-solution collisions and Default-Solution orphans, inspect Dev x Component matrices, and drill into layer stacks & audit trails.",
     "icon":           "📡",
     "category":       "Diagnostics",
@@ -200,7 +200,8 @@
         key: 'systemform', typeCode: 60, layerName: 'SystemForm', entitySet: 'systemforms',
         entityLogicalName: 'systemform', toolId: 'form-view', tCat: 'UI',
         idField: 'formid', nameField: 'name', tableField: 'objecttypecode',
-        select: 'formid,name,objecttypecode,type,formactivationstate,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
+        dateField: 'publishedon',
+        select: 'formid,name,objecttypecode,type,formactivationstate,publishedon,overwritetime,ismanaged',
         labelFn: () => 'System Form'
       },
       {
@@ -221,21 +222,23 @@
         key: 'canvasapp', typeCode: 300, layerName: 'CanvasApp', entitySet: 'canvasapps',
         entityLogicalName: 'canvasapp', toolId: 'solution-inspector', openTab: 'layers', tCat: 'UI',
         idField: 'canvasappid', nameField: 'displayname', altNameField: 'name', tableField: '',
-        select: 'canvasappid,name,displayname,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
+        dateField: 'lastmodifiedtime',
+        select: 'canvasappid,name,displayname,lastmodifiedtime,createdtime,ismanaged',
         labelFn: () => 'Canvas App'
       },
       {
         key: 'appaction', typeCode: 0, layerName: 'appaction', entitySet: 'appactions',
         entityLogicalName: 'appaction', toolId: 'ribbon-inspector', tCat: 'UI',
-        idField: 'appactionid', nameField: 'buttonlabeltext', altNameField: 'name', tableField: 'contextentitylogicalname',
-        select: 'appactionid,name,buttonlabeltext,contextentitylogicalname,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
+        idField: 'appactionid', nameField: 'buttonlabeltext', altNameField: 'name', tableField: 'contextvalue',
+        select: 'appactionid,name,buttonlabeltext,contextvalue,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
         labelFn: () => 'Command Bar'
       },
       {
         key: 'ribbondiff', typeCode: 50, layerName: 'RibbonDiff', entitySet: 'ribbondiffs',
         entityLogicalName: 'ribbondiff', toolId: 'ribbon-inspector', tCat: 'UI',
         idField: 'ribbondiffid', nameField: 'diffid', tableField: 'entity',
-        select: 'ribbondiffid,diffid,entity,difftype,modifiedon,_modifiedby_value,createdon,_createdby_value,ismanaged',
+        dateField: 'overwritetime',
+        select: 'ribbondiffid,diffid,entity,difftype,overwritetime,ismanaged',
         labelFn: () => 'Ribbon Diff'
       },
       {
@@ -346,11 +349,12 @@
     }
 
     async function fetchSourceRecords(src, cutoffIso) {
+      const dateCol = src.dateField || 'modifiedon';
       const filters = [];
-      if (cutoffIso) filters.push(`modifiedon ge ${cutoffIso}`);
+      if (cutoffIso) filters.push(`${dateCol} ge ${cutoffIso}`);
       if (src.extraFilter) filters.push(src.extraFilter);
       const fPart = filters.length ? `&$filter=${encodeURIComponent(filters.join(' and '))}` : '';
-      const buildUrl = sel => `/${src.entitySet}?$select=${sel}${fPart}&$orderby=modifiedon desc&$top=250`;
+      const buildUrl = sel => `/${src.entitySet}?$select=${sel}${fPart}&$orderby=${dateCol} desc&$top=250`;
 
       try {
         return await fetchBounded(buildUrl(src.select), 2);
@@ -454,11 +458,11 @@
               typeLabel: src.labelFn(rec),
               name: String(rawName),
               table: tableName,
-              modifiedOn: rec.modifiedon || '',
-              modifiedTs: rec.modifiedon ? new Date(rec.modifiedon).getTime() : 0,
+              modifiedOn: rec[src.dateField || 'modifiedon'] || '',
+              modifiedTs: rec[src.dateField || 'modifiedon'] ? new Date(rec[src.dateField || 'modifiedon']).getTime() : 0,
               modifiedById: modById,
               modifiedBy: modByName,
-              createdOn: rec.createdon || '',
+              createdOn: rec.createdon || rec.createdtime || '',
               createdBy: createdByName,
               isBot,
               isManaged,

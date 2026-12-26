@@ -8,7 +8,7 @@
   {
     "id":             "data-importer",
     "name":           "CSV / JSON Data Importer",
-    "version":        "1.0.0",
+    "version":        "1.0.1",
     "description":    "Load a CSV or JSON file, map columns to Dataverse attributes (with Lookup @odata.bind wrapping, boolean/number parsing, and Alternate Key upserts), dry-run validate, and execute throttled creates or updates.",
     "icon":           "📤",
     "category":       "Data",
@@ -150,11 +150,16 @@
     async function loadEntitySchema() {
       const logicalName = $('entity-select').value;
       if (!logicalName) return;
-      const [aRes, kRes] = await Promise.all([
-        DV.fetch(`/EntityDefinitions(LogicalName='${encodeURIComponent(logicalName)}')/Attributes?$select=LogicalName,AttributeType,IsValidForCreate,IsValidForUpdate,Targets`),
+      const [aRes, lRes, kRes] = await Promise.all([
+        DV.fetch(`/EntityDefinitions(LogicalName='${encodeURIComponent(logicalName)}')/Attributes?$select=LogicalName,AttributeType,IsValidForCreate,IsValidForUpdate`),
+        DV.fetch(`/EntityDefinitions(LogicalName='${encodeURIComponent(logicalName)}')/Attributes/Microsoft.Dynamics.CRM.LookupAttributeMetadata?$select=LogicalName,Targets`).catch(() => ({ value: [] })),
         DV.fetch(`/EntityDefinitions(LogicalName='${encodeURIComponent(logicalName)}')/Keys?$select=LogicalName,KeyAttributes`).catch(() => ({ value: [] }))
       ]);
-      S.attrs = (aRes.value || []).filter(a => a.IsValidForCreate || a.IsValidForUpdate).sort((a, b) => a.LogicalName.localeCompare(b.LogicalName));
+      const targetsMap = new Map((lRes.value || []).map(l => [l.LogicalName, l.Targets || []]));
+      S.attrs = (aRes.value || [])
+        .filter(a => a.IsValidForCreate || a.IsValidForUpdate)
+        .map(a => targetsMap.has(a.LogicalName) ? { ...a, Targets: targetsMap.get(a.LogicalName) } : a)
+        .sort((a, b) => a.LogicalName.localeCompare(b.LogicalName));
       S.keys = kRes.value || [];
       $('key-select').innerHTML = S.keys.map(k => `<option value="${DV.esc((k.KeyAttributes || []).join(','))}">${DV.esc(k.LogicalName)} (${DV.esc((k.KeyAttributes || []).join(','))})</option>`).join('') || '<option value="">No Alternate Keys</option>';
       autoMapHeaders();

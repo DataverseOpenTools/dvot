@@ -10,7 +10,7 @@
   "name": "Table Stats & Storage",
   "icon": "📊",
   "category": "Data",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "minHostVersion": "2025.11.1",
   "description": "Count records across Dataverse tables (Total, Active, Inactive, Custom Filter) with HTTP headers inspection, CSV export, and log/file Storage Analyzer."
 }
@@ -453,7 +453,7 @@ body.dark #dv-panel-counts { --method-totalrec-bg: rgba(180, 140, 240, 0.2); --m
 
       try {
         const data = await dvFetchWithHeaders(
-          `/EntityDefinitions?$select=LogicalName,DisplayName,EntitySetName,PrimaryIdAttribute,IsCustomEntity,IsIntersect&$filter=IsIntersect eq false and PrimaryIdAttribute ne null&$orderby=LogicalName asc`
+          `/EntityDefinitions?$select=LogicalName,DisplayName,EntitySetName,PrimaryIdAttribute,IsCustomEntity,IsIntersect&$filter=IsIntersect eq false and PrimaryIdAttribute ne null`
         );
 
         const list = data.value || [];
@@ -470,7 +470,8 @@ body.dark #dv-panel-counts { --method-totalrec-bg: rgba(180, 140, 240, 0.2); --m
             inactiveCount: null,
             method: null,
             loading: false
-          }));
+          }))
+          .sort((a, b) => a.logicalName.localeCompare(b.logicalName));
 
         // Enable buttons
         document.getElementById('btn-count-all').disabled = false;

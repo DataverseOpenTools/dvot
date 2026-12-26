@@ -8,7 +8,7 @@
   {
     "id":             "custom-api",
     "name":           "Custom API & Action Runner",
-    "version":        "1.0.1",
+    "version":        "1.0.2",
     "description":    "Browse Custom APIs (with Request Parameters, Response Properties & linked Plugin Types) and Classic Actions, auto-build inputs, execute GET/POST requests, and copy snippets.",
     "icon":           "🧰",
     "category":       "Extensibility",
@@ -71,7 +71,7 @@
       try {
         const fetchList = DV.fetchAll ? DV.fetchAll : (p => DV.fetch(p).then(r => r.value || []));
         const [caList, rpList, rsList, wfList, ptList, edMap] = await Promise.all([
-          fetchList('/customapis?$select=customapiid,uniquename,name,displayname,description,bindingtype,boundentitylogicalname,isfunction,isenabled,executeprivilegename,_plugintypeid_value&$orderby=uniquename asc'),
+          fetchList('/customapis?$select=customapiid,uniquename,name,displayname,description,bindingtype,boundentitylogicalname,isfunction,statecode,executeprivilegename,_plugintypeid_value&$orderby=uniquename asc'),
           fetchList('/customapirequestparameters?$select=customapirequestparameterid,uniquename,name,displayname,type,isoptional,logicalentityname,_customapiid_value'),
           fetchList('/customapiresponseproperties?$select=customapiresponsepropertyid,uniquename,name,displayname,type,logicalentityname,_customapiid_value'),
           fetchList('/workflows?$filter=category eq 3 and statecode eq 1&$select=workflowid,name,uniquename,primaryentity&$orderby=name asc').catch(() => []),

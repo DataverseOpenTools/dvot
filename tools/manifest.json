@@ -49,10 +49,10 @@
     "name": "CSV / JSON Data Importer",
     "icon": "📤",
     "category": "Data",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "minHostVersion": "2025.11.1",
     "description": "Load a CSV or JSON file, map columns to Dataverse attributes (with Lookup @odata.bind wrapping, boolean/number parsing, and Alternate Key upserts), dry-run validate, and execute throttled creates or updates.",
-    "sizeBytes": 15734
+    "sizeBytes": 16156
   },
   {
     "wrName": "dvot_duprules.html",
@@ -82,10 +82,10 @@
     "name": "Table Stats & Storage",
     "icon": "📊",
     "category": "Data",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "minHostVersion": "2025.11.1",
     "description": "Count records across Dataverse tables (Total, Active, Inactive, Custom Filter) with HTTP headers inspection, CSV export, and log/file Storage Analyzer.",
-    "sizeBytes": 46736
+    "sizeBytes": 46781
   },
   {
     "wrName": "dvot_processchain.html",
@@ -115,10 +115,10 @@
     "name": "Team Change Radar",
     "icon": "📡",
     "category": "Diagnostics",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "minHostVersion": "2025.11.1",
     "description": "Track who modified which Dataverse components in a shared Dev environment, flag multi-solution collisions and Default-Solution orphans, inspect Dev x Component matrices, and drill into layer stacks & audit trails.",
-    "sizeBytes": 54154
+    "sizeBytes": 54272
   },
   {
     "wrName": "dvot_ribbon.html",
@@ -126,10 +126,10 @@
     "name": "Command Bar & Ribbon",
     "icon": "🎀",
     "category": "Extensibility",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "minHostVersion": "2025.11.1",
     "description": "Inspect Modern Command Bar buttons (appactions Power Fx & JavaScript) and Classic RibbonDiffXml diffs (ribbondiffs) per table.",
-    "sizeBytes": 17913
+    "sizeBytes": 18836
   },
   {
     "wrName": "dvot_customapi.html",
@@ -137,7 +137,7 @@
     "name": "Custom API & Action Runner",
     "icon": "🧰",
     "category": "Extensibility",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "minHostVersion": "2025.11.1",
     "description": "Browse Custom APIs (with Request Parameters, Response Properties & linked Plugin Types) and Classic Actions, auto-build inputs, execute GET/POST requests, and copy snippets.",
     "sizeBytes": 14660
@@ -302,10 +302,10 @@
     "name": "Security & Access",
     "icon": "🛡️",
     "category": "Security",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "minHostVersion": "2025.11.1",
     "description": "Diagnose effective record permissions (RetrievePrincipalAccess), compare Security Role table privileges side-by-side, and edit Column Security Profiles.",
-    "sizeBytes": 47046
+    "sizeBytes": 47044
   },
   {
     "wrName": "dvot_solutioninspector.html",

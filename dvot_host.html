@@ -3972,15 +3972,25 @@
 
               let targetUrl = '';
               let needsRewrite = false;
-              if (S.isExternalMode && base && base !== location.origin) {
+              let proxyOrigin = '';
+              if (!direct && S.proxyTargetUrl) {
+                try { proxyOrigin = new URL(S.proxyTargetUrl).origin; } catch {}
+              }
+              const shouldRewriteUrl = u => {
+                if (!u.pathname.startsWith('/api/data/v')) return false;
+                if (base !== location.origin && (u.origin === location.origin || u.origin === 'null')) return true;
+                if (proxyOrigin && base !== proxyOrigin && u.origin === proxyOrigin) return true;
+                return false;
+              };
+              if (S.isExternalMode && base && (base !== location.origin || (proxyOrigin && base !== proxyOrigin))) {
                 if (typeof input === 'string') {
-                  if (input.startsWith('/api/data/v')) {
+                  if (input.startsWith('/api/data/v') && base !== location.origin) {
                     targetUrl = `${base}${input}`;
                     needsRewrite = true;
                   } else {
                     try {
                       const u = new URL(input);
-                      if (u.pathname.startsWith('/api/data/v') && (u.origin === location.origin || u.origin === 'null')) {
+                      if (shouldRewriteUrl(u)) {
                         targetUrl = `${base}${u.pathname}${u.search}`;
                         needsRewrite = true;
                       } else {
@@ -3991,7 +4001,7 @@
                 } else if (typeof input === 'object' && input && typeof input.url === 'string') {
                   try {
                     const u = new URL(input.url);
-                    if (u.pathname.startsWith('/api/data/v') && (u.origin === location.origin || u.origin === 'null')) {
+                    if (shouldRewriteUrl(u)) {
                       targetUrl = `${base}${u.pathname}${u.search}`;
                       needsRewrite = true;
                     } else {
