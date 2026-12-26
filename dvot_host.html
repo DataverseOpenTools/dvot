@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dataverse Open Tools</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2316213e'/%3E%3Cstop offset='100%25' stop-color='%230078d4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Cpath d='M36 8L14 36h15l-3 20 24-28H35z' fill='%2360b4ff' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23066fcb'/%3E%3Cstop offset='100%25' stop-color='%230e7679'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Cg fill='%23f59f0c'%3E%3Cpath d='M19 18L5 32l14 14v-4l-10-10 10-10z'/%3E%3Cpath d='M45 18l14 14-14 14v-4l10-10-10-10z'/%3E%3Cpath d='M41 8L18 35.5h12.8L22.5 56 46 28.5H33.2z'/%3E%3C/g%3E%3C/svg%3E">
   <style>
     /* ═══════════════════════════════════════════
        DESIGN TOKENS
@@ -121,7 +121,8 @@
       font-size: 15px; line-height: 1; transition: background .15s, color .15s;
     }
     .hdr-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
-    .header-logo { font-weight: 700; font-size: 14px; letter-spacing: .3px; white-space: nowrap; }
+    .header-logo { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-size: 14px; letter-spacing: .3px; white-space: nowrap; }
+    .dvot-logo { display: inline-block; flex-shrink: 0; border-radius: 4px; vertical-align: middle; }
     .header-logo em { color: #60b4ff; font-style: normal; }
     .hdr-sep { flex: 1; }
     .header-meta {
@@ -708,9 +709,10 @@
 <body>
 
   <!-- ══════════════ HEADER ══════════════ -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="dvot-lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#066fcb"/><stop offset="100%" stop-color="#0e7679"/></linearGradient><symbol id="dvot-logo" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="url(#dvot-lg)"/><g fill="#f59f0c"><path d="M19 18L5 32l14 14v-4l-10-10 10-10z"/><path d="M45 18l14 14-14 14v-4l10-10-10-10z"/><path d="M41 8L18 35.5h12.8L22.5 56 46 28.5H33.2z"/></g></symbol></defs></svg>
   <header class="header">
     <button class="hdr-btn" id="sidebar-toggle" title="Collapse Sidebar to Icons  Ctrl+B">☰</button>
-    <div class="header-logo">⚡ DV <em>Open</em> Tools</div>
+    <div class="header-logo"><svg class="dvot-logo" width="20" height="20" aria-hidden="true"><use href="#dvot-logo"/></svg>DV <em>Open</em> Tools</div>
     <button class="hdr-pill-btn" id="cmd-palette-btn" title="Quick Open Tools &amp; Commands  Ctrl+K">🔍 Quick Open <kbd>Ctrl+K</kbd></button>
     <button class="hdr-pill-btn" id="proxy-btn" style="display:none;background:rgba(255,165,0,0.22);border-color:rgba(255,165,0,0.5);" title="Connect to Dataverse (Direct Bearer Token or Local Proxy)">🔑 Connect</button>
     <div class="hdr-sep"></div>
@@ -761,7 +763,7 @@
           <div class="lp-wrap">
             <div class="lp-hero">
               <div>
-                <h2><span>⚡</span> Dataverse Open Tools</h2>
+                <h2><svg class="dvot-logo" width="26" height="26" style="border-radius:6px;margin-right:4px;" aria-hidden="true"><use href="#dvot-logo"/></svg> Dataverse Open Tools</h2>
                 <p>Pick a workflow below, jump back into recent tools, or filter the sidebar on the left.</p>
               </div>
               <div class="lp-actions">
@@ -779,7 +781,7 @@
 
   <!-- ══════════════ STATUS BAR ══════════════ -->
   <footer class="status-bar">
-    <span id="st-updates" style="cursor:pointer;" title="Click to check for Host &amp; tool updates on dataverseopentools.github.io">⚡ Dataverse Open Tools v2025.11.1</span>
+    <span id="st-updates" style="cursor:pointer;display:inline-flex;align-items:center;gap:5px;" title="Click to check for Host &amp; tool updates on dataverseopentools.github.io"><svg class="dvot-logo" width="13" height="13" style="border-radius:3px;" aria-hidden="true"><use href="#dvot-logo"/></svg>Dataverse Open Tools v2025.11.1</span>
     <span class="s-sep">│</span>
     <span id="st-mode" title="Detected runtime environment">—</span>
     <span class="s-sep">│</span>

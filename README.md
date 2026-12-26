@@ -1,4 +1,4 @@
-# Dataverse Open Tools (`dvot`)
+# <img src="https://dataverseopentools.github.io/assets/logo.svg" alt="" width="28" height="28" align="absmiddle" /> Dataverse Open Tools (`dvot`)
 
 Zero-trust, single-file HTML developer workbench and tool suite for **Microsoft Dataverse & Power Platform**.
 
