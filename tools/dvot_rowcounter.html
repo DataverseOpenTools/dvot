@@ -10,7 +10,7 @@
   "name": "Table Stats & Storage",
   "icon": "📊",
   "category": "Data",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "minHostVersion": "2025.11.1",
   "description": "Count records across Dataverse tables (Total, Active, Inactive, Custom Filter) with HTTP headers inspection, CSV export, and log/file Storage Analyzer."
 }
@@ -569,12 +569,11 @@ body.dark #dv-panel-counts { --method-totalrec-bg: rgba(180, 140, 240, 0.2); --m
       let totalFound = false;
       const primaryId = item.primaryId || `${item.logicalName}id`;
 
-      // ── Priority 1: RetrieveTotalRecordCount ─────────────────
+      // ── Priority 1: RetrieveTotalRecordCount (GET Function - read-only, no write approval prompt) ──
       try {
-        const resp = await dvFetchWithHeaders('/RetrieveTotalRecordCount', {
-          method: 'POST',
-          body: JSON.stringify({ EntityNames: [item.logicalName] })
-        });
+        const resp = await dvFetchWithHeaders(
+          `/RetrieveTotalRecordCount(EntityNames=@e)?@e=${encodeURIComponent(JSON.stringify([item.logicalName]))}`
+        );
         const total = parseRetrieveTotalRecordCount(resp, item.logicalName);
         if (total !== null) {
           item.totalCount = total;

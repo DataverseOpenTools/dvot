@@ -60,10 +60,10 @@
     "name": "Duplicate Rules Auditor",
     "icon": "👯",
     "category": "Data",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "minHostVersion": "2025.11.1",
     "description": "Inspect all Dataverse Duplicate Detection Rules, match conditions, operator parameters, case-sensitivity, and test records via RetrieveDuplicates.",
-    "sizeBytes": 14375
+    "sizeBytes": 15097
   },
   {
     "wrName": "dvot_recordinspector.html",
@@ -82,10 +82,10 @@
     "name": "Table Stats & Storage",
     "icon": "📊",
     "category": "Data",
-    "version": "2.0.1",
+    "version": "2.0.2",
     "minHostVersion": "2025.11.1",
     "description": "Count records across Dataverse tables (Total, Active, Inactive, Custom Filter) with HTTP headers inspection, CSV export, and log/file Storage Analyzer.",
-    "sizeBytes": 46781
+    "sizeBytes": 46779
   },
   {
     "wrName": "dvot_processchain.html",
