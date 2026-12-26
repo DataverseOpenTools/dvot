@@ -120,6 +120,11 @@ try {
     [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor [System.Net.SecurityProtocolType]::Tls12
 } catch {}
 
+function Clean-BearerToken([string]$Raw) {
+    if (-not $Raw) { return '' }
+    return ($Raw.Trim() -replace '^(?i)Bearer\s+', '')
+}
+
 $RootDir = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $ToolsDir = Join-Path $RootDir 'tools'
 $Script:TokenTtlSeconds = 40 * 60
@@ -211,11 +216,6 @@ function Validate-JwtForDataverse([string]$Token, [string]$EnvUrl, [string]$Sour
         }
     }
     return @{ Ok = $true; Aud = $joinedAud; Reason = '' }
-}
-
-function Clean-BearerToken([string]$Raw) {
-    if (-not $Raw) { return '' }
-    return ($Raw.Trim() -replace '^(?i)Bearer\s+', '')
 }
 
 function Reload-ConfigTokenFromDisk {
@@ -388,6 +388,35 @@ function Resolve-SafeLocalFile([string]$RelName, [string]$BaseDir) {
     }
     if ([System.IO.File]::Exists($resolved)) { return $resolved }
     return $null
+}
+
+# Only these project files may leave the server. Everything else (dev-server.config.json, .git, and the whole
+# parent folder when this script is downloaded on its own) must stay unreachable.
+$ServableFiles = @(
+    'index.html',
+    'dvot_host.html',
+    'DV-Open-Tools-Developer-Guide.md',
+    'tools/manifest.json',
+    'tools/site-meta.json',
+    'dev-server/dev-server.ps1',
+    'dev-server/DvOpenTools.Proxy.csproj',
+    'dev-server/Properties/launchSettings.json',
+    'dev-server/Program.cs',
+    'dev-server/dev-server.js',
+    'dev-server/dev-server.config.example.json',
+    'dev-server/README.md'
+)
+
+function Resolve-ServableFile([string]$UrlPath) {
+    $rel = [System.Uri]::UnescapeDataString(($UrlPath -split '\?', 2)[0]).TrimStart('/')
+    $isTool = $rel -cmatch '\A(?:tools/[A-Za-z0-9_-][A-Za-z0-9_.-]*|(?:dist/)?[A-Za-z0-9_-]*dvot_[A-Za-z0-9_.-]+)\.html\z'
+    if (-not $isTool -and $ServableFiles -cnotcontains $rel) { return $null }
+    return Resolve-SafeLocalFile $rel $RootDir
+}
+
+# The server only listens on loopback, so any other Host means DNS rebinding (or a misrouted request).
+function Test-LoopbackHost([string]$HostHeader) {
+    return "$HostHeader".Trim() -match '\A(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]+)?\z'
 }
 
 function Get-LocalToolWebResources([string]$Prefix = 'dvot_') {
@@ -639,11 +668,11 @@ function Serve-LocalFile($Res, [string]$FilePath) {
 }
 
 function Read-RequestBody($Req) {
-    if (-not $Req.HasEntityBody) { return [byte[]]@() }
+    if (-not $Req.HasEntityBody) { return ,([byte[]]@()) }
     $ms = New-Object System.IO.MemoryStream
     try {
         $Req.InputStream.CopyTo($ms)
-        return $ms.ToArray()
+        return ,$ms.ToArray()
     } finally {
         $ms.Dispose()
     }
@@ -663,7 +692,7 @@ function Write-HttpLog([string]$Mode, [string]$Method, [string]$RawUrl, [int]$St
     $u = if ($RawUrl) { $RawUrl } else { '/' }
     if ($u.Length -gt 140) { $u = $u.Substring(0, 137) + '...' }
     $time = (Get-Date).ToString('HH:mm:ss')
-    $meth = (if ($Method) { $Method } else { 'GET' }).PadRight(4)
+    $meth = $(if ($Method) { $Method } else { 'GET' }).PadRight(4)
     $suffix = if ($Note) { " [$Note]" } else { '' }
     Write-Host "[$time] $meth $u -> $Status ($($ElapsedMs)ms)$suffix"
 }
@@ -751,8 +780,8 @@ function Invoke-DataverseProxy($Req, $Res, [string]$RawUrl, [string]$EnvUrl, [st
                 $wwwAuth = if ($proxyRes.Headers.WwwAuthenticate.Count -gt 0) { ", www-authenticate: $($proxyRes.Headers.WwwAuthenticate -join ', ')" } else { '' }
                 $srcInfo = if ($Script:CachedToken -and $Script:CachedToken.Source) { $Script:CachedToken.Source } else { $AuthMode }
                 $audInfo = if ($Script:CachedToken -and $Script:CachedToken.Aud) { ", aud: $($Script:CachedToken.Aud)" } else { '' }
-                $msg = "Dataverse returned HTTP 401 Unauthorized (token source: $srcInfo$audInfo, target: $EnvUrl$wwwAuth). Run ``az login`` with ``-Auth az`` (or set a token in dev-server.config.json) and click Test & Retry Connection."
-                $respBytes = [System.Text.Encoding]::UTF8.GetBytes((@{ error = @{ message = $msg } } | ConvertTo-Json -Compress))
+                $err401 = "Dataverse returned HTTP 401 Unauthorized (token source: $srcInfo$audInfo, target: $EnvUrl$wwwAuth). Run ``az login`` with ``-Auth az`` (or set a token in dev-server.config.json) and click Test & Retry Connection."
+                $respBytes = [System.Text.Encoding]::UTF8.GetBytes((@{ error = @{ message = $err401 } } | ConvertTo-Json -Compress))
                 $ct = 'application/json; charset=utf-8'
             }
             Write-ResponseBytes $Res $status $ct $respBytes
@@ -901,9 +930,9 @@ if ($ReadOnly -and (-not $MinSecurityPolicy -or $MinSecurityPolicy -eq 'AUDIT'))
     $MinSecurityPolicy = 'SAFE'
 }
 
-$cliOriginsList = Parse-OriginsList $AllowOrigin
-$cfgOriginsList = Parse-OriginsList (Get-ObjProp $profileObj 'allowedOrigins')
-if ($cfgOriginsList.Count -eq 0) { $cfgOriginsList = Parse-OriginsList (Get-ObjProp $cfg 'allowedOrigins') }
+$cliOriginsList = @(Parse-OriginsList $AllowOrigin)
+$cfgOriginsList = @(Parse-OriginsList (Get-ObjProp $profileObj 'allowedOrigins'))
+if ($cfgOriginsList.Count -eq 0) { $cfgOriginsList = @(Parse-OriginsList (Get-ObjProp $cfg 'allowedOrigins')) }
 $defaultOrigins = @("http://127.0.0.1:$Port", "http://localhost:$Port", 'https://dataverseopentools.github.io')
 [string[]]$AllowedOrigins = if ($cliOriginsList.Count -gt 0) { $cliOriginsList } elseif ($cfgOriginsList.Count -gt 0) { $cfgOriginsList } else { $defaultOrigins }
 
@@ -953,7 +982,7 @@ try {
     Write-Host "`n[dvot] Dataverse Open Tools Local Server (PowerShell) running at: ${prefixUrl}dvot_host.html"
     Write-Host "   Mode: Proxying /api/data/* -> $Env"
     Write-Host "   Trust: $trustSummary"
-    Write-Host "   Request log: $LogMode | Local tools auto-discovered: $((Get-LocalToolWebResources).Count)"
+    Write-Host "   Request log: $LogMode | Local tools auto-discovered: $(@(Get-LocalToolWebResources).Count)"
     Write-Host "   Press Ctrl+C to stop.`n"
 
     while ($listener.IsListening) {
@@ -965,6 +994,14 @@ try {
         $logCat = 'static'
         $Script:LastProxyNote = ''
         try {
+            if (-not (Test-LoopbackHost $req.Headers['Host'])) {
+                $logCat = 'error'
+                $Script:LastProxyNote = 'blocked host'
+                $errJson = (@{ error = @{ message = 'Blocked by local dev-server: Host header must be 127.0.0.1 or localhost.' } } | ConvertTo-Json -Compress)
+                Write-ResponseBytes $res 403 'application/json; charset=utf-8' ([System.Text.Encoding]::UTF8.GetBytes($errJson))
+                continue
+            }
+
             Apply-CorsHeaders $req $res $AllowedOrigins
             $originHdr = $req.Headers['Origin']
             if ($originHdr -and -not (Test-OriginAllowed $originHdr $AllowedOrigins)) {
@@ -994,7 +1031,7 @@ try {
                     allowedOrigins    = @($AllowedOrigins)
                     targetUrl         = if ($Env) { $Env } else { '' }
                     targetHost        = $targetHost
-                    localToolsCount   = (Get-LocalToolWebResources).Count
+                    localToolsCount   = @(Get-LocalToolWebResources).Count
                 } | ConvertTo-Json -Compress)
                 Write-ResponseBytes $res 200 'application/json; charset=utf-8' ([System.Text.Encoding]::UTF8.GetBytes($statusJson)) 'no-store'
                 continue
@@ -1013,8 +1050,8 @@ try {
 
             if ($reqPath.StartsWith('/WebResources/', [System.StringComparison]::Ordinal)) {
                 $wrName = $reqPath.Substring('/WebResources/'.Length)
-                $localFile = Resolve-SafeLocalFile $wrName $ToolsDir
-                if (-not $localFile) { $localFile = Resolve-SafeLocalFile $wrName $RootDir }
+                $localFile = Resolve-ServableFile "tools/$wrName"
+                if (-not $localFile) { $localFile = Resolve-ServableFile $wrName }
                 if ($localFile) { $Script:LastProxyNote = 'local'; Serve-LocalFile $res $localFile; continue }
 
                 if ($Env) {
@@ -1050,7 +1087,7 @@ try {
                 continue
             }
 
-            $otherFile = Resolve-SafeLocalFile $reqPath $RootDir
+            $otherFile = Resolve-ServableFile $reqPath
             if ($otherFile) { Serve-LocalFile $res $otherFile; continue }
 
             Write-ResponseBytes $res 404 'text/plain; charset=utf-8' ([System.Text.Encoding]::UTF8.GetBytes('Not Found'))

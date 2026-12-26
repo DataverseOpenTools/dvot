@@ -285,8 +285,51 @@ const recentTools = [
     const roBlocked = await evaluateSecurityGateway({ tabId: 'ro1', reqId: 'r1', method: 'POST', displayPath: '/accounts', url: 'https://org/accounts' });
     assert.strictEqual(roBlocked, false);
     S.proxyReadOnly = false;
+
+    // Batch approval covers only the exact calls shown in the dialog, and only until released
+    const id1 = '11111111-1111-1111-1111-111111111111', id2 = '22222222-2222-2222-2222-222222222222', id3 = '33333333-3333-3333-3333-333333333333';
+    const p1 = '/accounts(' + id1 + ')', p2 = '/accounts(' + id2 + ')';
+    const inp = document.getElementById('batch-input');
+    S.cfg.securityPolicy = 'SAFE';
+    let run = requestBatchApproval('b1', { method: 'PATCH', paths: [p1, p2], body: '{"a": 1}' });
+    assert.strictEqual(document.getElementById('batch-phrase').textContent, 'UPDATE 2 accounts');
+    inp.value = 'UPDATE 1 accounts'; finishBatchApproval(true);
+    assert(S.pendingBatch && !S.batchGrants.has('b1'), 'Wrong phrase must not approve');
+    inp.value = 'UPDATE 2 accounts'; finishBatchApproval(true);
+    const grant = await run;
+    assert.strictEqual(isBatchApproved('b1', 'PATCH', p1, {}, { a: 1 }), true);
+    assert.strictEqual(await evaluateSecurityGateway({ tabId: 'b1', reqId: 'g1', method: 'PATCH', displayPath: p2, url: p2, body: { a: 1 } }), true);
+    assert.strictEqual(isBatchApproved('b2', 'PATCH', p1, {}, { a: 1 }), false, 'Other tab');
+    assert.strictEqual(isBatchApproved('b1', 'DELETE', p1, {}, { a: 1 }), false, 'Other method');
+    assert.strictEqual(isBatchApproved('b1', 'PATCH', '/accounts(' + id3 + ')', {}, { a: 1 }), false, 'Other record');
+    assert.strictEqual(isBatchApproved('b1', 'PATCH', p1, {}, { a: 2 }), false, 'Other payload');
+    assert.strictEqual(isBatchApproved('b1', 'PATCH', p1, { MSCRMCallerID: id3 }, { a: 1 }), false, 'Impersonation');
+    S.cfg.securityPolicy = 'STRICT';
+    const strictCall = evaluateSecurityGateway({ tabId: 'b1', reqId: 'g2', method: 'PATCH', displayPath: p1, url: p1, body: { a: 1 } });
+    assert.strictEqual(S.pendingApprovals.length, 1, 'Zero Trust still prompts for each call');
+    S.pendingApprovals.shift().resolve(false);
+    assert.strictEqual(await strictCall, false);
+    S.cfg.securityPolicy = 'SAFE';
+    grant.release();
+    assert.strictEqual(isBatchApproved('b1', 'PATCH', p1, {}, { a: 1 }), false, 'Released');
+    run = requestBatchApproval('b1', { method: 'DELETE', paths: [p1] });
+    finishBatchApproval(false);
+    assert.strictEqual(await run, null);
+    assert.throws(() => requestBatchApproval('b1', { method: 'POST', paths: [p1] }));
+    assert.throws(() => requestBatchApproval('b1', { method: 'DELETE', paths: [p1, '/contacts(' + id2 + ')'] }));
+    assert.throws(() => requestBatchApproval('b1', { method: 'DELETE', paths: ['/accounts'] }));
+    // Non-JSON body must render raw instead of throwing, and Retry-After supports numeric caps + HTTP-date
+    run = requestBatchApproval('b1', { method: 'PATCH', paths: [p1], body: 'not-json' });
+    assert.strictEqual(document.getElementById('batch-body').textContent, 'not-json');
+    finishBatchApproval(false);
+    await run;
+    assert.strictEqual(parseRetryAfterMs('3'), 3000);
+    assert.strictEqual(parseRetryAfterMs('9999'), 120000);
+    assert(parseRetryAfterMs(new Date(Date.now() + 5000).toUTCString()) > 0);
+    assert.strictEqual(parseRetryAfterMs('invalid'), 0);
   })()`, hostCtx);
   console.log('PASS: Host multi-tab, browser document.title sync, and policy floor checks');
+  console.log('PASS: Batch approval needs the typed phrase and covers only the exact calls shown');
 
   // 8. Dev-server.js CLI/JSON trust parsing & HTTP enforcement checks
   const ds = require(path.join(ROOT, 'dev-server', 'dev-server.js'));
@@ -337,6 +380,12 @@ const recentTools = [
     const blockedWrite = await reqHttp('POST', '/api/data/v9.2/accounts', { Origin: 'https://dataverseopentools.github.io' });
     assert.strictEqual(blockedWrite.status, 403);
     assert(JSON.parse(blockedWrite.body).error.message.includes('read-only'));
+
+    // Runs against the real repo: a tracked file outside the allowlist, and a foreign Host, are refused
+    assert.strictEqual((await reqHttp('GET', '/README.md')).status, 404);
+    assert.strictEqual((await reqHttp('GET', '/tools/dvot_sql.html')).status, 200);
+    assert.strictEqual(ds.resolveServableFile('/dev-server/dev-server.config.json'), null);
+    assert.strictEqual((await reqHttp('GET', '/_proxy/status', { Host: 'evil.example' })).status, 403);
   } finally {
     await new Promise(resolve => testSrv.close(resolve));
   }
@@ -2371,6 +2420,71 @@ const recentTools = [
     waCtx.toggleHeaderPreset('return');
     assert(!JSON.parse(waEls.get('odata-headers').value).Prefer.includes('return=representation'), 'toggleHeaderPreset must remove Prefer token cleanly');
     console.log('PASS: OData Web API Option A helpers (stripApiPrefix, filter quoting, Prefer merge, PUT/curl/@odata.bind) verified');
+  }
+
+  // 25. Bulk Operations: one approval per run, update-only PATCH, 429 retry, de-duplication, truncation warning, stale rows
+  {
+    const boScript = fs.readFileSync(path.join(TOOLS_DIR, 'dvot_bulkops.html'), 'utf8').match(/<script(?![^>]*type="application\/json")[^>]*>([\s\S]*?)<\/script>/i)[1];
+    const els = new Map();
+    const el = id => (els.has(id) ? els.get(id) : (els.set(id, new FakeEl(id)), els.get(id)));
+    const calls = [], approvals = [], notes = [];
+    let approve = true, released = 0, handler = async () => ({});
+    const ctx = vm.createContext({
+      console, Math, Date, Map, Set, Promise, JSON, Number, String, encodeURIComponent, decodeURIComponent,
+      setTimeout: (fn, ms) => setTimeout(fn, Math.min(ms, 1)),
+      location: { origin: 'https://org.crm.dynamics.com' },
+      document: { getElementById: el, querySelectorAll: () => [] },
+      DOMParser: function () { this.parseFromString = () => ({ querySelector: q => (q === 'parsererror' ? {} : null) }); },
+      DV: {
+        esc: s => String(s ?? ''), notify: m => notes.push(m),
+        ui: { empty: s => s, error: s => s, badge: s => s },
+        fetch: async (p, o = {}) => { calls.push({ p, o }); return handler(p, o); },
+        approveBatch: async r => { approvals.push(r); return approve ? { release() { released++; } } : null; }
+      }
+    });
+    ctx.window = ctx; ctx.parent = { postMessage() {} }; ctx.addEventListener = () => {};
+    vm.runInContext(boScript, ctx);
+    const load = async (xml, value, extra = {}) => {
+      handler = async () => ({ value, ...extra });
+      vm.runInContext("rows = []; nextPage = null; targetEntity = { EntitySetName: 'accounts', PrimaryIdAttribute: 'accountid', PrimaryNameAttribute: 'name' };", ctx);
+      await ctx.loadPage(xml);
+      calls.length = 0; approvals.length = 0;
+    };
+    const recs = [{ accountid: 'a', name: 'A' }, { accountid: 'b', name: 'B' }, { accountid: 'a', name: 'A' }];
+    const more = { '@Microsoft.Dynamics.CRM.morerecords': true };
+    const rowState = () => JSON.parse(vm.runInContext('JSON.stringify(rows)', ctx));
+
+    await load('<fetch>', recs, more);
+    assert.strictEqual(rowState().length, 2, 'Joined duplicates must be processed once');
+    assert.strictEqual(vm.runInContext('nextPage.page', ctx), 2);
+    assert.strictEqual(el('more-wrap').style.display, 'inline-flex', 'Must warn when more records match');
+    await load('<fetch top="2">', recs, more);
+    assert.strictEqual(el('more-wrap').style.display, 'none', 'top= is an intended limit');
+
+    el('op-type').value = 'PATCH';
+    el('patch-body').value = '{ "x": 1 }';
+    let throttled = 2;
+    handler = async p => {
+      if (p.includes('(a)') && throttled-- > 0) throw Object.assign(new Error('slow down'), { status: 429, retryAfterMs: 3 });
+      if (p.includes('(b)')) throw Object.assign(new Error('gone'), { status: 404 });
+      return {};
+    };
+    await ctx.executeBulk();
+    assert.strictEqual(approvals.length, 1, 'One approval for the whole run');
+    assert.deepStrictEqual([...approvals[0].paths], ['/accounts(a)', '/accounts(b)']);
+    assert.strictEqual(calls.filter(c => c.p === '/accounts(a)').length, 3, '429 must be retried');
+    assert.strictEqual(calls.filter(c => c.p === '/accounts(b)').length, 1, 'Other errors must not be retried');
+    assert(calls.every(c => c.o.headers['If-Match'] === '*' && c.o.body === approvals[0].body), 'PATCH must be update-only and match the approved payload');
+    assert.deepStrictEqual(rowState().map(r => [r.status, r.checked]), [['Success', false], ['Err: gone', true]]);
+    assert.strictEqual(released, 1, 'Approval must be released after the run');
+
+    calls.length = 0; approve = false;
+    await ctx.executeBulk();
+    assert.strictEqual(calls.length, 0, 'Cancelling must send nothing');
+
+    await ctx.previewQuery(); // fake DOMParser reports invalid XML
+    assert.strictEqual(rowState().length, 0, 'A failed preview must clear the old rows');
+    console.log('PASS: Bulk Operations single approval, If-Match, 429 retry, de-duplication, truncation warning, and stale-row checks');
   }
 
   function reqHttpOn(port, method, p, hdrs = {}) {

@@ -31,6 +31,9 @@ jobs:
       - name: Verify host, tools, manifest, and site-meta parity
         run: node tests/verify.js
 
+      - name: Launch and check all three local proxies
+        run: node tests/proxy-smoke.js
+
   build:
     needs: verify
     if: github.event_name != 'pull_request'

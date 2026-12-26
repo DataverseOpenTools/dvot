@@ -38,10 +38,10 @@
     "name": "Bulk Operations",
     "icon": "♻️",
     "category": "Data",
-    "version": "1.0.2",
+    "version": "1.1.0",
     "minHostVersion": "2025.11.1",
-    "description": "Preview records with FetchXML and execute throttled bulk PATCH, state activation/deactivation, or DELETE operations safely under Host Security Gateway.",
-    "sizeBytes": 12331
+    "description": "Preview records with FetchXML and execute throttled bulk PATCH, state activation/deactivation, or DELETE operations after one typed confirmation.",
+    "sizeBytes": 16804
   },
   {
     "wrName": "dvot_dataimporter.html",

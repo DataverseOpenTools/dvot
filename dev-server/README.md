@@ -51,7 +51,7 @@ node dev-server/dev-server.js --env https://yourorg.crm.dynamics.com
 ### Step 3: Open the Workbench
 
 - **If you cloned the full `dvot` repository:** Open **`http://127.0.0.1:8787/dvot_host.html`** directly (same-origin, zero CORS, live reload for `tools/`).
-- **If you downloaded only the `dev-server` proxy files (without `dvot_host.html`):** Open the hosted workbench at **`https://dataverseopentools.github.io/dvot/dvot_host.html`**, keep `http://127.0.0.1:8787` in the Proxy URL modal, and click **Test & Connect**. *(Opening `http://127.0.0.1:8787/dvot_host.html` without the repo files returns `404 Not Found`.)*
+- **If you downloaded only the `dev-server` proxy files (without `dvot_host.html`):** Open the hosted workbench at **`https://dataverseopentools.github.io/dvot/`**, keep `http://127.0.0.1:8787` in the Proxy URL modal, and click **Test & Connect**. *(Opening `http://127.0.0.1:8787/dvot_host.html` without the repo files returns `404 Not Found`.)*
 
 ---
 
@@ -192,7 +192,9 @@ In addition to the browser-side Host Security Gateway in `dvot_host.html`, the l
 - **Initial token fetch failed / HTTP `401`:**
   - Run `az login` (`brew install azure-cli` on macOS or `winget install Microsoft.AzureCLI` on Windows) and start with `--auth auto` or `--auth az` (`-Auth az`), or supply an org-scoped Bearer token in `dev-server.config.json`.
   - If an error reports a **token audience mismatch** (for example `https://api.powerplatform.com` instead of `https://yourorg.crm.dynamics.com`), check any pasted `dev-server.config.json` `"token"` value or switch to **`az login`** + **`--auth az`**.
-- **`404 Not Found` at `http://127.0.0.1:8787/dvot_host.html`:** You downloaded only the `dev-server` proxy without `dvot_host.html` and `tools/`. Keep the proxy running and open `https://dataverseopentools.github.io/dvot/dvot_host.html` instead (or clone the full `dvot` repo).
+- **`404 Not Found` at `http://127.0.0.1:8787/dvot_host.html`:** You downloaded only the `dev-server` proxy without `dvot_host.html` and `tools/`. Keep the proxy running and open `https://dataverseopentools.github.io/dvot/` instead (or clone the full `dvot` repo).
 - **Browser cannot reach `http://127.0.0.1:8787` from `https://dataverseopentools.github.io`:** Click **Allow** on Chrome/Edge's Local Network Access prompt, disable Brave Shields for `dataverseopentools.github.io`, or clone the repo and browse to `http://127.0.0.1:8787/dvot_host.html` directly (works in Safari and Firefox too).
+- **HTTP `403` (`Host header must be 127.0.0.1 or localhost`):** The proxy only answers on loopback names. Open it as `http://127.0.0.1:<port>`, not through a custom hostname.
+- **`404` for a file in your workspace:** The proxy only serves the workbench, `tools/*.html`, `dvot_*.html`, and its own source files. Config files are never served.
 - **HTTP `403` (`Origin '...' is not in local dev-server allowedOrigins`):** If opening `dvot_host.html` via `file://`, add `--allow-origin null` (`-AllowOrigin null` in PowerShell). For custom local ports/domains, pass `--allow-origin https://your-host`.
 

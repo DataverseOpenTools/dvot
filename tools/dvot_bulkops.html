@@ -9,8 +9,8 @@
   {
     "id":             "bulk-ops",
     "name":           "Bulk Operations",
-    "version":        "1.0.2",
-    "description":    "Preview records with FetchXML and execute throttled bulk PATCH, state activation/deactivation, or DELETE operations safely under Host Security Gateway.",
+    "version":        "1.1.0",
+    "description":    "Preview records with FetchXML and execute throttled bulk PATCH, state activation/deactivation, or DELETE operations after one typed confirmation.",
     "icon":           "♻️",
     "category":       "Data",
     "author":         "Ashish Vishwakarma",
@@ -39,7 +39,7 @@
   <div class="bo-grid" id="bo-grid">
     <div class="bo-col">
       <div class="dv-strip" style="font-weight:700;">
-        FetchXML Target Query (Max 250 per batch)
+        FetchXML Target Query
         <div class="dv-spacer"></div>
         <button type="button" class="dv-btn dv-btn-sm" id="btn-expand-query" title="Expand Query &amp; Payload pane">⤢ Expand</button>
       </div>
@@ -72,7 +72,7 @@
 }</textarea>
       </div>
       <div id="del-warn" style="display:none;padding:8px;border-radius:4px;background:var(--err-bg);color:var(--err-color);font-size:11px;">
-        ⚠ Permanent deletion! Protected by Safe Mode / Zero Trust gateway approval.
+        ⚠ Permanent deletion! You will be asked to type the record count and table to confirm.
       </div>
       <div>
         <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:4px;">
@@ -86,6 +86,10 @@
 
   <div class="dv-strip" id="preview-strip">
     <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="chk-all" checked> Select All (<span id="sel-cnt">0</span>)</label>
+    <span id="more-wrap" style="display:none;align-items:center;gap:6px;color:var(--err-color);font-size:11px;">
+      <span id="more-text"></span>
+      <button type="button" class="dv-btn dv-btn-sm" id="btn-more">Load next page</button>
+    </span>
     <div class="dv-spacer"></div>
     <span id="exec-stats" style="font-size:11px;color:var(--text-sec);">—</span>
     <button type="button" class="dv-btn dv-btn-sm" id="btn-expand-results" title="Expand Preview Results pane">⤢ Expand</button>
@@ -99,14 +103,15 @@
     <span class="dv-pill" id="tel-pill">Ready</span>
     <span id="tel-msg">Bulk Operations</span>
     <div class="dv-spacer"></div>
-    <span>Tip: Enable "Always allow for this tool" in Safe Mode when processing a batch</span>
+    <span>One typed confirmation covers the whole run</span>
   </footer>
 
   <script>
     'use strict';
 
     const HOST_ORIGIN = window.location.origin;
-    let entityMap = new Map(), rows = [], targetEntity = null, stopFlag = false, splitCtrl = null;
+    let entityMap = new Map(), rows = [], targetEntity = null, nextPage = null, stopFlag = false, isBusy = false, splitCtrl = null;
+    const MAX_RETRIES = 5, MAX_RETRY_WAIT_MS = 60000;
 
     window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
     window.addEventListener('message', e => {
@@ -139,34 +144,86 @@
 
     async function previewQuery() {
       if (splitCtrl?.getMode?.() === 'top') splitCtrl.setMode('split');
+      // Drop the previous preview first, so a failed query can never leave old rows ready to execute.
+      rows = []; targetEntity = null; nextPage = null;
+      renderPreview();
       const xml = document.getElementById('fetch-input').value.trim();
       const doc = new DOMParser().parseFromString(xml, 'text/xml');
       if (doc.querySelector('parsererror')) { DV.notify('Invalid FetchXML', 'error'); return; }
       const ln = doc.querySelector('fetch > entity')?.getAttribute('name')?.toLowerCase();
-      targetEntity = entityMap.get(ln);
-      if (!targetEntity) { DV.notify(`Could not resolve metadata for "${ln}"`, 'error'); return; }
+      const entity = entityMap.get(ln);
+      if (!entity) { DV.notify(`Could not resolve metadata for "${ln}"`, 'error'); return; }
+      targetEntity = entity;
+      await loadPage(xml);
+    }
 
+    function decodePagingCookie(raw) {
+      if (!raw) return '';
+      const cookie = new DOMParser().parseFromString(raw, 'text/xml').querySelector('cookie')?.getAttribute('pagingcookie') || '';
+      try { return decodeURIComponent(decodeURIComponent(cookie)); } catch { return cookie; }
+    }
+
+    function buildPageXml(xml, { page, cookie }) {
+      const doc = new DOMParser().parseFromString(xml, 'text/xml');
+      const fetchEl = doc.querySelector('fetch');
+      fetchEl.setAttribute('page', String(page));
+      if (cookie) fetchEl.setAttribute('paging-cookie', cookie);
+      return new XMLSerializer().serializeToString(doc);
+    }
+
+    async function loadPage(xml, pageInfo = null) {
+      setBusy(true);
       try {
-        const res = await DV.fetch(`/${targetEntity.EntitySetName}?fetchXml=${encodeURIComponent(xml)}`);
-        rows = (res.value || []).map(r => ({
-          id: r[targetEntity.PrimaryIdAttribute],
-          name: targetEntity.PrimaryNameAttribute ? (r[targetEntity.PrimaryNameAttribute] || r[targetEntity.PrimaryIdAttribute]) : r[targetEntity.PrimaryIdAttribute],
-          checked: !!r[targetEntity.PrimaryIdAttribute],
-          status: 'Pending',
-          raw: r
-        }));
+        const query = pageInfo ? buildPageXml(xml, pageInfo) : xml;
+        const res = await DV.fetch(`/${targetEntity.EntitySetName}?fetchXml=${encodeURIComponent(query)}`);
+        // Joins can return the same record several times; each record must be changed once.
+        const seen = new Set(rows.map(r => r.id).filter(Boolean));
+        for (const r of (res.value || [])) {
+          const id = r[targetEntity.PrimaryIdAttribute];
+          if (id && seen.has(id)) continue;
+          if (id) seen.add(id);
+          rows.push({ id, name: r[targetEntity.PrimaryNameAttribute] || id, checked: !!id, status: 'Pending' });
+        }
+        const fetchTag = xml.match(/<fetch\b[^>]*>/i)?.[0] || '';
+        const page = pageInfo?.page || Number(fetchTag.match(/\spage\s*=\s*["'](\d+)/i)?.[1]) || 1;
+        const more = res['@Microsoft.Dynamics.CRM.morerecords'] === true && !/\stop\s*=/i.test(fetchTag);
+        nextPage = more ? { xml, page: page + 1, cookie: decodePagingCookie(res['@Microsoft.Dynamics.CRM.fetchxmlpagingcookie']) } : null;
         renderPreview();
-        document.getElementById('btn-run').disabled = rows.length === 0;
-        document.getElementById('prog-text').textContent = `Previewed ${rows.length} record(s)`;
+        document.getElementById('prog-text').textContent = `Previewed ${rows.length} record(s)${nextPage ? ' - more match' : ''}`;
       } catch (err) {
-        document.getElementById('preview-wrap').innerHTML = DV.ui.error(err.message);
+        if (!rows.length) document.getElementById('preview-wrap').innerHTML = DV.ui.error(err.message);
         DV.notify(err.message, 'error');
+      } finally {
+        setBusy(false);
       }
     }
 
+    function setBusy(busy) {
+      isBusy = busy;
+      document.getElementById('btn-preview').disabled = busy;
+      document.getElementById('btn-more').disabled = busy;
+      document.getElementById('btn-run').disabled = busy || !rows.some(r => r.checked && r.id);
+    }
+
+    function statusBadge(status) {
+      return DV.ui.badge(status, status === 'Success' ? 'ok' : status.startsWith('Err') ? 'err' : 'muted');
+    }
+
+    function setStatus(item, status) {
+      item.status = status;
+      const cell = document.getElementById(`st-${rows.indexOf(item)}`);
+      if (cell) cell.innerHTML = statusBadge(status);
+    }
+
+    function updateSelectedCount() {
+      document.getElementById('sel-cnt').textContent = `${rows.filter(r => r.checked).length} / ${rows.length}`;
+      document.getElementById('btn-run').disabled = isBusy || !rows.some(r => r.checked && r.id);
+    }
+
     function renderPreview() {
-      const selected = rows.filter(r => r.checked).length;
-      document.getElementById('sel-cnt').textContent = `${selected} / ${rows.length}`;
+      updateSelectedCount();
+      document.getElementById('more-wrap').style.display = nextPage ? 'inline-flex' : 'none';
+      document.getElementById('more-text').textContent = `⚠ Only the first ${rows.length} matching records are loaded.`;
       if (!rows.length) { document.getElementById('preview-wrap').innerHTML = DV.ui.empty('0 matching records found.'); return; }
 
       document.getElementById('preview-wrap').innerHTML = `<table class="dv-table"><thead><tr><th style="width:34px;">Pick</th><th>Primary Name</th><th>Record ID</th><th>Status</th></tr></thead><tbody>
@@ -174,63 +231,95 @@
           <td><input type="checkbox" class="row-chk" data-idx="${i}" ${r.checked ? 'checked' : ''} ${!r.id ? 'disabled' : ''}></td>
           <td>${DV.esc(r.name || '—')}</td>
           <td><code>${DV.esc(r.id || 'Missing PK in FetchXML')}</code></td>
-          <td>${DV.ui.badge(r.status, r.status === 'Success' ? 'ok' : r.status.startsWith('Err') ? 'err' : 'muted')}</td>
+          <td id="st-${i}">${statusBadge(r.status)}</td>
         </tr>`).join('')}
       </tbody></table>`;
 
       document.querySelectorAll('.row-chk').forEach(chk => chk.addEventListener('change', e => {
         rows[Number(e.target.dataset.idx)].checked = e.target.checked;
-        document.getElementById('sel-cnt').textContent = `${rows.filter(r => r.checked).length} / ${rows.length}`;
+        updateSelectedCount();
       }));
+    }
+
+    async function waitUnlessStopped(ms) {
+      const until = Date.now() + ms;
+      while (!stopFlag && Date.now() < until) await new Promise(r => setTimeout(r, Math.min(250, until - Date.now())));
+    }
+
+    // Dataverse answers 429 before doing any work, so repeating the call is safe.
+    async function sendWithRetry(item, path, opts) {
+      for (let attempt = 0; ; attempt++) {
+        try { return await DV.fetch(path, opts); }
+        catch (err) {
+          if (err.status !== 429 || attempt >= MAX_RETRIES) throw err;
+          const waitMs = Math.min(MAX_RETRY_WAIT_MS, err.retryAfterMs || 1000 * 2 ** attempt);
+          setStatus(item, `Throttled, retrying in ${Math.ceil(waitMs / 1000)}s`);
+          await waitUnlessStopped(waitMs);
+          if (stopFlag) throw err;
+        }
+      }
     }
 
     async function executeBulk() {
       const targets = rows.filter(r => r.checked && r.id);
-      if (!targets.length || !targetEntity) return;
+      if (!targets.length || !targetEntity) { DV.notify('Select at least one record.', 'warning'); return; }
+      if (typeof DV.approveBatch !== 'function') {
+        DV.notify('This version of Bulk Operations needs a newer dvot_host.html. Update the host and try again.', 'error', 7000);
+        return;
+      }
       const op = document.getElementById('op-type').value;
-      let bodyJson = null;
+      let body = null;
       if (op === 'PATCH') {
-        try { bodyJson = JSON.stringify(JSON.parse(document.getElementById('patch-body').value)); }
-        catch { DV.notify('PATCH Payload must be valid JSON.', 'warning'); return; }
+        try { body = JSON.parse(document.getElementById('patch-body').value); } catch {}
+        if (!body || typeof body !== 'object' || Array.isArray(body)) { DV.notify('PATCH Payload must be a valid JSON object.', 'warning'); return; }
       } else if (op === 'STATE_INACTIVE') {
-        bodyJson = JSON.stringify({ statecode: 1 });
+        body = { statecode: 1 };
       } else if (op === 'STATE_ACTIVE') {
-        bodyJson = JSON.stringify({ statecode: 0 });
+        body = { statecode: 0 };
       }
+      const method = op === 'DELETE' ? 'DELETE' : 'PATCH';
+      const bodyJson = body && JSON.stringify(body);
+      const pathOf = item => `/${targetEntity.EntitySetName}(${item.id})`;
+      // If-Match: * makes PATCH update-only; without it Dataverse recreates a record deleted since the preview.
+      const opts = method === 'DELETE' ? { method } : { method, body: bodyJson, headers: { 'If-Match': '*' } };
 
-      stopFlag = false;
-      document.getElementById('btn-run').disabled = true;
-      document.getElementById('btn-preview').disabled = true;
-      document.getElementById('btn-stop').style.display = 'inline-flex';
-
+      setBusy(true);
+      let approval = null;
       let ok = 0, fail = 0;
-      for (let i = 0; i < targets.length; i++) {
-        if (stopFlag) break;
-        const item = targets[i];
-        try {
-          if (op === 'DELETE') {
-            await DV.fetch(`/${targetEntity.EntitySetName}(${item.id})`, { method: 'DELETE' });
-          } else {
-            await DV.fetch(`/${targetEntity.EntitySetName}(${item.id})`, { method: 'PATCH', body: bodyJson });
-          }
-          item.status = 'Success';
-          ok++;
-        } catch (err) {
-          item.status = `Err: ${err.message.slice(0, 80)}`;
-          fail++;
-        }
-        const pct = Math.round(((i + 1) / targets.length) * 100);
-        document.getElementById('prog-fill').style.width = `${pct}%`;
-        document.getElementById('prog-pct').textContent = `${pct}%`;
-        document.getElementById('prog-text').textContent = `${i + 1} / ${targets.length} processed`;
-        document.getElementById('exec-stats').textContent = `Succeeded: ${ok} | Failed: ${fail}`;
-        renderPreview();
-      }
+      try {
+        approval = await DV.approveBatch({ method, paths: targets.map(pathOf), body: bodyJson });
+        if (!approval) { DV.notify('Bulk run cancelled. Nothing was changed.', 'info'); return; }
 
-      document.getElementById('btn-stop').style.display = 'none';
-      document.getElementById('btn-run').disabled = false;
-      document.getElementById('btn-preview').disabled = false;
-      DV.notify(`Bulk finished: ${ok} succeeded, ${fail} failed`, fail ? 'warning' : 'success');
+        stopFlag = false;
+        document.getElementById('btn-stop').style.display = 'inline-flex';
+        for (const item of targets) {
+          if (stopFlag) break;
+          try {
+            await sendWithRetry(item, pathOf(item), opts);
+            setStatus(item, 'Success');
+            item.checked = false; // a second run only repeats what has not succeeded
+            ok++;
+          } catch (err) {
+            setStatus(item, `Err: ${err.message.slice(0, 80)}`);
+            fail++;
+          }
+          const done = ok + fail;
+          const pct = Math.round((done / targets.length) * 100);
+          document.getElementById('prog-fill').style.width = `${pct}%`;
+          document.getElementById('prog-pct').textContent = `${pct}%`;
+          document.getElementById('prog-text').textContent = `${done} / ${targets.length} processed`;
+          document.getElementById('exec-stats').textContent = `Succeeded: ${ok} | Failed: ${fail}`;
+        }
+        renderPreview();
+        const skipped = targets.length - ok - fail;
+        DV.notify(`Bulk ${skipped ? 'stopped' : 'finished'}: ${ok} succeeded, ${fail} failed${skipped ? `, ${skipped} not attempted` : ''}`, fail || skipped ? 'warning' : 'success');
+      } catch (err) {
+        DV.notify(err.message, 'error');
+      } finally {
+        approval?.release();
+        document.getElementById('btn-stop').style.display = 'none';
+        setBusy(false);
+      }
     }
 
     document.getElementById('op-type').addEventListener('change', e => {
@@ -242,6 +331,7 @@
       renderPreview();
     });
     document.getElementById('btn-preview').addEventListener('click', previewQuery);
+    document.getElementById('btn-more').addEventListener('click', () => { if (nextPage) loadPage(nextPage.xml, nextPage); });
     document.getElementById('btn-run').addEventListener('click', executeBulk);
     document.getElementById('btn-stop').addEventListener('click', () => { stopFlag = true; });
   </script>

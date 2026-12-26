@@ -527,6 +527,7 @@
     .btn-secondary { background: transparent; border-color: var(--border); color: var(--text-primary); }
     .btn-secondary:hover { background: rgba(0,0,0,0.05); }
 
+    #batch-ok-btn:disabled { opacity: .45; cursor: not-allowed; }
     .warn-box {
       background: #fff4ce; border: 1px solid #c8a600;
       border-radius: 4px; padding: 10px 12px;
@@ -889,6 +890,29 @@
           <button class="btn btn-secondary" id="appr-approve-all-btn" style="display:none;font-size:12px;">✔ Approve All</button>
           <button class="btn btn-primary" id="appr-approve-btn">✔ Approve</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════ BATCH APPROVAL MODAL ══════════════ -->
+  <div class="overlay" id="batch-modal">
+    <div class="modal" style="width:500px;">
+      <h2 style="font-size:15px;margin:0 0 4px;">🛡️ Confirm bulk change</h2>
+      <div style="font-size:11px;color:var(--text-secondary);margin-bottom:12px;" id="batch-tool-name"></div>
+      <div class="warn-box" style="margin-bottom:12px;font-size:12px;" id="batch-summary"></div>
+      <div style="font-size:12px;margin-bottom:12px;">Environment: <strong id="batch-env" style="word-break:break-all;"></strong></div>
+      <div id="batch-body-wrap" style="display:none;margin-bottom:12px;">
+        <span style="font-size:11px;font-weight:600;color:var(--text-secondary);">Sent to every record:</span>
+        <pre id="batch-body" style="max-height:160px;overflow:auto;background:var(--main-bg);border:1px solid var(--border);border-radius:3px;padding:6px;font-size:11px;font-family:monospace;margin-top:4px;white-space:pre-wrap;user-select:text;"></pre>
+      </div>
+      <div class="form-row">
+        <label for="batch-input" style="text-transform:none;letter-spacing:0;">Type <code id="batch-phrase" style="user-select:text;"></code> to continue</label>
+        <input type="text" id="batch-input" autocomplete="off" spellcheck="false">
+        <div class="form-hint" id="batch-hint"></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+        <button class="btn btn-secondary" id="batch-cancel-btn">Cancel</button>
+        <button class="btn btn-primary" id="batch-ok-btn" disabled>Run</button>
       </div>
     </div>
   </div>
@@ -1871,6 +1895,8 @@
       networkLogs: [],
       pendingApprovals: [],
       alwaysAllowedTabs: new Set(),
+      batchGrants: new Map(),   // tabId -> exact calls approved via DV.approveBatch()
+      pendingBatch: null,
       sessionUsedTools: new Set(),
       authExpired: false,
       authPromptPromise: null,
@@ -3001,6 +3027,8 @@
       }
       S.pendingApprovals = remaining;
       S.alwaysAllowedTabs.delete(tabId);
+      if (S.pendingBatch?.tabId === tabId) finishBatchApproval(false);
+      S.batchGrants.delete(tabId);
       delete S.tabLastResponse[tabId];
       delete S.launchPayloads[tabId];
       S.fileHtmlCache.delete(tabId);
@@ -3195,9 +3223,15 @@
             const txt = await res.text();
             let json = {};
             try { json = txt ? JSON.parse(txt) : {}; } catch { json = { raw: txt }; }
-            if (!res.ok) throw new Error(json?.error?.message || `HTTP ${res.status} ${res.statusText}`);
+            if (!res.ok) {
+              const err = new Error(json?.error?.message || `HTTP ${res.status} ${res.statusText}`);
+              err.status = res.status;
+              err.retryAfterMs = parseRetryAfterMs(hdrs['retry-after']);
+              throw err;
+            }
             return json;
           },
+          approveBatch(request) { return requestBatchApproval(tabId, request); },
           async fetchAll(path, opts = {}, maxPages = 20) {
             const all = [];
             let next = path;
@@ -3561,6 +3595,7 @@
       frame.dataset.ready = '0';
 
       frame.addEventListener('load', () => {
+        S.batchGrants.delete(tabId);
         injectToolRuntime(frame, tabId);
         interceptFrameFetch(frame, tabId);
       });
@@ -3840,6 +3875,7 @@
       }
 
       if (S.alwaysAllowedTabs.has(tabId)) return true;
+      if (S.cfg.securityPolicy !== 'STRICT' && isBatchApproved(tabId, methUpper, displayPath, headers, body)) return true;
       const needsApproval = S.cfg.securityPolicy === 'STRICT' ||
         (S.cfg.securityPolicy === 'SAFE' && methUpper !== 'GET' && methUpper !== 'HEAD');
       if (!needsApproval) return true;
@@ -4323,6 +4359,85 @@
     }
 
     /* ─── Approval Queue & Modal ─────────────────────────────── */
+    /* ─── Batch approval: one typed confirmation for an exact list of record writes ─ */
+    function parseRetryAfterMs(raw) {
+      if (!raw) return 0;
+      const s = String(raw).trim();
+      const secs = Number(s);
+      if (Number.isFinite(secs) && secs >= 0) return Math.min(120000, Math.round(secs * 1000));
+      const ts = Date.parse(s);
+      return Number.isFinite(ts) ? Math.min(120000, Math.max(0, ts - Date.now())) : 0;
+    }
+
+    function batchBodyKey(body) {
+      if (body === null || body === undefined || body === '') return '';
+      if (typeof body !== 'string') return JSON.stringify(body);
+      try { return JSON.stringify(JSON.parse(body)); } catch { return body; }
+    }
+
+    function isBatchApproved(tabId, method, path, headers, body) {
+      const grant = S.batchGrants.get(tabId);
+      return Boolean(grant) &&
+        grant.method === method &&
+        grant.paths.has(path) &&
+        grant.bodyKey === batchBodyKey(body) &&
+        !hasImpersonationHeader(headers); // impersonation is not shown in the dialog, so it is not covered
+    }
+
+    // Resolves to { release() } once the user types the phrase, or null if cancelled.
+    // The host derives the table, count and verb from the calls themselves; tools cannot supply the wording.
+    function requestBatchApproval(tabId, { method, paths, body = null } = {}) {
+      const verb = { DELETE: 'DELETE', PATCH: 'UPDATE' }[method];
+      if (!verb) throw new Error('approveBatch supports PATCH and DELETE only.');
+      const unique = new Set(paths);
+      const tables = new Set([...unique].map(p => String(p).match(/^\/([A-Za-z0-9_]+)\([0-9a-f-]{36}\)$/i)?.[1]));
+      if (tables.size !== 1 || tables.has(undefined)) throw new Error('approveBatch needs record paths such as /accounts(<guid>), all in one table.');
+      if (S.proxyReadOnly) {
+        toast('Blocked: local proxy is running in Read-Only mode.', 'error', 4500);
+        return Promise.resolve(null);
+      }
+      if (S.pendingBatch) return Promise.resolve(null);
+
+      const table = [...tables][0];
+      const phrase = `${verb} ${unique.size} ${table}`;
+      const tab = S.tabs.find(t => t.tabId === tabId);
+      const bodyKey = batchBodyKey(body);
+      document.getElementById('batch-tool-name').textContent = `Tool: ${tab?.icon || '🔧'} ${tab?.name || 'Unknown Tool'}`;
+      document.getElementById('batch-summary').textContent = verb === 'DELETE'
+        ? `This permanently deletes ${unique.size} record(s) from ${table}. It cannot be undone.`
+        : `This updates ${unique.size} record(s) in ${table}.`;
+      document.getElementById('batch-env').textContent = S.ctx?.dataverseUrl || S.ctx?.environmentUrl || location.origin;
+      document.getElementById('batch-body-wrap').style.display = bodyKey ? 'block' : 'none';
+      let prettyBody = bodyKey;
+      if (bodyKey) { try { prettyBody = JSON.stringify(JSON.parse(bodyKey), null, 2); } catch {} }
+      document.getElementById('batch-body').textContent = prettyBody;
+      document.getElementById('batch-phrase').textContent = phrase;
+      document.getElementById('batch-hint').textContent = S.cfg.securityPolicy === 'STRICT'
+        ? 'Zero Trust is on, so each call will still ask for approval.' : '';
+      document.getElementById('batch-input').value = '';
+      document.getElementById('batch-ok-btn').disabled = true;
+      document.getElementById('batch-modal').classList.add('open');
+      setTimeout(() => document.getElementById('batch-input').focus(), 20);
+      return new Promise(resolve => {
+        S.pendingBatch = { tabId, phrase, grant: { method, paths: unique, bodyKey }, resolve };
+      });
+    }
+
+    function batchPhraseMatches() {
+      return Boolean(S.pendingBatch) && document.getElementById('batch-input').value.trim() === S.pendingBatch.phrase;
+    }
+
+    function finishBatchApproval(confirmed) {
+      const pending = S.pendingBatch;
+      if (!pending || (confirmed && !batchPhraseMatches())) return;
+      S.pendingBatch = null;
+      document.getElementById('batch-modal').classList.remove('open');
+      if (!confirmed) { pending.resolve(null); return; }
+      const { tabId, grant } = pending;
+      S.batchGrants.set(tabId, grant);
+      pending.resolve({ release() { if (S.batchGrants.get(tabId) === grant) S.batchGrants.delete(tabId); } });
+    }
+
     function requestUserApproval(item) {
       return new Promise(resolve => {
         S.pendingApprovals.push({ ...item, resolve });
@@ -5206,10 +5321,21 @@
       showNextApproval();
     });
 
+    // Batch approval bindings
+    document.getElementById('batch-input').addEventListener('input', () => {
+      document.getElementById('batch-ok-btn').disabled = !batchPhraseMatches();
+    });
+    document.getElementById('batch-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter') finishBatchApproval(true);
+      else if (e.key === 'Escape') finishBatchApproval(false);
+    });
+    document.getElementById('batch-ok-btn').addEventListener('click', () => finishBatchApproval(true));
+    document.getElementById('batch-cancel-btn').addEventListener('click', () => finishBatchApproval(false));
+
     // Close overlay on backdrop click (exclude approval modal to avoid hanging promises)
     document.querySelectorAll('.overlay').forEach(o => o.addEventListener('click', e => {
       if (e.target === o) {
-        if (o.id === 'approval-modal') return;
+        if (o.id === 'approval-modal' || o.id === 'batch-modal') return;
         o.classList.remove('open');
       }
     }));

@@ -497,6 +497,36 @@ function resolveSafeLocalFile(relName, baseDir = ROOT_DIR) {
   return resolved;
 }
 
+// Only these project files may leave the server. Everything else (dev-server.config.json, .git, and the whole
+// parent folder when this script is downloaded on its own) must stay unreachable.
+const SERVABLE_FILES = new Set([
+  'index.html',
+  'dvot_host.html',
+  'DV-Open-Tools-Developer-Guide.md',
+  'tools/manifest.json',
+  'tools/site-meta.json',
+  'dev-server/dev-server.ps1',
+  'dev-server/DvOpenTools.Proxy.csproj',
+  'dev-server/Properties/launchSettings.json',
+  'dev-server/Program.cs',
+  'dev-server/dev-server.js',
+  'dev-server/dev-server.config.example.json',
+  'dev-server/README.md'
+]);
+const SERVABLE_TOOL_RE = /^(?:tools\/[A-Za-z0-9_-][A-Za-z0-9_.-]*|(?:dist\/)?[A-Za-z0-9_-]*dvot_[A-Za-z0-9_.-]+)\.html$/;
+
+function resolveServableFile(urlPath) {
+  let rel;
+  try { rel = decodeURIComponent(String(urlPath || '').split('?')[0]).replace(/^\/+/, ''); } catch { return null; }
+  if (!SERVABLE_FILES.has(rel) && !SERVABLE_TOOL_RE.test(rel)) return null;
+  return resolveSafeLocalFile(rel);
+}
+
+// The server only listens on loopback, so any other Host means DNS rebinding (or a misrouted request).
+function isLoopbackHost(hostHeader) {
+  return /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(String(hostHeader || '').trim());
+}
+
 function listLocalToolWebResources(prefix = 'dvot_') {
   const dirs = [TOOLS_DIR, ROOT_DIR].filter(d => fs.existsSync(d) && fs.statSync(d).isDirectory());
   const seen = new Set();
@@ -1164,6 +1194,13 @@ function createDevServer(opts) {
     const logDone = (status, category = 'static', note = '') =>
       logHttpRequest(opts, req.method, req.url || '/', status, Date.now() - startMs, category, note);
 
+    if (!isLoopbackHost(req.headers['host'])) {
+      res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: { message: 'Blocked by local dev-server: Host header must be 127.0.0.1 or localhost.' } }));
+      logDone(403, 'error', 'blocked host');
+      return;
+    }
+
     applyCorsHeaders(req, res, opts);
 
     const origin = req.headers['origin'];
@@ -1215,7 +1252,7 @@ function createDevServer(opts) {
     // 2. /WebResources/* -> Local tools/ (or root) file first (instant reload), else Dataverse proxy
     if (reqUrl.startsWith('/WebResources/')) {
       const wrName = reqUrl.slice('/WebResources/'.length);
-      const localFile = resolveSafeLocalFile(wrName, TOOLS_DIR) || resolveSafeLocalFile(wrName, ROOT_DIR);
+      const localFile = resolveServableFile(`tools/${wrName}`) || resolveServableFile(wrName);
       if (localFile) {
         serveFile(res, localFile);
         logDone(200, 'static', 'local');
@@ -1257,8 +1294,8 @@ function createDevServer(opts) {
       return;
     }
 
-    // 4. Other local files inside workspace
-    const localFile = resolveSafeLocalFile(reqUrl);
+    // 4. Other allowlisted project files
+    const localFile = resolveServableFile(reqUrl);
     if (localFile) { serveFile(res, localFile); logDone(200, 'static'); return; }
 
     res.writeHead(404, { 'Content-Type': 'text/plain' });
@@ -1354,6 +1391,7 @@ module.exports = {
   createDevServer,
   listLocalToolWebResources,
   resolveSafeLocalFile,
+  resolveServableFile,
   buildToolsManifest,
   buildToolsBundle,
   minifyHtml,

@@ -573,6 +573,20 @@ await DV.fetch(`/accounts(${recordId})`, {
 await DV.fetch(`/accounts(${recordId})`, { method: 'DELETE' });
 ```
 
+**Bulk PATCH / DELETE - one approval for the whole run**
+```javascript
+const paths = ids.map(id => `/accounts(${id})`);
+const body = JSON.stringify({ name: 'Updated Name' });
+const approval = await DV.approveBatch({ method: 'PATCH', paths, body }); // host dialog, user types "UPDATE 12 accounts"
+if (!approval) return; // cancelled
+try {
+  for (const p of paths) await DV.fetch(p, { method: 'PATCH', body, headers: { 'If-Match': '*' } });
+} finally {
+  approval.release();
+}
+```
+Only the listed records, method and payload are covered. In Zero Trust mode each call still prompts. Errors from `DV.fetch` carry `status` and `retryAfterMs`, so tools can retry on `429`.
+
 **POST — FetchXML query**
 ```javascript
 const result = await DV.fetch('/accounts/Microsoft.Dynamics.CRM.FetchXMLToQueryExpression', {

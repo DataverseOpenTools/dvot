@@ -793,6 +793,39 @@ Options:
         return File.Exists(resolved) ? resolved : null;
     }
 
+    // Only these project files may leave the server. Everything else (dev-server.config.json, .git, and any
+    // unrelated folder the proxy is started from) must stay unreachable.
+    private static readonly HashSet<string> ServableFiles = new(StringComparer.Ordinal)
+    {
+        "index.html",
+        "dvot_host.html",
+        "DV-Open-Tools-Developer-Guide.md",
+        "tools/manifest.json",
+        "tools/site-meta.json",
+        "dev-server/dev-server.ps1",
+        "dev-server/DvOpenTools.Proxy.csproj",
+        "dev-server/Properties/launchSettings.json",
+        "dev-server/Program.cs",
+        "dev-server/dev-server.js",
+        "dev-server/dev-server.config.example.json",
+        "dev-server/README.md"
+    };
+
+    private static string? ResolveServableFile(string urlPath, string rootDir)
+    {
+        var rel = Uri.UnescapeDataString(urlPath.Split('?')[0]).TrimStart('/');
+        if (!ServableFiles.Contains(rel) &&
+            !Regex.IsMatch(rel, @"\A(?:tools/[A-Za-z0-9_-][A-Za-z0-9_.-]*|(?:dist/)?[A-Za-z0-9_-]*dvot_[A-Za-z0-9_.-]+)\.html\z"))
+        {
+            return null;
+        }
+        return ResolveSafeLocalFile(rel, rootDir);
+    }
+
+    // The server only listens on loopback, so any other Host means DNS rebinding (or a misrouted request).
+    private static bool IsLoopbackHost(string? hostHeader) =>
+        Regex.IsMatch((hostHeader ?? "").Trim(), @"\A(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]+)?\z", RegexOptions.IgnoreCase);
+
     private static List<(string Name, string DisplayName)> ListLocalToolWebResources(string rootDir, string toolsDir, string prefix = ToolPrefix)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -959,9 +992,9 @@ Options:
                 var solidJson = new JsonObject { ["h"] = hostRaw, ["t"] = bundleTools }.ToJsonString(jsonOpts);
                 var encoded = EncodeBase91(DeflateRawBytes(solidJson));
                 const string endSc = "</" + "script>";
-                html = $$"""
+                html = $$$"""
 <!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Dataverse Open Tools</title><style>body{margin:0;font-family:Segoe UI,system-ui,sans-serif;background:#1e1e1e;color:#d4d4d4;display:grid;place-items:center;height:100vh;font-size:13px}</style></head><body><div>Loading Dataverse Open Tools...</div><script type="text/plain" id="dvopentools-bundle">DVOTAIO1
-{{encoded}}{{endSc}}<script>(async()=>{let B='';for(let c=33;c<=126;c++)if(c!==38&&c!==60&&c!==62)B+=String.fromCharCode(c);const D=new Int8Array(128).fill(-1);for(let i=0;i<91;i++)D[B.charCodeAt(i)]=i;const s=document.getElementById('dvopentools-bundle').textContent,r=s.slice(s.indexOf('\n')+1),o=[];let v=-1,b=0,n=0;for(let i=0;i<r.length;i++){const k=r.charCodeAt(i),c=k<128?D[k]:-1;if(c<0)continue;if(v<0)v=c;else{v+=c*91;b|=v<<n;n+=(v&8191)>88?13:14;do{o.push(b&255);b>>=8;n-=8}while(n>7);v=-1}}if(v>=0)o.push((b|(v<<n))&255);const j=JSON.parse(await new Response(new Blob([new Uint8Array(o)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()),t='<script type="application/json" id="dvopentools-bundle">'+JSON.stringify({bundleVersion:1,tools:j.t}).replace(/</g,'\\u003c')+'{{endSc}}',x=j.h.includes('<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->')?j.h.replace('<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->',()=>t):j.h.replace(/<\/body>/i,()=>t+'</body>');document.open();document.write(x);document.close()})().catch(e=>{document.body.textContent='Failed to load Dataverse Open Tools: '+(e?.message||e)})</script></body></html>
+{{{encoded}}}{{{endSc}}}<script>(async()=>{let B='';for(let c=33;c<=126;c++)if(c!==38&&c!==60&&c!==62)B+=String.fromCharCode(c);const D=new Int8Array(128).fill(-1);for(let i=0;i<91;i++)D[B.charCodeAt(i)]=i;const s=document.getElementById('dvopentools-bundle').textContent,r=s.slice(s.indexOf('\n')+1),o=[];let v=-1,b=0,n=0;for(let i=0;i<r.length;i++){const k=r.charCodeAt(i),c=k<128?D[k]:-1;if(c<0)continue;if(v<0)v=c;else{v+=c*91;b|=v<<n;n+=(v&8191)>88?13:14;do{o.push(b&255);b>>=8;n-=8}while(n>7);v=-1}}if(v>=0)o.push((b|(v<<n))&255);const j=JSON.parse(await new Response(new Blob([new Uint8Array(o)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()),t='<script type="application/json" id="dvopentools-bundle">'+JSON.stringify({bundleVersion:1,tools:j.t}).replace(/</g,'\\u003c')+'{{{endSc}}}',x=j.h.includes('<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->')?j.h.replace('<!-- DVOT_ALL_IN_ONE_BUNDLE_SLOT -->',()=>t):j.h.replace(/<\/body>/i,()=>t+'</body>');document.open();document.write(x);document.close()})().catch(e=>{document.body.textContent='Failed to load Dataverse Open Tools: '+(e?.message||e)})</script></body></html>
 """;
             }
             else
@@ -1131,6 +1164,15 @@ Options:
         var note = "";
         try
         {
+            if (!IsLoopbackHost(req.Headers["Host"]))
+            {
+                category = "error";
+                note = "blocked host";
+                var errJson = JsonSerializer.Serialize(new { error = new { message = "Blocked by local dev-server: Host header must be 127.0.0.1 or localhost." } });
+                await WriteBytesAsync(res, 403, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(errJson));
+                return;
+            }
+
             ApplyCorsHeaders(req, res, opts);
 
             var origin = req.Headers["Origin"];
@@ -1185,7 +1227,7 @@ Options:
             if (reqPath.StartsWith("/WebResources/", StringComparison.Ordinal))
             {
                 var wrName = reqPath["/WebResources/".Length..];
-                var localTool = ResolveSafeLocalFile(wrName, toolsDir) ?? ResolveSafeLocalFile(wrName, rootDir);
+                var localTool = ResolveServableFile("tools/" + wrName, rootDir) ?? ResolveServableFile(wrName, rootDir);
                 if (localTool is not null) { note = "local"; await ServeFileAsync(res, localTool); return; }
 
                 if (!string.IsNullOrEmpty(opts.EnvUrl))
@@ -1230,7 +1272,7 @@ Options:
                 return;
             }
 
-            var otherLocal = ResolveSafeLocalFile(reqPath, rootDir);
+            var otherLocal = ResolveServableFile(reqPath, rootDir);
             if (otherLocal is not null) { await ServeFileAsync(res, otherLocal); return; }
 
             await WriteBytesAsync(res, 404, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Not Found"));

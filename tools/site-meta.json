@@ -1,13 +1,13 @@
 {
   "hostVersion": "2025.11.1",
-  "hostSizeBytes": 273151,
+  "hostSizeBytes": 280509,
   "toolCount": 29,
   "devServerFiles": [
     {
       "path": "dev-server/dev-server.ps1",
       "archivePath": "dev-server/dev-server.ps1",
       "group": "ps",
-      "sizeBytes": 56720
+      "sizeBytes": 58451
     },
     {
       "path": "dev-server/DvOpenTools.Proxy.csproj",
@@ -25,13 +25,13 @@
       "path": "dev-server/Program.cs",
       "archivePath": "dev-server/Program.cs",
       "group": "dotnet",
-      "sizeBytes": 67615
+      "sizeBytes": 69568
     },
     {
       "path": "dev-server/dev-server.js",
       "archivePath": "dev-server/dev-server.js",
       "group": "node",
-      "sizeBytes": 58360
+      "sizeBytes": 59944
     },
     {
       "path": "dev-server/dev-server.config.example.json",
@@ -43,7 +43,7 @@
       "path": "dev-server/README.md",
       "archivePath": "dev-server/README.md",
       "group": "doc",
-      "sizeBytes": 14256
+      "sizeBytes": 14571
     }
   ]
 }
