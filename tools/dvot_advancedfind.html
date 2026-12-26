@@ -8,7 +8,7 @@
   {
     "id":             "advanced-find",
     "name":           "Advanced Find",
-    "version":        "3.2.3",
+    "version":        "3.2.4",
     "description":    "Classic OOTB-style Advanced Find for Dataverse: grouped command ribbon, tabular filter grid with inline Select row, vertical AND/OR brackets, horizontal Edit Columns + Configure Sorting designer, System/Personal Views, clickable Results grid, and toggleable FetchXML/SQL drawer.",
     "icon":           "🔎",
     "category":       "Query",
@@ -1228,7 +1228,13 @@
         }
         if (chips.length) chipsHtml = `<div class="af-lu-chips">${chips.join('')}</div>`;
       }
-      return `<input type="text" class="af-val" data-id="${DV.esc(cond.id)}" value="${DV.esc(cond.val)}" placeholder="${placeholder}" style="flex:1;min-width:120px;">` +
+      const hasWildcard = isLike && /[%_\[]/.test(String(cond.val || ''));
+      const valTitle = isLike
+        ? (hasWildcard
+          ? ' title="Wildcard mode active: SQL LIKE treats [..] as a character class, % as any chars, _ as one char. Use [[] for a literal [."'
+          : ' title="Auto-wraps value in %...% unless you include %, _, or [. SQL LIKE treats [..] as a character class."')
+        : '';
+      return `<input type="text" class="af-val" data-id="${DV.esc(cond.id)}" value="${DV.esc(cond.val)}" placeholder="${placeholder}"${valTitle} style="flex:1;min-width:120px;">` +
         (isUser ? `<button type="button" class="dv-btn dv-btn-sm af-me-btn" data-id="${DV.esc(cond.id)}" title="Set to current user (@me)">@me</button>` : '') +
         (isLookup ? `<button type="button" class="dv-btn dv-btn-sm af-lu-btn" data-id="${DV.esc(cond.id)}" data-target="${DV.esc(attrMeta.targets[0])}" data-multi="${isMulti ? '1' : '0'}" title="Search ${DV.esc(attrMeta.targets[0])} records">🔎</button>` : '') +
         chipsHtml;

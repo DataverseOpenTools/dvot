@@ -3205,7 +3205,17 @@
             res.headers?.forEach?.((v, k) => { hdrs[k.toLowerCase()] = v; });
             S.tabLastResponse[tabId] = { url, status: res.status, statusText: res.statusText || 'OK', latency: ms, headers: hdrs };
 
-            const pillEl = telOpts.pillId ? doc.getElementById(telOpts.pillId) : doc.getElementById('tel-pill');
+            const findTelEl = (overrideId, baseId) => {
+              if (overrideId) {
+                const oEl = doc.getElementById(overrideId);
+                if (oEl) return oEl;
+              }
+              const direct = doc.getElementById(baseId);
+              if (direct) return direct;
+              const activeSub = doc.querySelector('.dv-sub-panel.active')?.getAttribute('data-sub');
+              return activeSub ? doc.getElementById(`${activeSub}_${baseId}`) : null;
+            };
+            const pillEl = findTelEl(telOpts.pillId, 'tel-pill');
             if (pillEl) {
               pillEl.textContent = `${res.status} (${ms}ms)`;
               pillEl.style.background = res.ok ? 'var(--ok-color, #107c10)' : 'var(--err-color, #d13438)';
@@ -3216,7 +3226,7 @@
                 pillEl.addEventListener('click', () => dvApi.showHeaders());
               }
             }
-            const msgEl = telOpts.msgId ? doc.getElementById(telOpts.msgId) : doc.getElementById('tel-msg');
+            const msgEl = findTelEl(telOpts.msgId, 'tel-msg');
             if (msgEl) msgEl.textContent = `${(opts.method || 'GET').toUpperCase()} ${path.split('?')[0]}`;
 
             if (res.status === 204) return {};

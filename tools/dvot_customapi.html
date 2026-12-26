@@ -8,7 +8,7 @@
   {
     "id":             "custom-api",
     "name":           "Custom API & Action Runner",
-    "version":        "1.0.2",
+    "version":        "1.0.3",
     "description":    "Browse Custom APIs (with Request Parameters, Response Properties & linked Plugin Types) and Classic Actions, auto-build inputs, execute GET/POST requests, and copy snippets.",
     "icon":           "🧰",
     "category":       "Extensibility",
@@ -70,13 +70,15 @@
       $('btn-load').disabled = true;
       try {
         const fetchList = DV.fetchAll ? DV.fetchAll : (p => DV.fetch(p).then(r => r.value || []));
+        const warnings = [];
         const [caList, rpList, rsList, wfList, ptList, edMap] = await Promise.all([
           fetchList('/customapis?$select=customapiid,uniquename,name,displayname,description,bindingtype,boundentitylogicalname,isfunction,statecode,executeprivilegename,_plugintypeid_value&$orderby=uniquename asc'),
           fetchList('/customapirequestparameters?$select=customapirequestparameterid,uniquename,name,displayname,type,isoptional,logicalentityname,_customapiid_value'),
           fetchList('/customapiresponseproperties?$select=customapiresponsepropertyid,uniquename,name,displayname,type,logicalentityname,_customapiid_value'),
-          fetchList('/workflows?$filter=category eq 3 and statecode eq 1&$select=workflowid,name,uniquename,primaryentity&$orderby=name asc').catch(() => []),
-          fetchList('/plugintypes?$select=plugintypeid,typename,assemblyname').catch(() => []),
-          DV.getEntityMap ? DV.getEntityMap().catch(() => new Map()) : DV.fetch('/EntityDefinitions?$select=LogicalName,EntitySetName').then(r => new Map((r.value || []).map(e => [e.LogicalName?.toLowerCase(), { entitySetName: e.EntitySetName }]))).catch(() => new Map())
+          fetchList('/workflows?$filter=category eq 3 and statecode eq 1&$select=workflowid,name,uniquename,primaryentity&$orderby=name asc').catch(e => { warnings.push(`Actions: ${e.message}`); return []; }),
+          fetchList('/plugintypes?$select=plugintypeid,typename,assemblyname').catch(e => { warnings.push(`PluginTypes: ${e.message}`); return []; }),
+          (DV.getEntityMap ? DV.getEntityMap() : DV.fetch('/EntityDefinitions?$select=LogicalName,EntitySetName').then(r => new Map((r.value || []).map(e => [e.LogicalName?.toLowerCase(), { entitySetName: e.EntitySetName }]))))
+            .catch(e => { warnings.push(`Entities: ${e.message}`); return new Map(); })
         ]);
 
         S.pluginTypes = new Map(ptList.map(p => [norm(p.plugintypeid), p]));
@@ -110,6 +112,7 @@
 
         S.apis = [...customList, ...actionList];
         $('tel-count').textContent = `${customList.length} Custom APIs • ${actionList.length} Actions`;
+        if (warnings.length) DV.notify(`Loaded with partial errors: ${warnings.join('; ')}`, 'warning', 6000);
         renderList();
       } catch (err) {
         $('api-list').innerHTML = DV.ui.error(err.message);

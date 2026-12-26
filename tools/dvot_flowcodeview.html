@@ -9,7 +9,7 @@
   {
     "id":             "flow-codeview",
     "name":           "Flow CodeView Reader",
-    "version":        "1.0.3",
+    "version":        "1.0.4",
     "description":    "Decode Cloud Flow clientdata or Peek-Code JSON into a readable action tree by resolving OptionSet integer codes to labels and GUIDs to actual Dataverse record names.",
     "icon":           "🧬",
     "category":       "Flow",
@@ -324,15 +324,17 @@
         }
       };
 
+      const metaErrs = [];
+      const catchMeta = label => e => { metaErrs.push(`${label}: ${e?.message || 'failed'}`); return { value: [] }; };
       try {
         const [baseAttrs, picklists, states, statuses, multiPick, bools, lookups] = await Promise.all([
-          DV.fetch(`/EntityDefinitions(LogicalName='${encLn}')/Attributes?$select=LogicalName,DisplayName,AttributeType`).catch(() => ({ value: [] })),
-          DV.fetch(`/EntityDefinitions(LogicalName='${encLn}')/Attributes/Microsoft.Dynamics.CRM.PicklistAttributeMetadata?$select=LogicalName,DisplayName&$expand=OptionSet($select=Options)`).catch(() => ({ value: [] })),
-          DV.fetch(`/EntityDefinitions(LogicalName='${encLn}')/Attributes/Microsoft.Dynamics.CRM.StateAttributeMetadata?$select=LogicalName,DisplayName&$expand=OptionSet($select=Options)`).catch(() => ({ value: [] })),
-          DV.fetch(`/EntityDefinitions(LogicalName='${encLn}')/Attributes/Microsoft.Dynamics.CRM.StatusAttributeMetadata?$select=LogicalName,DisplayName&$expand=OptionSet($select=Options)`).catch(() => ({ value: [] })),
-          DV.fetch(`/EntityDefinitions(LogicalName='${encLn}')/Attributes/Microsoft.Dynamics.CRM.MultiSelectPicklistAttributeMetadata?$select=LogicalName,DisplayName&$expand=OptionSet($select=Options)`).catch(() => ({ value: [] })),
-          DV.fetch(`/EntityDefinitions(LogicalName='${encLn}')/Attributes/Microsoft.Dynamics.CRM.BooleanAttributeMetadata?$select=LogicalName,DisplayName&$expand=OptionSet($select=TrueOption,FalseOption)`).catch(() => ({ value: [] })),
-          DV.fetch(`/EntityDefinitions(LogicalName='${encLn}')/Attributes/Microsoft.Dynamics.CRM.LookupAttributeMetadata?$select=LogicalName,DisplayName,Targets`).catch(() => ({ value: [] }))
+          DV.fetch(`/EntityDefinitions(LogicalName='${encLn}')/Attributes?$select=LogicalName,DisplayName,AttributeType`).catch(catchMeta('Attributes')),
+          DV.fetch(`/EntityDefinitions(LogicalName='${encLn}')/Attributes/Microsoft.Dynamics.CRM.PicklistAttributeMetadata?$select=LogicalName,DisplayName&$expand=OptionSet($select=Options)`).catch(catchMeta('Picklist')),
+          DV.fetch(`/EntityDefinitions(LogicalName='${encLn}')/Attributes/Microsoft.Dynamics.CRM.StateAttributeMetadata?$select=LogicalName,DisplayName&$expand=OptionSet($select=Options)`).catch(catchMeta('State')),
+          DV.fetch(`/EntityDefinitions(LogicalName='${encLn}')/Attributes/Microsoft.Dynamics.CRM.StatusAttributeMetadata?$select=LogicalName,DisplayName&$expand=OptionSet($select=Options)`).catch(catchMeta('Status')),
+          DV.fetch(`/EntityDefinitions(LogicalName='${encLn}')/Attributes/Microsoft.Dynamics.CRM.MultiSelectPicklistAttributeMetadata?$select=LogicalName,DisplayName&$expand=OptionSet($select=Options)`).catch(catchMeta('MultiSelect')),
+          DV.fetch(`/EntityDefinitions(LogicalName='${encLn}')/Attributes/Microsoft.Dynamics.CRM.BooleanAttributeMetadata?$select=LogicalName,DisplayName&$expand=OptionSet($select=TrueOption,FalseOption)`).catch(catchMeta('Boolean')),
+          DV.fetch(`/EntityDefinitions(LogicalName='${encLn}')/Attributes/Microsoft.Dynamics.CRM.LookupAttributeMetadata?$select=LogicalName,DisplayName,Targets`).catch(catchMeta('Lookup'))
         ]);
 
         for (const a of (baseAttrs.value || [])) {
@@ -373,7 +375,10 @@
           entry.targets = Array.isArray(l.Targets) ? l.Targets : [];
           attrMap.set(l.LogicalName.toLowerCase(), entry);
         }
-      } catch {}
+      } catch (err) {
+        metaErrs.push(err?.message || 'metadata error');
+      }
+      if (metaErrs.length) DV.notify(`Metadata for "${ln}" loaded with gaps (${metaErrs.length}): ${metaErrs[0]}`, 'warning', 5000);
 
       attrMetaCache.set(ln, attrMap);
       return attrMap;

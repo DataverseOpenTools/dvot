@@ -8,7 +8,7 @@
   {
     "id":             "team-changes",
     "name":           "Team Change Radar",
-    "version":        "1.0.2",
+    "version":        "1.0.3",
     "description":    "Track who modified which Dataverse components in a shared Dev environment, flag multi-solution collisions and Default-Solution orphans, inspect Dev x Component matrices, and drill into layer stacks & audit trails.",
     "icon":           "📡",
     "category":       "Diagnostics",
@@ -223,7 +223,7 @@
         entityLogicalName: 'canvasapp', toolId: 'solution-inspector', openTab: 'layers', tCat: 'UI',
         idField: 'canvasappid', nameField: 'displayname', altNameField: 'name', tableField: '',
         dateField: 'lastmodifiedtime',
-        select: 'canvasappid,name,displayname,lastmodifiedtime,createdtime,ismanaged',
+        select: 'canvasappid,name,displayname,lastmodifiedtime,createdtime,aadlastmodifiedbyid,ismanaged',
         labelFn: () => 'Canvas App'
       },
       {
@@ -371,16 +371,18 @@
     async function loadSolutionsAndUsers() {
       const [solRes, usrRes] = await Promise.allSettled([
         fetchBounded('/solutions?$filter=isvisible eq true&$select=solutionid,uniquename,friendlyname,version,ismanaged&$orderby=friendlyname asc', 4),
-        fetchBounded('/systemusers?$select=systemuserid,fullname,applicationid,isintegrationuser&$top=500', 3)
+        fetchBounded('/systemusers?$select=systemuserid,fullname,azureactivedirectoryobjectid,applicationid,isintegrationuser&$top=500', 3)
       ]);
 
       S.solutions = solRes.status === 'fulfilled' ? solRes.value : [];
       S.featureSolutions = S.solutions.filter(s => !s.ismanaged && !EXCLUDED_SYSTEM_SOLUTIONS.has(String(s.uniquename || '').toLowerCase()));
 
       S.userById = new Map();
+      S.userByAadId = new Map();
       if (usrRes.status === 'fulfilled') {
         for (const u of usrRes.value) {
           S.userById.set(normGuid(u.systemuserid), u);
+          if (u.azureactivedirectoryobjectid) S.userByAadId.set(normGuid(u.azureactivedirectoryobjectid), u);
         }
       }
 
@@ -432,10 +434,14 @@
           for (const rec of res.value || []) {
             const oid = normGuid(rec[src.idField]);
             if (!oid) continue;
-            const modById = normGuid(rec._modifiedby_value);
+            const aadModId = normGuid(rec.aadlastmodifiedbyid);
+            const aadUser = aadModId ? S.userByAadId?.get(aadModId) : null;
+            const modById = normGuid(rec._modifiedby_value) || (aadUser ? normGuid(aadUser.systemuserid) : '');
+            const hasAuthorField = Object.prototype.hasOwnProperty.call(rec, '_modifiedby_value') || Object.prototype.hasOwnProperty.call(rec, 'aadlastmodifiedbyid');
             const modByName = rec['_modifiedby_value@OData.Community.Display.V1.FormattedValue']
               || S.userById.get(modById)?.fullname
-              || (modById ? modById.slice(0, 8) : 'Unknown');
+              || aadUser?.fullname
+              || (modById ? modById.slice(0, 8) : (hasAuthorField ? 'Unknown' : 'Not tracked'));
             const createdById = normGuid(rec._createdby_value);
             const createdByName = rec['_createdby_value@OData.Community.Display.V1.FormattedValue']
               || S.userById.get(createdById)?.fullname

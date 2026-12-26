@@ -2487,6 +2487,31 @@ const recentTools = [
     console.log('PASS: Bulk Operations single approval, If-Match, 429 retry, de-duplication, truncation warning, and stale-row checks');
   }
 
+  // 26. Live-tested OData, FetchXML, proxy @odata.nextLink, and telemetry pill regression guards
+  {
+    assert(hostHtml.includes('proxyOrigin') && hostHtml.includes('shouldRewriteUrl'), 'dvot_host.html must rewrite proxyOrigin @odata.nextLink URLs back to local proxy base');
+    assert(hostHtml.includes("querySelector('.dv-sub-panel.active')") && hostHtml.includes('findTelEl'), 'dvot_host.html dvApi.fetch must resolve prefixed <sub_>tel-pill elements for merged tools');
+    for (const f of toolFiles) {
+      if (f === 'dvot_template.html') continue;
+      const txt = fs.readFileSync(path.join(TOOLS_DIR, f), 'utf8');
+      assert(!/\/Attributes\?\$select=[^'"`]*\bTargets\b/.test(txt), `${f} must not request Targets on base AttributeMetadata`);
+      assert(!/\/EntityDefinitions\b[^'"`]*\$expand=Privileges\b/.test(txt), `${f} must select Privileges on EntityDefinitions instead of $expand=Privileges`);
+      assert(!/\/EntityDefinitions\b[^'"`]*\$orderby=/.test(txt), `${f} must not pass unsupported $orderby to /EntityDefinitions`);
+      assert(!/\/RetrieveTotalRecordCount['"`],\s*\{\s*method:\s*['"]POST['"]/s.test(txt), `${f} must call RetrieveTotalRecordCount via GET function, not POST`);
+      assert(!/\/customapis\?\$select=[^'"`]*\bisenabled\b/.test(txt), `${f} must not select non-existent customapi.isenabled`);
+      assert(!/contextentitylogicalname/.test(txt), `${f} must not reference non-existent appaction.contextentitylogicalname`);
+      assert(!/odata\.include-annotations=""/.test(txt), `${f} must not send invalid empty odata.include-annotations="" Prefer header`);
+    }
+    for (const pf of ['dvot_fetchxml.html', 'dvot_bulkops.html', 'dvot_personalviews.html']) {
+      const txt = fs.readFileSync(path.join(TOOLS_DIR, pf), 'utf8');
+      assert(txt.includes("removeAttribute('top')"), `${pf} must remove top when paging FetchXML`);
+    }
+    const devJs = fs.readFileSync(path.join(ROOT, 'dev-server', 'dev-server.js'), 'utf8');
+    assert(devJs.includes('!res.headersSent'), 'dev-server.js must guard proxyReq error handler with !res.headersSent');
+    assert(devJs.includes('err?.code'), 'dev-server.js must fall back to err.code when err.message is empty');
+    console.log('PASS: Live-tested OData, FetchXML top/paging, proxy nextLink rewrite, and sub-tab telemetry regression guards');
+  }
+
   function reqHttpOn(port, method, p, hdrs = {}) {
     return new Promise((resolve, reject) => {
       const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: hdrs }, res => {

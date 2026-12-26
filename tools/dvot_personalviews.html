@@ -10,7 +10,7 @@
   "name": "Views & User Settings",
   "icon": "🔭",
   "category": "Configuration",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "minHostVersion": "2025.11.1",
   "description": "Discover, run FetchXML + LayoutXML, edit, share, reassign, clone, or promote Personal Views/Charts/Dashboards to System Views, and bulk-update User Settings."
 }
@@ -2628,11 +2628,12 @@
 
     async function loadAllData() {
       try {
+        const warnings = [];
         const [users, settings, uQueries, uForms] = await Promise.all([
           fetchAllPages('/systemusers?$select=systemuserid,fullname,internalemailaddress,isdisabled&$filter=isdisabled eq false&$orderby=fullname asc'),
-          fetchAllPages('/usersettingscollection?$select=systemuserid,paginglimit,timezonecode,uilanguageid,helplanguageid,advancedfindstartupmode').catch(() => []),
-          fetchAllPages('/userqueries?$select=userqueryid,name,returnedtypecode,querytype,statecode,_ownerid_value,modifiedon,fetchxml,layoutxml&$orderby=name asc').catch(() => []),
-          fetchAllPages('/userforms?$select=userformid,name,objecttypecode,type,_ownerid_value,modifiedon,formxml&$orderby=name asc').catch(() => [])
+          fetchAllPages('/usersettingscollection?$select=systemuserid,paginglimit,timezonecode,uilanguageid,helplanguageid,advancedfindstartupmode').catch(e => { warnings.push(`UserSettings: ${e.message}`); return []; }),
+          fetchAllPages('/userqueries?$select=userqueryid,name,returnedtypecode,querytype,statecode,_ownerid_value,modifiedon,fetchxml,layoutxml&$orderby=name asc').catch(e => { warnings.push(`PersonalViews: ${e.message}`); return []; }),
+          fetchAllPages('/userforms?$select=userformid,name,objecttypecode,type,_ownerid_value,modifiedon,formxml&$orderby=name asc').catch(e => { warnings.push(`PersonalDashboards: ${e.message}`); return []; })
         ]);
 
         const usByUser = new Map(settings.map(s => [String(s.systemuserid).toLowerCase(), s]));
@@ -2677,7 +2678,8 @@
 
         populateReassignUsers();
         renderCurrentTab();
-        DV.notify(`Loaded ${userRows.length} users & ${pvRows.length} personal views/dashboards.`, 'success');
+        if (warnings.length) DV.notify(`Loaded ${userRows.length} users & ${pvRows.length} personal items (partial error: ${warnings.join('; ')})`, 'warning', 6000);
+        else DV.notify(`Loaded ${userRows.length} users & ${pvRows.length} personal views/dashboards.`, 'success');
       } catch (err) {
         DV.notify(err.message, 'error');
       }
