@@ -27,10 +27,10 @@
     "name": "Views & User Settings",
     "icon": "🔭",
     "category": "Configuration",
-    "version": "2.0.2",
+    "version": "2.0.3",
     "minHostVersion": "2025.11.1",
     "description": "Discover, run FetchXML + LayoutXML, edit, share, reassign, clone, or promote Personal Views/Charts/Dashboards to System Views, and bulk-update User Settings.",
-    "sizeBytes": 139941
+    "sizeBytes": 140267
   },
   {
     "wrName": "dvot_bulkops.html",

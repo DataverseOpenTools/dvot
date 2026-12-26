@@ -10,7 +10,7 @@
   "name": "Views & User Settings",
   "icon": "🔭",
   "category": "Configuration",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "minHostVersion": "2025.11.1",
   "description": "Discover, run FetchXML + LayoutXML, edit, share, reassign, clone, or promote Personal Views/Charts/Dashboards to System Views, and bulk-update User Settings."
 }
@@ -1157,20 +1157,28 @@
       const logicalName = entEl?.getAttribute('name');
       if (!logicalName) throw new Error('Missing <entity name="..."> in FetchXML.');
 
-      if (pageSizeOverride) {
-        fetchEl.setAttribute('count', String(pageSizeOverride));
-      } else if (!fetchEl.getAttribute('count')) {
-        fetchEl.setAttribute('count', '50');
-      }
-      if (pageNum > 1 && pagingCookie) {
-        fetchEl.setAttribute('page', String(pageNum));
-        fetchEl.setAttribute('paging-cookie', pagingCookie);
-      } else if (pageNum > 1) {
-        fetchEl.setAttribute('page', String(pageNum));
-      } else {
+      const hasTop = fetchEl.hasAttribute('top');
+      if (hasTop && pageNum <= 1) {
+        fetchEl.removeAttribute('count');
+        fetchEl.removeAttribute('page');
         fetchEl.removeAttribute('paging-cookie');
-        if (fetchEl.getAttribute('page') && fetchEl.getAttribute('page') !== '1') {
-          fetchEl.setAttribute('page', '1');
+      } else {
+        if (hasTop) fetchEl.removeAttribute('top');
+        if (pageSizeOverride) {
+          fetchEl.setAttribute('count', String(pageSizeOverride));
+        } else if (!fetchEl.getAttribute('count')) {
+          fetchEl.setAttribute('count', '50');
+        }
+        if (pageNum > 1 && pagingCookie) {
+          fetchEl.setAttribute('page', String(pageNum));
+          fetchEl.setAttribute('paging-cookie', pagingCookie);
+        } else if (pageNum > 1) {
+          fetchEl.setAttribute('page', String(pageNum));
+        } else {
+          fetchEl.removeAttribute('paging-cookie');
+          if (fetchEl.getAttribute('page') && fetchEl.getAttribute('page') !== '1') {
+            fetchEl.setAttribute('page', '1');
+          }
         }
       }
       return {
