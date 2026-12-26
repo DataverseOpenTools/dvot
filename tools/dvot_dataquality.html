@@ -8,7 +8,7 @@
   {
     "id":             "data-quality",
     "name":           "Data Quality Studio",
-    "version":        "1.0.0",
+    "version":        "1.0.1",
     "description":    "Configure column-level data quality rules (required, regex, email, URL, phone, numeric range, duplicate check), run paged FetchXML scans, drill into failing records, and export CSV reports.",
     "icon":           "🧹",
     "category":       "Data",
@@ -141,7 +141,7 @@
           </div></div>`;
         $('body-area').querySelectorAll('.dq-open').forEach(a => a.addEventListener('click', e => {
           e.preventDefault();
-          DV.openTool('record-inspector', { entityLogicalName: ln, id: a.dataset.id, _tab: 'fields' });
+          DV.openTool('record-inspector', { entity: ln, id: a.dataset.id, _tab: 'fields' });
         }));
       } catch (err) { $('body-area').innerHTML = DV.ui.error(err.message); }
     }

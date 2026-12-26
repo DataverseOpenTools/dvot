@@ -10,7 +10,7 @@
   "name": "Security & Access",
   "icon": "🛡️",
   "category": "Security",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "minHostVersion": "2025.11.1",
   "description": "Diagnose effective record permissions (RetrievePrincipalAccess), compare Security Role table privileges side-by-side, and edit Column Security Profiles."
 }
@@ -899,17 +899,20 @@
     async function loadAll() {
       $('body').innerHTML = DV.ui.empty('Loading users, direct roles, and team-inherited roles…');
       try {
-        const [uRes, rRes] = await Promise.all([
-          DV.fetch('/systemusers?$filter=isdisabled eq false&$select=systemuserid,fullname,internalemailaddress,_businessunitid_value&$expand=systemuserroles_association($select=roleid,name),teammembership_association($select=teamid,name;$expand=teamroles_association($select=roleid,name))&$orderby=fullname asc&$top=200'),
+        const [uRes, tRes, rRes] = await Promise.all([
+          DV.fetch('/systemusers?$filter=isdisabled eq false&$select=systemuserid,fullname,internalemailaddress,_businessunitid_value&$expand=systemuserroles_association($select=roleid,name),teammembership_association($select=teamid,name)&$orderby=fullname asc&$top=200'),
+          DV.fetch('/teams?$select=teamid,name&$expand=teamroles_association($select=roleid,name)'),
           DV.fetch('/roles?$filter=_parentroleid_value eq null&$select=roleid,name&$orderby=name asc')
         ]);
+        const teamRolesMap = new Map((tRes.value || []).map(t => [String(t.teamid).toLowerCase(), t.teamroles_association || []]));
         roles = rRes.value || [];
         $('role-pick').innerHTML = '<option value="">Pick Role to Assign/Remove…</option>' + roles.map(r => `<option value="${DV.esc(r.roleid)}">${DV.esc(r.name)}</option>`).join('');
         userRows = (uRes.value || []).map(u => {
           const direct = (u.systemuserroles_association || []).map(r => r.name).filter(Boolean);
           const inherited = [];
           for (const t of (u.teammembership_association || [])) {
-            for (const r of (t.teamroles_association || [])) inherited.push(`${r.name} (via ${t.name})`);
+            const tRoles = teamRolesMap.get(String(t.teamid).toLowerCase()) || [];
+            for (const r of tRoles) inherited.push(`${r.name} (via ${t.name})`);
           }
           return {
             id: u.systemuserid,

@@ -60,10 +60,10 @@
     "name": "Data Quality Studio",
     "icon": "🧹",
     "category": "Data",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "minHostVersion": "2025.11.1",
     "description": "Configure column-level data quality rules (required, regex, email, URL, phone, numeric range, duplicate check), run paged FetchXML scans, drill into failing records, and export CSV reports.",
-    "sizeBytes": 9937
+    "sizeBytes": 9926
   },
   {
     "wrName": "dvot_duprules.html",
@@ -82,10 +82,10 @@
     "name": "Record Inspector & Audit",
     "icon": "🔎",
     "category": "Data",
-    "version": "2.1.0",
+    "version": "2.1.1",
     "minHostVersion": "2025.11.1",
     "description": "Inspect and edit all fields (including hidden attributes) on any record by URL or GUID, and browse field-level RetrieveRecordChangeHistory audit diffs.",
-    "sizeBytes": 48941
+    "sizeBytes": 49213
   },
   {
     "wrName": "dvot_merge.html",
@@ -137,10 +137,10 @@
     "name": "Morning Health Check",
     "icon": "🩺",
     "category": "Diagnostics",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "minHostVersion": "2025.11.1",
     "description": "One-click read-only daily ops scan: failed flows and system jobs, plugin trace exceptions, disabled steps, disconnected connection references, missing environment variables, and solution import failures.",
-    "sizeBytes": 11036
+    "sizeBytes": 11033
   },
   {
     "wrName": "dvot_teamchanges.html",
@@ -225,10 +225,10 @@
     "name": "Flow Schedules & Connections",
     "icon": "⏰",
     "category": "Flow",
-    "version": "2.1.0",
+    "version": "2.1.1",
     "minHostVersion": "2025.11.1",
     "description": "List Scheduled Cloud Flows by Solution with recurrence timelines and audit Connection References, dependent Cloud Flows, and disconnected references.",
-    "sizeBytes": 77579
+    "sizeBytes": 77595
   },
   {
     "wrName": "dvot_flowstatediff.html",
@@ -258,10 +258,10 @@
     "name": "Schema & Metadata",
     "icon": "📖",
     "category": "Metadata",
-    "version": "2.1.0",
+    "version": "2.1.1",
     "minHostVersion": "2025.11.1",
     "description": "Explore EntityDefinitions, columns, OptionSets, Relationships, Keys, multi-language Display Labels/translations, and interactive SVG/Mermaid ERD diagrams.",
-    "sizeBytes": 58370
+    "sizeBytes": 58525
   },
   {
     "wrName": "dvot_advancedfind.html",
@@ -335,10 +335,10 @@
     "name": "Security & Access",
     "icon": "🛡️",
     "category": "Security",
-    "version": "2.1.0",
+    "version": "2.1.1",
     "minHostVersion": "2025.11.1",
     "description": "Diagnose effective record permissions (RetrievePrincipalAccess), compare Security Role table privileges side-by-side, and edit Column Security Profiles.",
-    "sizeBytes": 56689
+    "sizeBytes": 56935
   },
   {
     "wrName": "dvot_solutionxray.html",

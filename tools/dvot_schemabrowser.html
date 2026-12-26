@@ -10,7 +10,7 @@
   "name": "Schema & Metadata",
   "icon": "📖",
   "category": "Metadata",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "minHostVersion": "2025.11.1",
   "description": "Explore EntityDefinitions, columns, OptionSets, Relationships, Keys, multi-language Display Labels/translations, and interactive SVG/Mermaid ERD diagrams."
 }
@@ -208,7 +208,7 @@
       <div class="dv-toolbar">
         <select id="refs_ent-select" style="min-width:210px;"><option value="">Loading tables…</option></select>
         <input type="text" id="refs_col-input" placeholder="Column logical name (e.g. accountnumber)" style="width:260px;font-family:monospace;">
-        <label style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;"><input type="checkbox" id="refs_chk-js" checked> Scan Unmanaged JS</label>
+        <label style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;" title="Scans unmanaged JS web resources (excludes cc_shared/ vendor bundles; slower in large orgs)"><input type="checkbox" id="refs_chk-js"> Scan Unmanaged JS</label>
         <button class="dv-btn dv-btn-primary" id="refs_btn-scan" disabled>🧭 Find References</button>
         <div class="dv-spacer"></div>
         <span id="refs_summary" style="font-size:11.5px;color:var(--text-sec);">—</span>
@@ -947,7 +947,7 @@
         DV.fetch(`/savedqueries?$select=savedqueryid,name,fetchxml,layoutxml&$filter=${encodeURIComponent(`returnedtypecode eq '${ent}'`)}`).catch(e => { warnings.push(`Views: ${e.message}`); return { value: [] }; }),
         DV.fetch(`/workflows?$select=workflowid,name,category,primaryentity,xaml,clientdata&$filter=${encodeURIComponent(`primaryentity eq '${ent}' or category eq 5`)}&$top=300`).catch(e => { warnings.push(`Workflows: ${e.message}`); return { value: [] }; }),
         DV.fetch(`/sdkmessageprocessingsteps?$select=sdkmessageprocessingstepid,name,filteringattributes&$expand=sdkmessagefilterid($select=primaryobjecttypecode)&$filter=${encodeURIComponent(`contains(filteringattributes,'${col}')`)}`).catch(e => { warnings.push(`Plugins: ${e.message}`); return { value: [] }; }),
-        $('chk-js').checked ? DV.fetch(`/webresourceset?$select=webresourceid,name,content&$filter=webresourcetype eq 3 and ismanaged eq false&$top=200`).catch(e => { warnings.push(`WebResources: ${e.message}`); return { value: [] }; }) : Promise.resolve({ value: [] })
+        $('chk-js').checked ? DV.fetch(`/webresourceset?$select=webresourceid,name,content&$filter=${encodeURIComponent("webresourcetype eq 3 and ismanaged eq false and not startswith(name,'cc_shared/')")}&$top=200`).catch(e => { warnings.push(`WebResources: ${e.message}`); return { value: [] }; }) : Promise.resolve({ value: [] })
       ]);
       for (const f of (forms.value || [])) if (re.test(f.formxml || '')) hits.push({ kind: 'Form', name: f.name, detail: `Type ${f.type}`, id: f.formid });
       for (const v of (views.value || [])) {

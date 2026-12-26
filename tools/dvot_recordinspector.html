@@ -10,7 +10,7 @@
   "name": "Record Inspector & Audit",
   "icon": "🔎",
   "category": "Data",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "minHostVersion": "2025.11.1",
   "description": "Inspect and edit all fields (including hidden attributes) on any record by URL or GUID, and browse field-level RetrieveRecordChangeHistory audit diffs."
 }
@@ -805,8 +805,10 @@
       const childCounts = await Promise.all(rels.map(async r => {
         try {
           const rm = entMap.get(r.ReferencingEntity);
-          const cnt = await DV.fetch(`/${rm.EntitySetName}/$count?$filter=_${r.ReferencingAttribute}_value eq ${guid}`);
-          return { table: r.ReferencingEntity, attr: r.ReferencingAttribute, count: typeof cnt === 'number' ? cnt : (cnt?.raw ?? '?') };
+          const xml = `<fetch aggregate="true" no-lock="true"><entity name="${r.ReferencingEntity}"><attribute name="${r.ReferencingAttribute}" alias="cnt" aggregate="count"/><filter><condition attribute="${r.ReferencingAttribute}" operator="eq" value="${guid}"/></filter></entity></fetch>`;
+          const res = await DV.fetch(`/${rm.EntitySetName}?fetchXml=${encodeURIComponent(xml)}`);
+          const cnt = res?.value?.[0]?.cnt ?? 0;
+          return { table: r.ReferencingEntity, attr: r.ReferencingAttribute, count: cnt };
         } catch { return { table: r.ReferencingEntity, attr: r.ReferencingAttribute, count: '—' }; }
       }));
       const pName = rec[meta.PrimaryNameAttribute] || guid;

@@ -10,7 +10,7 @@
   "name": "Flow Schedules & Connections",
   "icon": "⏰",
   "category": "Flow",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "minHostVersion": "2025.11.1",
   "description": "List Scheduled Cloud Flows by Solution with recurrence timelines and audit Connection References, dependent Cloud Flows, and disconnected references."
 }
@@ -293,7 +293,7 @@
         <button class="dv-btn" id="approvals_btn-export" disabled>📥 CSV</button>
       </div>
       <div class="dv-scroll" id="approvals_body">
-        <div class="dv-empty">Loading Power Automate Approvals (<code>msdyn_flowapprovals</code>)…</div>
+        <div class="dv-empty">Loading Power Automate Approvals (<code>msdyn_flow_approvals</code>)…</div>
       </div>
       <footer class="dv-footer">
         <span class="dv-pill" id="approvals_tel-pill">Ready</span>
@@ -1456,7 +1456,7 @@
     async function load() {
       $('body').innerHTML = DV.ui.empty('Querying Power Automate Approvals…');
       try {
-        const res = await DV.fetch('/msdyn_flowapprovals?$select=msdyn_flowapprovalid,msdyn_flowapprovaltitle,msdyn_flowapprovalstage,statecode,statuscode,_ownerid_value,createdon&$orderby=createdon desc&$top=100');
+        const res = await DV.fetch('/msdyn_flow_approvals?$select=msdyn_flow_approvalid,msdyn_flow_approval_title,msdyn_flow_approval_stage,statecode,statuscode,_ownerid_value,createdon&$orderby=createdon desc&$top=100');
         rows = res.value || [];
         $('btn-export').disabled = !rows.length;
         render();
@@ -1471,18 +1471,18 @@
         if (st === 'PENDING' && r.statecode !== 0) return false;
         if (st === 'DONE' && r.statecode === 0) return false;
         const owner = r['_ownerid_value@OData.Community.Display.V1.FormattedValue'] || '';
-        return !q || `${r.msdyn_flowapprovaltitle || ''} ${owner} ${r.statuscode}`.toLowerCase().includes(q);
+        return !q || `${r.msdyn_flow_approval_title || ''} ${owner} ${r.statuscode}`.toLowerCase().includes(q);
       });
       if (!list.length) { $('body').innerHTML = DV.ui.empty('No matching Power Automate approval records.'); return; }
       $('body').innerHTML = `<table class="dv-table"><thead><tr><th>Title</th><th>Owner</th><th>Status</th><th>Age</th><th>Action</th></tr></thead><tbody>${list.map(r => {
         const days = r.createdon ? Math.floor((Date.now() - new Date(r.createdon).getTime()) / 86400000) : 0;
         const owner = r['_ownerid_value@OData.Community.Display.V1.FormattedValue'] || r._ownerid_value || '—';
         const statusLbl = r['statuscode@OData.Community.Display.V1.FormattedValue'] || (r.statecode === 0 ? 'Active' : 'Inactive');
-        return `<tr><td><strong>${DV.esc(r.msdyn_flowapprovaltitle || '(Untitled Approval)')}</strong></td><td>${DV.esc(owner)}</td><td>${DV.ui.badge(statusLbl, r.statecode === 0 ? 'warn' : 'ok')}</td><td>${days}d</td><td>${r.statecode === 0 ? `<button class="dv-btn dv-btn-sm pa-cancel" data-id="${DV.esc(r.msdyn_flowapprovalid)}">Cancel</button>` : '—'}</td></tr>`;
+        return `<tr><td><strong>${DV.esc(r.msdyn_flow_approval_title || '(Untitled Approval)')}</strong></td><td>${DV.esc(owner)}</td><td>${DV.ui.badge(statusLbl, r.statecode === 0 ? 'warn' : 'ok')}</td><td>${days}d</td><td>${r.statecode === 0 ? `<button class="dv-btn dv-btn-sm pa-cancel" data-id="${DV.esc(r.msdyn_flow_approvalid)}">Cancel</button>` : '—'}</td></tr>`;
       }).join('')}</tbody></table>`;
       $('body').querySelectorAll('.pa-cancel').forEach(b => b.addEventListener('click', async () => {
         try {
-          await DV.fetch(`/msdyn_flowapprovals(${b.dataset.id})`, { method: 'PATCH', headers: { 'If-Match': '*' }, body: JSON.stringify({ statecode: 1 }) });
+          await DV.fetch(`/msdyn_flow_approvals(${b.dataset.id})`, { method: 'PATCH', headers: { 'If-Match': '*' }, body: JSON.stringify({ statecode: 1 }) });
           DV.notify('Approval deactivated.', 'success');
           load();
         } catch (err) { DV.notify(err.message, 'error'); }
@@ -1491,7 +1491,7 @@
     $('search').addEventListener('input', render);
     $('stage').addEventListener('change', render);
     $('btn-refresh').addEventListener('click', load);
-    $('btn-export').addEventListener('click', () => DV.exportCsv(`pa_approvals_${new Date().toISOString().slice(0, 10)}.csv`, ['Id', 'Title', 'Owner', 'State', 'CreatedOn'], rows.map(r => [r.msdyn_flowapprovalid, r.msdyn_flowapprovaltitle || '', r['_ownerid_value@OData.Community.Display.V1.FormattedValue'] || '', r.statecode, r.createdon])));
+    $('btn-export').addEventListener('click', () => DV.exportCsv(`pa_approvals_${new Date().toISOString().slice(0, 10)}.csv`, ['Id', 'Title', 'Owner', 'State', 'CreatedOn'], rows.map(r => [r.msdyn_flow_approvalid, r.msdyn_flow_approval_title || '', r['_ownerid_value@OData.Community.Display.V1.FormattedValue'] || '', r.statecode, r.createdon])));
   });
   window.__dvBootSuite();
   </script>

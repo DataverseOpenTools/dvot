@@ -8,7 +8,7 @@
   {
     "id":             "health-check",
     "name":           "Morning Health Check",
-    "version":        "1.0.0",
+    "version":        "1.0.1",
     "description":    "One-click read-only daily ops scan: failed flows and system jobs, plugin trace exceptions, disabled steps, disconnected connection references, missing environment variables, and solution import failures.",
     "icon":           "🩺",
     "category":       "Diagnostics",
@@ -121,7 +121,7 @@
           const coll = r?.EntityRecordCountCollection;
           const pairs = (coll?.Keys || []).map((k, i) => `${k}: ${Number(coll.Values?.[i] || 0).toLocaleString()}`);
           const total = (coll?.Values || []).reduce((a, b) => a + Math.max(0, Number(b || 0)), 0);
-          return { count: total.toLocaleString(), sev: total > 500000 ? 'warn' : 'ok', detail: pairs.join(' · ') || 'Snapshot read', items: pairs };
+          return { count: total.toLocaleString(), sev: total > 500000 ? 'warn' : 'ok', detail: pairs.join(' · ') || 'Snapshot read', items: [] };
         })
       ]);
 
