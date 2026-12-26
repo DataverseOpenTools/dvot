@@ -10,7 +10,7 @@
   "name": "Table Stats & Storage",
   "icon": "📊",
   "category": "Data",
-  "version": "2.0.3",
+  "version": "2.1.0",
   "minHostVersion": "2025.11.1",
   "description": "Count records across Dataverse tables (Total, Active, Inactive, Custom Filter) with HTTP headers inspection, CSV export, and log/file Storage Analyzer."
 }
@@ -70,6 +70,7 @@ body.dark #dv-panel-counts { --method-totalrec-bg: rgba(180, 140, 240, 0.2); --m
     <nav class="dv-suite-bar" role="tablist" aria-label="Table Stats & Storage">
       <button type="button" class="dv-suite-tab active" data-sub="counts"><span>📊</span><span>Row Counter</span></button>
       <button type="button" class="dv-suite-tab" data-sub="storage"><span>💾</span><span>Storage Analyzer</span></button>
+      <button type="button" class="dv-suite-tab" data-sub="fields"><span>🧪</span><span>Field Analyzer</span></button>
     </nav>
     <div class="dv-suite-body">
     <section class="dv-sub-panel active" id="dv-panel-counts" data-sub="counts">
@@ -204,6 +205,23 @@ body.dark #dv-panel-counts { --method-totalrec-bg: rgba(180, 140, 240, 0.2); --m
   
 
     </section>
+    <section class="dv-sub-panel" id="dv-panel-fields" data-sub="fields">
+      <div class="dv-toolbar">
+        <select id="fields_ent-select" style="min-width:220px;"><option value="">Loading tables…</option></select>
+        <input type="number" id="fields_sample-size" value="50" min="10" max="500" style="width:76px;" title="Sample row count for null-rate scan">
+        <button class="dv-btn dv-btn-primary" id="fields_btn-analyze" disabled>🧪 Analyze Columns</button>
+        <button class="dv-btn" id="fields_btn-nullscan" disabled>📊 Sample Null-Rate</button>
+        <div class="dv-spacer"></div>
+        <button class="dv-btn" id="fields_btn-export" disabled>📥 CSV</button>
+      </div>
+      <div class="dv-scroll dv-pad" id="fields_body">
+        <div class="dv-empty">Pick a table and click <strong>Analyze Columns</strong> to inspect column capacity vs Dataverse limits, origins, types, and optional null-rate usage.</div>
+      </div>
+      <footer class="dv-footer">
+        <span class="dv-pill" id="fields_tel-pill">Ready</span>
+        <span id="fields_tel-msg">Entity Fields Analyzer</span>
+      </footer>
+    </section>
     </div>
   </div>
   <script>
@@ -211,7 +229,7 @@ body.dark #dv-panel-counts { --method-totalrec-bg: rgba(180, 140, 240, 0.2); --m
   (function () {
     const _realWin = window;
     const _realDoc = document;
-    const _tabs = [{"key":"counts","label":"Row Counter","icon":"📊"},{"key":"storage","label":"Storage Analyzer","icon":"💾"}];
+    const _tabs = [{"key":"counts","label":"Row Counter","icon":"📊"},{"key":"storage","label":"Storage Analyzer","icon":"💾"},{"key":"fields","label":"Field Analyzer","icon":"🧪"}];
     const _factories = Object.create(null);
     const _booted = Object.create(null);
     const _msgListeners = Object.create(null);
@@ -985,6 +1003,89 @@ body.dark #dv-panel-counts { --method-totalrec-bg: rgba(180, 140, 240, 0.2); --m
         lastAttachments.map(a => [a.source, a.file, a.size, a.mime, a.parent]));
     });
   
+  });
+  window.__dvRegisterSub("fields", "fields_", ["ent-select","sample-size","btn-analyze","btn-nullscan","btn-export","body","tel-pill","tel-msg"], function (window, document) {
+    'use strict';
+    const HOST_ORIGIN = window.location.origin;
+    const $ = id => document.getElementById(id);
+    let entMap = new Map(), attrs = [], nullRates = new Map();
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') init();
+    });
+    async function init() {
+      try {
+        const res = await DV.fetch('/EntityDefinitions?$select=LogicalName,EntitySetName,DisplayName&$filter=IsIntersect eq false');
+        const list = (res.value || []).sort((a, b) => a.LogicalName.localeCompare(b.LogicalName));
+        entMap = new Map(list.map(e => [e.LogicalName, e]));
+        $('ent-select').innerHTML = list.map(e => `<option value="${DV.esc(e.LogicalName)}">${DV.esc(e.DisplayName?.UserLocalizedLabel?.Label || e.LogicalName)} (${DV.esc(e.LogicalName)})</option>`).join('');
+        if (entMap.has('account')) $('ent-select').value = 'account';
+        $('btn-analyze').disabled = false;
+      } catch (err) { DV.notify(err.message, 'error'); }
+    }
+    async function analyze() {
+      const ln = $('ent-select').value;
+      if (!ln) return;
+      nullRates = new Map();
+      $('body').innerHTML = DV.ui.empty(`Loading column metadata for ${ln}…`);
+      try {
+        const res = await DV.fetch(`/EntityDefinitions(LogicalName='${encodeURIComponent(ln)}')/Attributes?$select=LogicalName,DisplayName,AttributeType,IsCustomAttribute,IsManaged,IsAuditEnabled,AttributeOf`);
+        attrs = (res.value || []).filter(a => !a.AttributeOf).sort((a, b) => a.LogicalName.localeCompare(b.LogicalName));
+        $('btn-nullscan').disabled = !attrs.length;
+        $('btn-export').disabled = !attrs.length;
+        render(ln);
+      } catch (err) { $('body').innerHTML = DV.ui.error(err.message); }
+    }
+    async function scanNulls() {
+      const ln = $('ent-select').value;
+      const es = entMap.get(ln)?.EntitySetName;
+      const top = Math.min(500, Math.max(10, Number($('sample-size').value || 50)));
+      if (!es || !attrs.length) return;
+      DV.notify(`Sampling ${top} row(s) from ${es}…`, 'info');
+      try {
+        const res = await DV.fetch(`/${es}?$top=${top}`);
+        const rows = res.value || [];
+        nullRates = new Map();
+        if (!rows.length) { DV.notify('Table has 0 sample rows.', 'warning'); return; }
+        for (const a of attrs) {
+          const key = (a.AttributeType === 'Lookup' || a.AttributeType === 'Customer' || a.AttributeType === 'Owner') ? `_${a.LogicalName}_value` : a.LogicalName;
+          const nonNull = rows.filter(r => r[key] !== null && r[key] !== undefined && r[key] !== '').length;
+          nullRates.set(a.LogicalName, { nonNull, total: rows.length, pctEmpty: Math.round(((rows.length - nonNull) / rows.length) * 100) });
+        }
+        render(ln);
+        DV.notify(`Sampled ${rows.length} row(s) for null-rate analysis.`, 'success');
+      } catch (err) { DV.notify(err.message, 'error'); }
+    }
+    function render(ln) {
+      const custom = attrs.filter(a => a.IsCustomAttribute).length;
+      const managed = attrs.filter(a => a.IsManaged).length;
+      const audited = attrs.filter(a => a.IsAuditEnabled?.Value).length;
+      const pctCap = Math.min(100, Math.round((attrs.length / 1024) * 100));
+      const byType = new Map();
+      for (const a of attrs) byType.set(a.AttributeType, (byType.get(a.AttributeType) || 0) + 1);
+      const topTypes = [...byType.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([t, n]) => `${t}: ${n}`).join(' · ');
+      $('body').innerHTML = `
+        <div class="dv-card"><div class="dv-card-hdr">Column Capacity — <code>${DV.esc(ln)}</code> (${attrs.length} / ~1,024 columns · ${pctCap}%)</div><div class="dv-card-body">
+          <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;">
+            <span><strong>Custom:</strong> ${custom}</span>
+            <span><strong>Standard:</strong> ${attrs.length - custom}</span>
+            <span><strong>Managed:</strong> ${managed}</span>
+            <span><strong>Audited:</strong> ${audited}</span>
+          </div>
+          <div style="margin-top:6px;font-size:11.5px;color:var(--text-sec);">${DV.esc(topTypes)}</div>
+        </div></div>
+        <table class="dv-table"><thead><tr><th>Logical Name</th><th>Display Name</th><th>Type</th><th>Origin</th><th>Audited</th><th>Empty % (sample)</th></tr></thead><tbody>
+          ${attrs.map(a => {
+            const nr = nullRates.get(a.LogicalName);
+            const emptyHtml = nr ? (nr.pctEmpty === 100 ? DV.ui.badge('100% empty', 'warn') : `${nr.pctEmpty}% (${nr.nonNull}/${nr.total})`) : '—';
+            return `<tr><td><code>${DV.esc(a.LogicalName)}</code></td><td>${DV.esc(a.DisplayName?.UserLocalizedLabel?.Label || '')}</td><td>${DV.esc(a.AttributeType)}</td><td>${DV.ui.badge(a.IsCustomAttribute ? 'Custom' : 'Std', a.IsCustomAttribute ? 'info' : 'muted')}</td><td>${a.IsAuditEnabled?.Value ? 'Yes' : 'No'}</td><td>${emptyHtml}</td></tr>`;
+          }).join('')}
+        </tbody></table>`;
+    }
+    $('btn-analyze').addEventListener('click', analyze);
+    $('btn-nullscan').addEventListener('click', scanNulls);
+    $('btn-export').addEventListener('click', () => DV.exportCsv(`${$('ent-select').value}_field_analysis.csv`, ['LogicalName', 'DisplayName', 'Type', 'Custom', 'Managed', 'Audited', 'PctEmpty'], attrs.map(a => [a.LogicalName, a.DisplayName?.UserLocalizedLabel?.Label || '', a.AttributeType, a.IsCustomAttribute, a.IsManaged, Boolean(a.IsAuditEnabled?.Value), nullRates.get(a.LogicalName)?.pctEmpty ?? ''])));
   });
   window.__dvBootSuite();
   </script>

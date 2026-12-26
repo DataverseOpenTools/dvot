@@ -8,7 +8,7 @@
   {
     "id":             "advanced-find",
     "name":           "Advanced Find",
-    "version":        "3.2.4",
+    "version":        "3.3.0",
     "description":    "Classic OOTB-style Advanced Find for Dataverse: grouped command ribbon, tabular filter grid with inline Select row, vertical AND/OR brackets, horizontal Edit Columns + Configure Sorting designer, System/Personal Views, clickable Results grid, and toggleable FetchXML/SQL drawer.",
     "icon":           "🔎",
     "category":       "Query",
@@ -316,7 +316,9 @@
             <span class="af-hint" style="min-width:44px;">Copy:</span>
             <button type="button" class="dv-btn dv-btn-sm" id="btn-copy-xml">XML</button>
             <button type="button" class="dv-btn dv-btn-sm" id="btn-copy-js" title="Copy Xrm.WebApi + fetch() snippet">JS / Xrm</button>
+            <button type="button" class="dv-btn dv-btn-sm" id="btn-copy-pq" title="Copy Power Query (M) snippet for Power BI / Excel">Power Query M</button>
             <button type="button" class="dv-btn dv-btn-sm" id="btn-copy-odata" title="Copy Web API URL with fetchXml">OData URL</button>
+            <button type="button" class="dv-btn dv-btn-sm" id="btn-lint-xml" title="Lint FetchXML for performance and syntax issues">⚠ Lint</button>
           </div>
           <div class="af-adv-foot-row">
             <span class="af-hint" style="min-width:44px;">Open:</span>
@@ -2796,6 +2798,17 @@
         $('btn-dl-xml').addEventListener('click', downloadXml);
         $('btn-copy-xml').addEventListener('click', () => DV.copyText($('xml-output').value, 'FetchXML copied'));
         $('btn-copy-js').addEventListener('click', () => DV.copyText(buildJsSnippet(), 'JS snippet copied'));
+        $('btn-copy-pq')?.addEventListener('click', () => {
+          const ent = $('sel-entity').value || 'account';
+          const es = S.entityMap.get(ent)?.entitySetName || `${ent}s`;
+          const m = DV.ui?.fetchXmlToPowerQueryM ? DV.ui.fetchXmlToPowerQueryM(context?.environmentUrl, context?.apiVersion || '9.2', es, $('xml-output').value.trim()) : '';
+          if (m) DV.copyText(m, 'Power Query (M) script copied');
+        });
+        $('btn-lint-xml')?.addEventListener('click', () => {
+          const issues = DV.ui?.lintFetchXml ? DV.ui.lintFetchXml($('xml-output').value.trim()) : [];
+          if (!issues.length) { DV.notify('FetchXML Lint: No issues found.', 'success'); return; }
+          DV.notify(`FetchXML Lint (${issues.length}): ${issues.map(i => i.msg).join(' | ')}`, issues.some(i => i.sev === 'err') ? 'error' : 'warning', 7000);
+        });
         $('btn-copy-odata').addEventListener('click', () => DV.copyText(buildODataUrl(), 'OData URL copied'));
         $('btn-to-runner').addEventListener('click', () => DV.openTool('fetchxml-playground', { fetchXml: $('xml-output').value }));
         $('btn-to-sql').addEventListener('click', openInSqlPlayground);

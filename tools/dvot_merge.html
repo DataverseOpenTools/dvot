@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Record Merger</title>
+  <script type="application/json" id="dvopentools-manifest">
+  {
+    "id":             "record-merge",
+    "name":           "Record Merger",
+    "version":        "1.0.0",
+    "description":    "Compare 2 Dataverse records (account, contact, lead, or incident) side-by-side, pick winning field values, preview the payload, and execute the native Merge action.",
+    "icon":           "🔀",
+    "category":       "Data",
+    "author":         "Ashish Vishwakarma",
+    "minHostVersion": "2025.11.1"
+  }
+  </script>
+</head>
+<body class="dv-app">
+  <div class="dv-toolbar" style="flex-wrap:wrap;">
+    <select id="ent-select">
+      <option value="account">Account (account)</option>
+      <option value="contact">Contact (contact)</option>
+      <option value="lead">Lead (lead)</option>
+      <option value="incident">Case (incident)</option>
+    </select>
+    <input type="text" id="id-master" placeholder="Master (Winner) GUID" style="width:240px;font-family:monospace;">
+    <input type="text" id="id-sub" placeholder="Subordinate (Deactivate) GUID" style="width:240px;font-family:monospace;">
+    <button class="dv-btn" id="btn-compare">🔍 Compare</button>
+    <div class="dv-spacer"></div>
+    <label style="display:flex;align-items:center;gap:4px;font-size:12px;"><input type="checkbox" id="chk-diff" checked> Diffs Only</label>
+    <label style="display:flex;align-items:center;gap:4px;font-size:12px;"><input type="checkbox" id="chk-parent" checked> Parenting Checks</label>
+    <button class="dv-btn dv-btn-primary" id="btn-merge" disabled>🔀 Merge into Master</button>
+  </div>
+  <div class="dv-scroll" id="body-area">
+    <div class="dv-empty">Enter two GUIDs for the same table and click <strong>Compare</strong>. Subordinate will be merged into Master and deactivated via Dataverse's native <code>POST /Merge</code> action (guarded by Host approval).</div>
+  </div>
+  <footer class="dv-footer">
+    <span class="dv-pill" id="tel-pill">Ready</span>
+    <span id="tel-msg">Native Dataverse Record Merger</span>
+  </footer>
+  <script>
+    'use strict';
+    const HOST_ORIGIN = window.location.origin;
+    const SETS = { account: 'accounts', contact: 'contacts', lead: 'leads', incident: 'incidents' };
+    const $ = id => document.getElementById(id);
+    let recA = null, recB = null, choices = new Map();
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+    });
+
+    async function compare() {
+      const ln = $('ent-select').value;
+      const a = $('id-master').value.trim().replace(/[{}]/g, '');
+      const b = $('id-sub').value.trim().replace(/[{}]/g, '');
+      if (!/^[0-9a-f-]{36}$/i.test(a) || !/^[0-9a-f-]{36}$/i.test(b) || a.toLowerCase() === b.toLowerCase()) {
+        DV.notify('Enter two distinct valid 36-char GUIDs.', 'warning'); return;
+      }
+      const set = SETS[ln];
+      $('body-area').innerHTML = DV.ui.empty('Loading both records…');
+      try {
+        [recA, recB] = await Promise.all([DV.fetch(`/${set}(${a})`), DV.fetch(`/${set}(${b})`)]);
+        choices = new Map();
+        $('btn-merge').disabled = false;
+        render();
+      } catch (err) { $('body-area').innerHTML = DV.ui.error(err.message); $('btn-merge').disabled = true; }
+    }
+
+    function render() {
+      if (!recA || !recB) return;
+      const ln = $('ent-select').value;
+      const skip = new Set([`${ln}id`, 'createdon', 'modifiedon', 'versionnumber', 'statecode', 'statuscode']);
+      const keys = [...new Set([...Object.keys(recA), ...Object.keys(recB)])].filter(k => !k.includes('@') && !/^_.*_value$/i.test(k) && !skip.has(k.toLowerCase())).sort();
+      const diffsOnly = $('chk-diff').checked;
+      const rows = keys.filter(k => !diffsOnly || JSON.stringify(recA[k]) !== JSON.stringify(recB[k]));
+      $('body-area').innerHTML = rows.length
+        ? `<table class="dv-table"><thead><tr><th>Field</th><th>Master (Keep)</th><th>Subordinate (Copy from Sub)</th></tr></thead><tbody>${rows.map(k => {
+            const pickB = choices.get(k) === 'B';
+            const va = recA[k] === null || recA[k] === undefined ? '' : String(recA[k]);
+            const vb = recB[k] === null || recB[k] === undefined ? '' : String(recB[k]);
+            return `<tr><td><code>${DV.esc(k)}</code></td>
+              <td><label style="cursor:pointer;"><input type="radio" name="m_${DV.esc(k)}" value="A" data-k="${DV.esc(k)}" ${!pickB ? 'checked' : ''}> ${DV.esc(va || '(empty)')}</label></td>
+              <td><label style="cursor:pointer;"><input type="radio" name="m_${DV.esc(k)}" value="B" data-k="${DV.esc(k)}" ${pickB ? 'checked' : ''}> ${DV.esc(vb || '(empty)')}</label></td></tr>`;
+          }).join('')}</tbody></table>`
+        : DV.ui.empty('No differing fields found (uncheck Diffs Only to view all fields).');
+      $('body-area').querySelectorAll('input[type="radio"]').forEach(r => r.addEventListener('change', () => choices.set(r.dataset.k, r.value)));
+    }
+
+    async function doMerge() {
+      const ln = $('ent-select').value;
+      const a = $('id-master').value.trim().replace(/[{}]/g, '');
+      const b = $('id-sub').value.trim().replace(/[{}]/g, '');
+      const updateContent = { '@odata.type': `Microsoft.Dynamics.CRM.${ln}` };
+      for (const [k, v] of choices.entries()) {
+        if (v === 'B' && recB[k] !== undefined) updateContent[k] = recB[k];
+      }
+      const payload = {
+        Target: { '@odata.type': `Microsoft.Dynamics.CRM.${ln}`, [`${ln}id`]: a },
+        Subordinate: { '@odata.type': `Microsoft.Dynamics.CRM.${ln}`, [`${ln}id`]: b },
+        UpdateContent: updateContent,
+        PerformParentingChecks: $('chk-parent').checked
+      };
+      try {
+        await DV.fetch('/Merge', { method: 'POST', body: JSON.stringify(payload) });
+        DV.notify('Merge completed successfully!', 'success');
+        $('btn-merge').disabled = true;
+      } catch (err) { DV.notify(err.message, 'error'); }
+    }
+
+    $('btn-compare').addEventListener('click', compare);
+    $('chk-diff').addEventListener('change', render);
+    $('btn-merge').addEventListener('click', doMerge);
+  </script>
+</body>
+</html>

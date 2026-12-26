@@ -9,7 +9,7 @@
   {
     "id":             "env-vars",
     "name":           "Environment Variables",
-    "version":        "1.1.0",
+    "version":        "1.2.0",
     "description":    "Inspect Default vs Current Environment Variable values, validate JSON configs, spot missing values, and safely update overrides.",
     "icon":           "⚙️",
     "category":       "Configuration",
@@ -37,6 +37,9 @@
     </select>
     <div class="dv-spacer"></div>
     <button class="dv-btn dv-btn-primary" id="btn-refresh">↻ Refresh</button>
+    <button class="dv-btn" id="btn-export-deploy" title="Export Power Platform deploymentSettings.json">⬇ deploymentSettings</button>
+    <button class="dv-btn" id="btn-import-deploy" title="Import EnvironmentVariables from deploymentSettings.json">⬆ Import Settings</button>
+    <input type="file" id="file-import-deploy" accept=".json" style="display:none;">
     <button class="dv-btn" id="btn-export-json">📥 Export JSON</button>
     <button class="dv-btn" id="btn-export-csv">📥 Export CSV</button>
   </div>
@@ -185,6 +188,35 @@
     document.getElementById('btn-refresh').addEventListener('click', loadEnvVars);
     ['edit-close', 'edit-cancel'].forEach(id => document.getElementById(id).addEventListener('click', () => document.getElementById('edit-modal').classList.remove('open')));
     document.getElementById('edit-save').addEventListener('click', saveCurrentValue);
+    document.getElementById('btn-export-deploy').addEventListener('click', () => {
+      const envVars = getFiltered().filter(i => !i.isSecret).map(i => ({ SchemaName: i.schemaName, Value: i.currentValue || i.defaultValue || '' }));
+      DV.exportJson(`deploymentSettings_envvars_${new Date().toISOString().slice(0, 10)}.json`, { EnvironmentVariables: envVars, ConnectionReferences: [] });
+    });
+    document.getElementById('btn-import-deploy').addEventListener('click', () => document.getElementById('file-import-deploy').click());
+    document.getElementById('file-import-deploy').addEventListener('change', async e => {
+      const file = e.target.files?.[0]; e.target.value = '';
+      if (!file) return;
+      let parsed = null;
+      try { parsed = JSON.parse(await file.text()); } catch { DV.notify('Invalid JSON file.', 'error'); return; }
+      const list = Array.isArray(parsed?.EnvironmentVariables) ? parsed.EnvironmentVariables : [];
+      if (!list.length) { DV.notify('No EnvironmentVariables array found in file.', 'warning'); return; }
+      let ok = 0, fail = 0, skipped = 0;
+      for (const entry of list) {
+        const schema = String(entry.SchemaName || '').trim();
+        const target = items.find(i => i.schemaName.toLowerCase() === schema.toLowerCase());
+        if (!target || target.isSecret || entry.Value === undefined || String(entry.Value) === String(target.currentValue || '')) { skipped++; continue; }
+        try {
+          if (target.valId) {
+            await DV.fetch(`/environmentvariablevalues(${target.valId})`, { method: 'PATCH', headers: { 'If-Match': '*' }, body: JSON.stringify({ value: String(entry.Value) }) });
+          } else {
+            await DV.fetch('/environmentvariablevalues', { method: 'POST', body: JSON.stringify({ schemaname: target.schemaName, value: String(entry.Value), 'EnvironmentVariableDefinitionId@odata.bind': `/environmentvariabledefinitions(${target.defId})` }) });
+          }
+          ok++;
+        } catch { fail++; }
+      }
+      DV.notify(`Imported deploymentSettings: ${ok} updated, ${skipped} unchanged/skipped, ${fail} failed.`, fail ? 'warning' : 'success');
+      loadEnvVars();
+    });
     document.getElementById('btn-export-json').addEventListener('click', () => {
       DV.exportJson(`env_vars_${new Date().toISOString().slice(0, 10)}.json`, getFiltered().map(i => ({ schemaName: i.schemaName, displayName: i.displayName, type: i.typeLabel, defaultValue: i.isSecret ? '[SECRET]' : i.defaultValue, currentValue: i.isSecret ? '[SECRET]' : i.currentValue })));
     });

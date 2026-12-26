@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data Quality Studio</title>
+  <script type="application/json" id="dvopentools-manifest">
+  {
+    "id":             "data-quality",
+    "name":           "Data Quality Studio",
+    "version":        "1.0.0",
+    "description":    "Configure column-level data quality rules (required, regex, email, URL, phone, numeric range, duplicate check), run paged FetchXML scans, drill into failing records, and export CSV reports.",
+    "icon":           "🧹",
+    "category":       "Data",
+    "author":         "Ashish Vishwakarma",
+    "minHostVersion": "2025.11.1"
+  }
+  </script>
+</head>
+<body class="dv-app">
+  <div class="dv-toolbar" style="flex-wrap:wrap;">
+    <select id="ent-select" style="min-width:200px;"><option value="">Loading tables…</option></select>
+    <select id="col-select" style="min-width:170px;"><option value="">Column…</option></select>
+    <select id="rule-type">
+      <option value="required">Required (Not Null/Empty)</option>
+      <option value="email">Valid Email</option>
+      <option value="url">Valid URL</option>
+      <option value="phone">Valid Phone</option>
+      <option value="regex">Custom Regex</option>
+      <option value="min">Min Number</option>
+      <option value="max">Max Number</option>
+      <option value="unique">Unique (No Duplicates)</option>
+    </select>
+    <input type="text" id="rule-param" placeholder="Param (regex / min / max)" style="width:160px;">
+    <button class="dv-btn" id="btn-add">+ Add Rule</button>
+    <div class="dv-spacer"></div>
+    <input type="number" id="scan-top" value="250" min="10" max="5000" style="width:76px;" title="Max rows to scan">
+    <button class="dv-btn dv-btn-primary" id="btn-run" disabled>▶ Run Scan</button>
+    <button class="dv-btn" id="btn-export" disabled>📥 CSV</button>
+  </div>
+  <div class="dv-strip" id="rules-bar" style="flex-wrap:wrap;gap:6px;">No rules added yet.</div>
+  <div class="dv-scroll dv-pad" id="body-area">
+    <div class="dv-empty">Pick a table, add one or more column rules above, and click <strong>Run Scan</strong>. Rules are saved locally in your browser.</div>
+  </div>
+  <footer class="dv-footer">
+    <span class="dv-pill" id="tel-pill">Ready</span>
+    <span id="tel-msg">Data Quality &amp; Validation Studio</span>
+  </footer>
+  <script>
+    'use strict';
+    const HOST_ORIGIN = window.location.origin;
+    const $ = id => document.getElementById(id);
+    let entMap = new Map(), rules = [], failures = [], store = null;
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') init();
+    });
+
+    async function init() {
+      store = DV.store?.('data-quality') || null;
+      rules = store?.get('rules', []) || [];
+      renderRules();
+      try {
+        const res = await DV.fetch('/EntityDefinitions?$select=LogicalName,EntitySetName,DisplayName,PrimaryIdAttribute,PrimaryNameAttribute&$filter=IsIntersect eq false');
+        const list = (res.value || []).sort((a, b) => a.LogicalName.localeCompare(b.LogicalName));
+        entMap = new Map(list.map(e => [e.LogicalName, e]));
+        $('ent-select').innerHTML = list.map(e => `<option value="${DV.esc(e.LogicalName)}">${DV.esc(e.DisplayName?.UserLocalizedLabel?.Label || e.LogicalName)} (${DV.esc(e.LogicalName)})</option>`).join('');
+        if (entMap.has('account')) $('ent-select').value = 'account';
+        await loadCols();
+        $('btn-run').disabled = false;
+      } catch (err) { DV.notify(err.message, 'error'); }
+    }
+
+    async function loadCols() {
+      const ln = $('ent-select').value;
+      if (!ln) return;
+      const res = await DV.fetch(`/EntityDefinitions(LogicalName='${encodeURIComponent(ln)}')/Attributes?$select=LogicalName,AttributeType,AttributeOf`);
+      const list = (res.value || []).filter(a => !a.AttributeOf).sort((a, b) => a.LogicalName.localeCompare(b.LogicalName));
+      $('col-select').innerHTML = list.map(a => `<option value="${DV.esc(a.LogicalName)}">${DV.esc(a.LogicalName)} (${DV.esc(a.AttributeType)})</option>`).join('');
+    }
+
+    function saveRules() { store?.set('rules', rules); renderRules(); }
+    function renderRules() {
+      if (!rules.length) { $('rules-bar').textContent = 'No rules added yet.'; return; }
+      $('rules-bar').innerHTML = rules.map((r, i) => `<span class="dv-badge dv-b-info" style="gap:4px;">${DV.esc(r.col)} · ${DV.esc(r.type)}${r.param ? ` (${DV.esc(r.param)})` : ''} <button type="button" data-i="${i}" style="border:none;background:none;cursor:pointer;color:inherit;">×</button></span>`).join('');
+      $('rules-bar').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { rules.splice(Number(b.dataset.i), 1); saveRules(); }));
+    }
+
+    async function runScan() {
+      const ln = $('ent-select').value;
+      const meta = entMap.get(ln);
+      if (!meta || !rules.length) { DV.notify('Select a table and add at least one rule.', 'warning'); return; }
+      const top = Math.min(5000, Math.max(10, Number($('scan-top').value || 250)));
+      const cols = [...new Set([meta.PrimaryIdAttribute, meta.PrimaryNameAttribute, ...rules.map(r => r.col)].filter(Boolean))];
+      const xml = `<fetch top="${top}" no-lock="true"><entity name="${ln}">${cols.map(c => `<attribute name="${c}"/>`).join('')}</entity></fetch>`;
+      $('body-area').innerHTML = DV.ui.empty(`Scanning up to ${top} rows from ${ln}…`);
+      try {
+        const res = await DV.fetch(`/${meta.EntitySetName}?fetchXml=${encodeURIComponent(xml)}`);
+        const rows = res.value || [];
+        failures = [];
+        const stats = [];
+        for (const rule of rules) {
+          let bad = 0;
+          const seen = new Map();
+          const re = rule.type === 'regex' ? new RegExp(rule.param) : null;
+          for (const row of rows) {
+            const val = row[rule.col] ?? row[`_${rule.col}_value`];
+            const str = val === null || val === undefined ? '' : String(val).trim();
+            let ok = true;
+            if (rule.type === 'required') ok = str.length > 0;
+            else if (rule.type === 'email' && str) ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(str);
+            else if (rule.type === 'url' && str) ok = /^https?:\/\/.+/i.test(str);
+            else if (rule.type === 'phone' && str) ok = /^[+\d()\s.-]{6,}$/.test(str);
+            else if (rule.type === 'regex' && str && re) ok = re.test(str);
+            else if (rule.type === 'min' && str) ok = Number(str) >= Number(rule.param);
+            else if (rule.type === 'max' && str) ok = Number(str) <= Number(rule.param);
+            else if (rule.type === 'unique' && str) {
+              const k = str.toLowerCase();
+              ok = !seen.has(k);
+              seen.set(k, true);
+            }
+            if (!ok) {
+              bad++;
+              failures.push({ id: row[meta.PrimaryIdAttribute], name: row[meta.PrimaryNameAttribute] || '', col: rule.col, rule: rule.type, value: str });
+            }
+          }
+          const passPct = rows.length ? Math.round(((rows.length - bad) / rows.length) * 100) : 100;
+          stats.push({ rule, bad, passPct });
+        }
+        $('btn-export').disabled = !failures.length;
+        $('body-area').innerHTML = `
+          <div class="dv-card" style="margin-bottom:10px;"><div class="dv-card-hdr">Rule Summary (${rows.length} rows scanned)</div><div class="dv-card-body" style="padding:0;">
+            <table class="dv-table"><thead><tr><th>Column</th><th>Rule</th><th>Pass %</th><th>Failures</th></tr></thead><tbody>
+              ${stats.map(s => `<tr><td><code>${DV.esc(s.rule.col)}</code></td><td>${DV.esc(s.rule.type)}</td><td>${DV.ui.badge(`${s.passPct}%`, s.passPct === 100 ? 'ok' : s.passPct >= 90 ? 'warn' : 'err')}</td><td>${s.bad}</td></tr>`).join('')}
+            </tbody></table>
+          </div></div>
+          <div class="dv-card"><div class="dv-card-hdr">Failing Records (${failures.length})</div><div class="dv-card-body" style="padding:0;">
+            ${failures.length ? `<table class="dv-table"><thead><tr><th>Record</th><th>Column</th><th>Rule</th><th>Value</th></tr></thead><tbody>${failures.slice(0, 300).map(f => `<tr><td><a href="#" class="dq-open" data-id="${DV.esc(f.id)}">${DV.esc(f.name || f.id)}</a></td><td><code>${DV.esc(f.col)}</code></td><td>${DV.esc(f.rule)}</td><td>${DV.esc(f.value || '(empty)')}</td></tr>`).join('')}</tbody></table>` : '<div style="padding:12px;color:var(--ok-color);">✅ Zero rule violations in scanned sample!</div>'}
+          </div></div>`;
+        $('body-area').querySelectorAll('.dq-open').forEach(a => a.addEventListener('click', e => {
+          e.preventDefault();
+          DV.openTool('record-inspector', { entityLogicalName: ln, id: a.dataset.id, _tab: 'fields' });
+        }));
+      } catch (err) { $('body-area').innerHTML = DV.ui.error(err.message); }
+    }
+
+    $('ent-select').addEventListener('change', () => { rules = []; saveRules(); loadCols(); });
+    $('btn-add').addEventListener('click', () => {
+      const col = $('col-select').value, type = $('rule-type').value, param = $('rule-param').value.trim();
+      if (!col) return;
+      if (type === 'regex') { try { new RegExp(param); } catch { DV.notify('Invalid regex pattern.', 'error'); return; } }
+      rules.push({ col, type, param });
+      saveRules();
+    });
+    $('btn-run').addEventListener('click', runScan);
+    $('btn-export').addEventListener('click', () => DV.exportCsv(`data_quality_${$('ent-select').value}_${new Date().toISOString().slice(0, 10)}.csv`, ['RecordId', 'Name', 'Column', 'Rule', 'Value'], failures.map(f => [f.id, f.name, f.col, f.rule, f.value])));
+  </script>
+</body>
+</html>

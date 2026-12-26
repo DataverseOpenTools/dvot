@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Morning Health Check</title>
+  <script type="application/json" id="dvopentools-manifest">
+  {
+    "id":             "health-check",
+    "name":           "Morning Health Check",
+    "version":        "1.0.0",
+    "description":    "One-click read-only daily ops scan: failed flows and system jobs, plugin trace exceptions, disabled steps, disconnected connection references, missing environment variables, and solution import failures.",
+    "icon":           "🩺",
+    "category":       "Diagnostics",
+    "author":         "Ashish Vishwakarma",
+    "minHostVersion": "2025.11.1"
+  }
+  </script>
+  <style>
+    .hc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .hc-card { border: 1px solid var(--border); border-radius: 6px; padding: 12px; background: var(--bg-alt); display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
+    .hc-card:hover { border-color: var(--primary); }
+    .hc-num { font-size: 26px; font-weight: 800; line-height: 1.1; }
+    .hc-ok { color: var(--ok-color); } .hc-warn { color: var(--warn-color); } .hc-err { color: var(--err-color); }
+  </style>
+</head>
+<body class="dv-app">
+  <div class="dv-toolbar">
+    <strong>🩺 Morning Health Check</strong>
+    <select id="sel-hours">
+      <option value="24" selected>Last 24 Hours</option>
+      <option value="72">Last 3 Days</option>
+      <option value="168">Last 7 Days</option>
+    </select>
+    <div class="dv-spacer"></div>
+    <button class="dv-btn" id="btn-export" disabled>📄 Export Markdown</button>
+    <button class="dv-btn dv-btn-primary" id="btn-scan">↻ Run Health Check</button>
+  </div>
+  <div class="dv-strip">
+    <span>Overall Status: <strong id="st-overall">Ready</strong></span>
+    <span>Checks Completed: <strong id="st-done">0 / 8</strong></span>
+    <span>Last Scan: <strong id="st-time">—</strong></span>
+  </div>
+  <div class="dv-scroll dv-pad" id="body-area">
+    <div class="dv-empty">Click <strong>Run Health Check</strong> for a single parallel read-only ops sweep.</div>
+  </div>
+  <footer class="dv-footer">
+    <span class="dv-pill" id="tel-pill">Ready</span>
+    <span id="tel-msg">Read-only Environment Health Check</span>
+  </footer>
+  <script>
+    'use strict';
+    const HOST_ORIGIN = window.location.origin;
+    const $ = id => document.getElementById(id);
+    let results = [];
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') runScan();
+    });
+
+    async function safeCheck(key, title, toolId, subTab, fn) {
+      try {
+        const res = await fn();
+        return { key, title, toolId, subTab, ok: true, ...res };
+      } catch (err) {
+        return { key, title, toolId, subTab, ok: false, count: '—', sev: 'warn', detail: `Skipped: ${err.message}`, items: [] };
+      }
+    }
+
+    async function runScan() {
+      const hours = Number($('sel-hours').value || 24);
+      const fromIso = new Date(Date.now() - hours * 3600 * 1000).toISOString();
+      $('btn-scan').disabled = true;
+      $('body-area').innerHTML = DV.ui.empty('Scanning 8 operational health signals in parallel…');
+
+      results = await Promise.all([
+        safeCheck('flows', 'Failed Cloud Flow Runs', 'flow-calendar', '', async () => {
+          const r = await DV.fetch(`/flowruns?$filter=${encodeURIComponent(`starttime ge ${fromIso} and status eq 'Failed'`)}&$select=flowrunid,name,status,starttime,errormessage&$top=50`);
+          const v = r.value || [];
+          return { count: v.length, sev: v.length ? 'err' : 'ok', detail: v.length ? `${v.length} failed flow run(s)` : 'No failed flow runs', items: v.map(x => x.name || x.flowrunid) };
+        }),
+        safeCheck('jobs', 'Failed System Jobs', 'env-timeline', '', async () => {
+          const r = await DV.fetch(`/asyncoperations?$filter=${encodeURIComponent(`createdon ge ${fromIso} and statuscode eq 31`)}&$select=asyncoperationid,name,message,createdon&$top=50`);
+          const v = r.value || [];
+          return { count: v.length, sev: v.length ? 'err' : 'ok', detail: v.length ? `${v.length} failed async job(s)` : 'No failed system jobs', items: v.map(x => `${x.name || 'Job'}: ${(x.message || '').slice(0, 70)}`) };
+        }),
+        safeCheck('traces', 'Plugin Trace Exceptions', 'plugin-manager', 'traces', async () => {
+          const r = await DV.fetch(`/plugintracelogs?$filter=${encodeURIComponent(`createdon ge ${fromIso} and exceptiondetails ne null`)}&$select=plugintracelogid,typename,createdon&$top=50`);
+          const v = r.value || [];
+          return { count: v.length, sev: v.length ? 'err' : 'ok', detail: v.length ? `${v.length} trace log exception(s)` : 'No plugin trace exceptions', items: v.map(x => x.typename || x.plugintracelogid) };
+        }),
+        safeCheck('steps', 'Disabled Custom Plugin Steps', 'plugin-manager', 'steps', async () => {
+          const r = await DV.fetch(`/sdkmessageprocessingsteps?$filter=statecode eq 1 and ismanaged eq false&$select=sdkmessageprocessingstepid,name&$top=100`);
+          const v = r.value || [];
+          return { count: v.length, sev: v.length ? 'warn' : 'ok', detail: v.length ? `${v.length} disabled unmanaged step(s)` : 'All unmanaged steps active', items: v.map(x => x.name) };
+        }),
+        safeCheck('connrefs', 'Disconnected Connection Refs', 'flow-schedules', 'connections', async () => {
+          const r = await DV.fetch(`/connectionreferences?$filter=connectionid eq null&$select=connectionreferencelogicalname,connectionreferencedisplayname&$top=100`);
+          const v = r.value || [];
+          return { count: v.length, sev: v.length ? 'warn' : 'ok', detail: v.length ? `${v.length} disconnected reference(s)` : 'All connection refs bound', items: v.map(x => x.connectionreferencedisplayname || x.connectionreferencelogicalname) };
+        }),
+        safeCheck('envvars', 'Missing Environment Variables', 'env-vars', '', async () => {
+          const [defs, vals] = await Promise.all([
+            DV.fetch('/environmentvariabledefinitions?$select=environmentvariabledefinitionid,schemaname,displayname,defaultvalue,isrequired'),
+            DV.fetch('/environmentvariablevalues?$select=_environmentvariabledefinitionid_value,value')
+          ]);
+          const valSet = new Set((vals.value || []).filter(v => v.value !== null && v.value !== '').map(v => String(v._environmentvariabledefinitionid_value || '').toLowerCase()));
+          const miss = (defs.value || []).filter(d => !d.defaultvalue && !valSet.has(String(d.environmentvariabledefinitionid || '').toLowerCase()));
+          return { count: miss.length, sev: miss.length ? 'warn' : 'ok', detail: miss.length ? `${miss.length} missing value(s)` : 'All env vars populated', items: miss.map(x => x.schemaname) };
+        }),
+        safeCheck('solutions', 'Solution Operation Failures', 'solution-inspector', 'inspector', async () => {
+          const r = await DV.fetch(`/msdyn_solutionhistories?$filter=${encodeURIComponent(`msdyn_starttime ge ${fromIso} and msdyn_result eq false`)}&$select=msdyn_name,msdyn_exceptionmessage&$top=50`);
+          const v = r.value || [];
+          return { count: v.length, sev: v.length ? 'err' : 'ok', detail: v.length ? `${v.length} failed solution op(s)` : 'No solution failures', items: v.map(x => `${x.msdyn_name}: ${(x.msdyn_exceptionmessage || '').slice(0, 60)}`) };
+        }),
+        safeCheck('storage', 'System Table Snapshot', 'row-counter', 'storage', async () => {
+          const e = encodeURIComponent(JSON.stringify(['asyncoperation', 'plugintracelog', 'audit', 'annotation']));
+          const r = await DV.fetch(`/RetrieveTotalRecordCount(EntityNames=@e)?@e=${e}`);
+          const coll = r?.EntityRecordCountCollection;
+          const pairs = (coll?.Keys || []).map((k, i) => `${k}: ${Number(coll.Values?.[i] || 0).toLocaleString()}`);
+          const total = (coll?.Values || []).reduce((a, b) => a + Math.max(0, Number(b || 0)), 0);
+          return { count: total.toLocaleString(), sev: total > 500000 ? 'warn' : 'ok', detail: pairs.join(' · ') || 'Snapshot read', items: pairs };
+        })
+      ]);
+
+      const errs = results.filter(r => r.sev === 'err').length;
+      const warns = results.filter(r => r.sev === 'warn').length;
+      $('st-overall').textContent = errs ? `${errs} Critical` : warns ? `${warns} Warning(s)` : 'Healthy';
+      $('st-overall').className = errs ? 'hc-err' : warns ? 'hc-warn' : 'hc-ok';
+      $('st-done').textContent = `${results.filter(r => r.ok).length} / ${results.length}`;
+      $('st-time').textContent = new Date().toLocaleTimeString();
+      $('btn-scan').disabled = false;
+      $('btn-export').disabled = false;
+      DV.setTitle(`Health Check — ${errs ? `${errs} err` : warns ? `${warns} warn` : 'OK'}`);
+
+      $('body-area').innerHTML = `<div class="hc-grid">${results.map((r, i) => {
+        const cls = r.sev === 'err' ? 'hc-err' : r.sev === 'warn' ? 'hc-warn' : 'hc-ok';
+        const preview = r.items.slice(0, 4).map(x => `<div style="font-size:11px;color:var(--text-sec);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">• ${DV.esc(x)}</div>`).join('');
+        return `<div class="hc-card" data-idx="${i}">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:12.5px;">${DV.esc(r.title)}</strong>
+            ${DV.ui.badge(r.sev === 'err' ? 'Alert' : r.sev === 'warn' ? 'Warn' : 'OK', r.sev === 'err' ? 'err' : r.sev === 'warn' ? 'warn' : 'ok')}
+          </div>
+          <div class="hc-num ${cls}">${DV.esc(r.count)}</div>
+          <div style="font-size:11.5px;color:var(--text-sec);">${DV.esc(r.detail)}</div>
+          ${preview}
+        </div>`;
+      }).join('')}</div>`;
+      $('body-area').querySelectorAll('.hc-card').forEach(card => card.addEventListener('click', () => {
+        const r = results[Number(card.dataset.idx)];
+        if (r?.toolId) DV.openTool(r.toolId, r.subTab ? { _tab: r.subTab } : null);
+      }));
+    }
+
+    $('btn-scan').addEventListener('click', runScan);
+    $('sel-hours').addEventListener('change', runScan);
+    $('btn-export').addEventListener('click', () => {
+      const md = [`# Morning Health Check (${new Date().toISOString()})`, '', ...results.map(r => `- **${r.title}:** \`${r.count}\` (${r.sev.toUpperCase()}) - ${r.detail}`)].join('\n');
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = `health_check_${new Date().toISOString().slice(0, 10)}.md`; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+  </script>
+</body>
+</html>

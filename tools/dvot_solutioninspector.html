@@ -10,7 +10,7 @@
   "name": "Solutions Explorer",
   "icon": "📦",
   "category": "Solutions",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "minHostVersion": "2025.11.1",
   "description": "Unified Solutions hub: inspect Solutions, Components, Missing Dependencies, History/ImportJobs, Export ZIP, Managed vs Active Solution Layers, and Delete Blockers."
 }
@@ -85,6 +85,7 @@
           <button class="dv-seg-btn" data-tab="history">🕒 Solution History</button>
         </div>
         <div class="dv-spacer"></div>
+        <button class="dv-btn" id="inspector_btn-blueprint" disabled>📄 Blueprint (MD)</button>
         <button class="dv-btn" id="inspector_btn-export-unmanaged" disabled>⬇ Export Unmanaged ZIP</button>
         <button class="dv-btn" id="inspector_btn-export-managed" disabled>🔒 Export Managed ZIP</button>
       </div>
@@ -393,6 +394,7 @@
       $('sol-list').querySelectorAll('.si-row').forEach(tr => {
         tr.addEventListener('click', () => {
           S.selected = rows[Number(tr.dataset.idx)];
+          $('btn-blueprint').disabled = false;
           $('btn-export-unmanaged').disabled = Boolean(S.selected.ismanaged);
           $('btn-export-managed').disabled = false;
           renderTab();
@@ -461,6 +463,49 @@
       }
     }
 
+    async function exportBlueprint() {
+      if (!S.selected) return;
+      const sol = S.selected;
+      DV.notify(`Generating Markdown blueprint for ${sol.friendlyname}…`, 'info');
+      try {
+        const compRes = await DV.fetch(`/solutioncomponents?$filter=_solutionid_value eq ${sol.solutionid}&$select=componenttype,objectid,rootcomponentbehavior`);
+        const comps = compRes.value || [];
+        const byType = new Map();
+        for (const c of comps) { const k = String(c.componenttype); byType.set(k, (byType.get(k) || 0) + 1); }
+        let deps = [];
+        try {
+          const dr = await DV.fetch(`/RetrieveMissingDependencies(SolutionUniqueName=@s)?@s=${encodeURIComponent(`'${sol.uniquename}'`)}`);
+          deps = dr.EntityCollection?.Entities || dr.value || [];
+        } catch {}
+        const lines = [
+          `# Solution Blueprint: ${sol.friendlyname} (\`${sol.uniquename}\`)`,
+          '',
+          `- **Version:** ${sol.version}`,
+          `- **Managed:** ${sol.ismanaged ? 'Yes' : 'No'}`,
+          `- **Total Components:** ${comps.length}`,
+          `- **Missing Dependencies:** ${deps.length}`,
+          `- **Generated:** ${new Date().toISOString()}`,
+          '',
+          '## Component Summary by Type',
+          '',
+          '| Type Code | Count |',
+          '| ---: | ---: |',
+          ...[...byType.entries()].sort((a, b) => b[1] - a[1]).map(([t, n]) => `| ${t} | ${n} |`),
+          '',
+          '## Components',
+          '',
+          '| Type Code | Object ID | Behavior |',
+          '| ---: | --- | --- |',
+          ...comps.slice(0, 500).map(c => `| ${c.componenttype} | \`${c.objectid}\` | ${c.rootcomponentbehavior ?? ''} |`)
+        ];
+        const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = `${sol.uniquename}_blueprint.md`; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        DV.notify(`Downloaded ${a.download}`, 'success');
+      } catch (err) { DV.notify(err.message, 'error'); }
+    }
+
     async function exportSolutionZip(managed) {
       if (!S.selected) return;
       const btn = managed ? $('btn-export-managed') : $('btn-export-unmanaged');
@@ -508,6 +553,7 @@
           $('tab-btns').querySelectorAll('.dv-seg-btn').forEach(x => x.classList.toggle('active', x.dataset.tab === 'history'));
           loadHistory('');
         });
+        $('btn-blueprint').addEventListener('click', exportBlueprint);
         $('btn-export-unmanaged').addEventListener('click', () => exportSolutionZip(false));
         $('btn-export-managed').addEventListener('click', () => exportSolutionZip(true));
       }

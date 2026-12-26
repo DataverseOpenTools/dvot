@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Solution ZIP X-Ray</title>
+  <script type="application/json" id="dvopentools-manifest">
+  {
+    "id":             "solution-xray",
+    "name":           "Solution ZIP X-Ray",
+    "version":        "1.0.0",
+    "description":    "Inspect and diff 1 or 2 exported Dataverse solution .zip files completely offline in the browser (using DecompressionStream): inventory components, compare versions, and flag upgrade risks with zero uploads.",
+    "icon":           "🩻",
+    "category":       "Solutions",
+    "author":         "Ashish Vishwakarma",
+    "minHostVersion": "2025.11.1"
+  }
+  </script>
+  <style>
+    .sx-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--bg-alt); }
+    .sx-slot { border: 1px dashed var(--border); border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+  </style>
+</head>
+<body class="dv-app">
+  <div class="dv-toolbar">
+    <strong>🩻 Solution ZIP X-Ray (100% Client-Side)</strong>
+    <div class="dv-spacer"></div>
+    <button class="dv-btn" id="btn-export" disabled>📥 Export Diff CSV</button>
+    <button class="dv-btn dv-btn-primary" id="btn-jobs">🕒 Live Import Jobs</button>
+  </div>
+  <div class="sx-slots">
+    <div class="sx-slot">
+      <div style="display:flex;justify-content:space-between;align-items:center;"><strong>Solution A (Base / Current)</strong><span id="meta-a" style="font-size:11px;color:var(--text-sec);">None</span></div>
+      <input type="file" id="file-a" accept=".zip">
+    </div>
+    <div class="sx-slot">
+      <div style="display:flex;justify-content:space-between;align-items:center;"><strong>Solution B (Target / New - Optional Diff)</strong><span id="meta-b" style="font-size:11px;color:var(--text-sec);">None</span></div>
+      <input type="file" id="file-b" accept=".zip">
+    </div>
+  </div>
+  <div class="dv-strip">
+    <span>Components A: <strong id="st-a">0</strong></span>
+    <span>Components B: <strong id="st-b">0</strong></span>
+    <span>Added: <strong id="st-add" style="color:var(--ok-color);">0</strong></span>
+    <span>Removed: <strong id="st-rem" style="color:var(--err-color);">0</strong></span>
+    <span>Modified: <strong id="st-mod" style="color:var(--warn-color);">0</strong></span>
+    <div class="dv-spacer"></div>
+    <input type="text" id="f-search" placeholder="Filter file or component…" style="width:220px;">
+  </div>
+  <div class="dv-scroll dv-pad" id="body-area">
+    <div class="dv-empty">Drop or select 1 Dataverse solution <code>.zip</code> to inventory it offline, or 2 <code>.zip</code> files to diff versions and flag upgrade risks. Zero bytes leave your browser.</div>
+  </div>
+  <footer class="dv-footer">
+    <span class="dv-pill" id="tel-pill">Offline Ready</span>
+    <span id="tel-msg">Pure JS ZIP parser + DecompressionStream</span>
+  </footer>
+  <script>
+    'use strict';
+    const HOST_ORIGIN = window.location.origin;
+    const $ = id => document.getElementById(id);
+    let solA = null, solB = null, diffRows = [];
+
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+    });
+
+    async function inflateRaw(bytes) {
+      const ds = new DecompressionStream('deflate-raw');
+      const w = ds.writable.getWriter();
+      w.write(bytes); w.close();
+      return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+    }
+
+    async function parseZip(file) {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      const dv = new DataView(buf.buffer);
+      let eocd = -1;
+      for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65558); i--) {
+        if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+      }
+      if (eocd < 0) throw new Error('Invalid ZIP file (missing EOCD).');
+      const total = dv.getUint16(eocd + 10, true);
+      let ptr = dv.getUint32(eocd + 16, true);
+      const dec = new TextDecoder();
+      const entries = new Map();
+      let solMeta = { name: file.name, version: '?', managed: '?', components: [] };
+      for (let i = 0; i < total; i++) {
+        if (dv.getUint32(ptr, true) !== 0x02014b50) break;
+        const method = dv.getUint16(ptr + 10, true);
+        const compSz = dv.getUint32(ptr + 20, true);
+        const uncompSz = dv.getUint32(ptr + 24, true);
+        const nameLen = dv.getUint16(ptr + 28, true);
+        const extLen = dv.getUint16(ptr + 30, true);
+        const cmtLen = dv.getUint16(ptr + 32, true);
+        const lfhOff = dv.getUint32(ptr + 42, true);
+        const name = dec.decode(buf.subarray(ptr + 46, ptr + 46 + nameLen));
+        const lNameLen = dv.getUint16(lfhOff + 26, true);
+        const lExtLen = dv.getUint16(lfhOff + 28, true);
+        const dataOff = lfhOff + 30 + lNameLen + lExtLen;
+        const raw = buf.subarray(dataOff, dataOff + compSz);
+        let content = '';
+        if (/\.(xml|json|js|css|html|txt)$/i.test(name) && uncompSz < 4 * 1024 * 1024) {
+          try {
+            const plain = method === 0 ? raw : method === 8 ? await inflateRaw(raw) : null;
+            if (plain) content = dec.decode(plain);
+          } catch {}
+        }
+        entries.set(name, { name, size: uncompSz, content, crc: dv.getUint32(ptr + 16, true) >>> 0 });
+        ptr += 46 + nameLen + extLen + cmtLen;
+      }
+      const solXml = entries.get('solution.xml')?.content || '';
+      if (solXml) {
+        const doc = new DOMParser().parseFromString(solXml, 'text/xml');
+        solMeta.name = doc.querySelector('UniqueName')?.textContent || file.name;
+        solMeta.version = doc.querySelector('Version')?.textContent || '?';
+        solMeta.managed = doc.querySelector('Managed')?.textContent === '1' ? 'Managed' : 'Unmanaged';
+        solMeta.components = [...doc.querySelectorAll('RootComponent')].map(n => ({ type: n.getAttribute('type'), schema: n.getAttribute('schemaName') || n.getAttribute('id') || '' }));
+        solMeta.missing = [...doc.querySelectorAll('MissingDependency')].length;
+      }
+      return { file: file.name, entries, meta: solMeta };
+    }
+
+    function render() {
+      const q = $('f-search').value.trim().toLowerCase();
+      if (!solA && !solB) return;
+      if (solA) $('meta-a').textContent = `${solA.meta.name} v${solA.meta.version} (${solA.meta.managed}) · ${solA.entries.size} files`;
+      if (solB) $('meta-b').textContent = `${solB.meta.name} v${solB.meta.version} (${solB.meta.managed}) · ${solB.entries.size} files`;
+      $('st-a').textContent = solA ? solA.entries.size : 0;
+      $('st-b').textContent = solB ? solB.entries.size : 0;
+
+      const risks = [];
+      if (solA && solB && solA.meta.managed !== solB.meta.managed) risks.push(`Package mode changed: ${solA.meta.managed} -> ${solB.meta.managed}`);
+      if (solA?.meta.missing) risks.push(`Solution A declares ${solA.meta.missing} missing dependency entry(s).`);
+      if (solB?.meta.missing) risks.push(`Solution B declares ${solB.meta.missing} missing dependency entry(s).`);
+
+      const names = [...new Set([...(solA ? solA.entries.keys() : []), ...(solB ? solB.entries.keys() : [])])].sort();
+      diffRows = names.map(name => {
+        const a = solA?.entries.get(name), b = solB?.entries.get(name);
+        let status = 'Same';
+        if (solA && solB) status = !a ? 'Added' : !b ? 'Removed' : (a.crc !== b.crc || a.size !== b.size) ? 'Modified' : 'Same';
+        else status = 'Present';
+        return { name, status, sizeA: a?.size ?? '', sizeB: b?.size ?? '' };
+      });
+      if (solA && solB) {
+        const rem = diffRows.filter(r => r.status === 'Removed').length;
+        if (rem) risks.push(`${rem} file(s) removed in Solution B - review upgrade impact.`);
+      }
+      $('st-add').textContent = diffRows.filter(r => r.status === 'Added').length;
+      $('st-rem').textContent = diffRows.filter(r => r.status === 'Removed').length;
+      $('st-mod').textContent = diffRows.filter(r => r.status === 'Modified').length;
+      $('btn-export').disabled = !diffRows.length;
+
+      const vis = diffRows.filter(r => !q || r.name.toLowerCase().includes(q));
+      const riskHtml = risks.length ? `<div class="dv-card" style="margin-bottom:10px;border-color:var(--warn-color);"><div class="dv-card-hdr">⚠️ Upgrade Risk Flags</div><div class="dv-card-body">${risks.map(x => `<div>• ${DV.esc(x)}</div>`).join('')}</div></div>` : '';
+      const compHtml = solA?.meta.components?.length && !solB
+        ? `<div class="dv-card" style="margin-bottom:10px;"><div class="dv-card-hdr">Root Components in solution.xml (${solA.meta.components.length})</div><div class="dv-card-body" style="padding:0;max-height:190px;overflow:auto;"><table class="dv-table"><thead><tr><th>Type Code</th><th>Schema / ID</th></tr></thead><tbody>${solA.meta.components.map(c => `<tr><td>${DV.esc(c.type)}</td><td><code>${DV.esc(c.schema)}</code></td></tr>`).join('')}</tbody></table></div></div>`
+        : '';
+      $('body-area').innerHTML = riskHtml + compHtml + `<table class="dv-table"><thead><tr><th>File Path</th><th>Status</th><th>Size A</th><th>Size B</th></tr></thead><tbody>${vis.map(r => {
+        const sev = r.status === 'Added' ? 'ok' : r.status === 'Removed' ? 'err' : r.status === 'Modified' ? 'warn' : 'muted';
+        return `<tr><td><code>${DV.esc(r.name)}</code></td><td>${DV.ui.badge(r.status, sev)}</td><td>${DV.esc(r.sizeA)}</td><td>${DV.esc(r.sizeB)}</td></tr>`;
+      }).join('')}</tbody></table>`;
+    }
+
+    $('file-a').addEventListener('change', async e => { const f = e.target.files?.[0]; if (!f) return; try { solA = await parseZip(f); render(); } catch (err) { DV.notify(err.message, 'error'); } });
+    $('file-b').addEventListener('change', async e => { const f = e.target.files?.[0]; if (!f) return; try { solB = await parseZip(f); render(); } catch (err) { DV.notify(err.message, 'error'); } });
+    $('f-search').addEventListener('input', render);
+    $('btn-export').addEventListener('click', () => DV.exportCsv(`solution_xray_${new Date().toISOString().slice(0, 10)}.csv`, ['File', 'Status', 'SizeA', 'SizeB'], diffRows.map(r => [r.name, r.status, r.sizeA, r.sizeB])));
+    $('btn-jobs').addEventListener('click', async () => {
+      try {
+        const r = await DV.fetch('/importjobs?$select=importjobid,solutionname,progress,startedon,completedon&$orderby=startedon desc&$top=25');
+        const rows = r.value || [];
+        $('body-area').innerHTML = `<div class="dv-card"><div class="dv-card-hdr">Live Import Jobs (${rows.length})</div><div class="dv-card-body" style="padding:0;"><table class="dv-table"><thead><tr><th>Solution</th><th>Progress</th><th>Started</th><th>Completed</th></tr></thead><tbody>${rows.map(j => `<tr><td>${DV.esc(j.solutionname || '')}</td><td>${j.progress ?? ''}%</td><td>${DV.esc(j.startedon ? new Date(j.startedon).toLocaleString() : '')}</td><td>${DV.esc(j.completedon ? new Date(j.completedon).toLocaleString() : '')}</td></tr>`).join('') || '<tr><td colspan="4">No import jobs found.</td></tr>'}</tbody></table></div></div>`;
+      } catch (err) { DV.notify(err.message, 'error'); }
+    });
+  </script>
+</body>
+</html>

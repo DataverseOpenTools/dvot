@@ -10,7 +10,7 @@
   "name": "Flow Schedules & Connections",
   "icon": "⏰",
   "category": "Flow",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "minHostVersion": "2025.11.1",
   "description": "List Scheduled Cloud Flows by Solution with recurrence timelines and audit Connection References, dependent Cloud Flows, and disconnected references."
 }
@@ -95,6 +95,7 @@
     <nav class="dv-suite-bar" role="tablist" aria-label="Flow Schedules & Connections">
       <button type="button" class="dv-suite-tab active" data-sub="schedules"><span>⏰</span><span>Scheduled Flows</span></button>
       <button type="button" class="dv-suite-tab" data-sub="connections"><span>🔗</span><span>Connection Audit</span></button>
+      <button type="button" class="dv-suite-tab" data-sub="approvals"><span>✅</span><span>PA Approvals</span></button>
     </nav>
     <div class="dv-suite-body">
     <section class="dv-sub-panel active" id="dv-panel-schedules" data-sub="schedules">
@@ -251,6 +252,8 @@
       <option value="CONNECTED">Healthy (Connected)</option>
     </select>
     <div class="dv-spacer"></div>
+    <button class="dv-btn" id="connections_btn-deploy" title="Export ConnectionReferences block for deploymentSettings.json">⬇ deploymentSettings</button>
+    <button class="dv-btn" id="connections_btn-repoint" title="Re-point a Connection Reference inside Cloud Flows">⇄ Re-point Flow</button>
     <button class="dv-btn dv-btn-primary" id="connections_btn-refresh">↻ Refresh</button>
     <button class="dv-btn" id="connections_btn-export">📥 Export CSV</button>
   </div>
@@ -277,6 +280,26 @@
   
 
     </section>
+    <section class="dv-sub-panel" id="dv-panel-approvals" data-sub="approvals">
+      <div class="dv-toolbar">
+        <input type="text" id="approvals_search" placeholder="Filter approval title, status, or owner…" style="width:260px;">
+        <select id="approvals_stage">
+          <option value="ALL">All States</option>
+          <option value="PENDING">Pending / Active</option>
+          <option value="DONE">Completed / Cancelled</option>
+        </select>
+        <div class="dv-spacer"></div>
+        <button class="dv-btn dv-btn-primary" id="approvals_btn-refresh">↻ Refresh</button>
+        <button class="dv-btn" id="approvals_btn-export" disabled>📥 CSV</button>
+      </div>
+      <div class="dv-scroll" id="approvals_body">
+        <div class="dv-empty">Loading Power Automate Approvals (<code>msdyn_flowapprovals</code>)…</div>
+      </div>
+      <footer class="dv-footer">
+        <span class="dv-pill" id="approvals_tel-pill">Ready</span>
+        <span id="approvals_tel-msg">Power Automate Approvals Admin</span>
+      </footer>
+    </section>
     </div>
   </div>
   <script>
@@ -284,7 +307,7 @@
   (function () {
     const _realWin = window;
     const _realDoc = document;
-    const _tabs = [{"key":"schedules","label":"Scheduled Flows","icon":"⏰"},{"key":"connections","label":"Connection Audit","icon":"🔗"}];
+    const _tabs = [{"key":"schedules","label":"Scheduled Flows","icon":"⏰"},{"key":"connections","label":"Connection Audit","icon":"🔗"},{"key":"approvals","label":"PA Approvals","icon":"✅"}];
     const _factories = Object.create(null);
     const _booted = Object.create(null);
     const _msgListeners = Object.create(null);
@@ -1279,7 +1302,7 @@
     });
   
   });
-  window.__dvRegisterSub("connections", "connections_", ["f-search","f-health","btn-refresh","btn-export","st-total","st-disc","st-unused","st-flows","cr-tbody","tel-pill","tel-msg"], function (window, document) {
+  window.__dvRegisterSub("connections", "connections_", ["f-search","f-health","btn-deploy","btn-repoint","btn-refresh","btn-export","st-total","st-disc","st-unused","st-flows","cr-tbody","tel-pill","tel-msg"], function (window, document) {
 
     'use strict';
 
@@ -1334,6 +1357,7 @@
             displayName: r.connectionreferencedisplayname || r.connectionreferencelogicalname,
             logicalName: r.connectionreferencelogicalname || '',
             connector: connectorShort,
+            connectorIdFull: r.connectorid || '',
             connectionId: r.connectionid || '',
             owner: r['_ownerid_value@OData.Community.Display.V1.FormattedValue'] || r._ownerid_value || '—',
             isDisconnected: !r.connectionid,
@@ -1385,6 +1409,31 @@
 
     document.getElementById('f-search').addEventListener('input', renderTable);
     document.getElementById('f-health').addEventListener('change', renderTable);
+    document.getElementById('btn-deploy').addEventListener('click', () => {
+      const rows = getFiltered().map(r => ({ LogicalName: r.logicalName, ConnectionId: r.connectionId || '', ConnectorId: r.connectorIdFull || r.connector || '' }));
+      DV.exportJson(`deploymentSettings_connrefs_${new Date().toISOString().slice(0, 10)}.json`, { EnvironmentVariables: [], ConnectionReferences: rows });
+    });
+    document.getElementById('btn-repoint').addEventListener('click', async () => {
+      const oldRef = prompt('Source Connection Reference logical name to replace in Cloud Flows:');
+      if (!oldRef) return;
+      const newRef = prompt(`Target Connection Reference logical name to replace "${oldRef}" with:`);
+      if (!newRef || newRef === oldRef) return;
+      const hit = refs.find(r => r.logicalName.toLowerCase() === oldRef.trim().toLowerCase());
+      if (!hit || !hit.flows.length) { DV.notify(`No referencing Cloud Flows found for "${oldRef}".`, 'warning'); return; }
+      let ok = 0, fail = 0;
+      for (const f of hit.flows) {
+        try {
+          const wf = await DV.fetch(`/workflows(${f.id})?$select=clientdata`);
+          const cd = String(wf?.clientdata || '');
+          if (!cd.includes(oldRef.trim())) continue;
+          const updated = cd.split(oldRef.trim()).join(newRef.trim());
+          await DV.fetch(`/workflows(${f.id})`, { method: 'PATCH', headers: { 'If-Match': '*' }, body: JSON.stringify({ clientdata: updated }) });
+          ok++;
+        } catch { fail++; }
+      }
+      DV.notify(`Re-pointed ${ok} flow(s) (${fail} failed). Review & republish if needed.`, fail ? 'warning' : 'success');
+      loadAudit();
+    });
     document.getElementById('btn-refresh').addEventListener('click', loadAudit);
     document.getElementById('btn-export').addEventListener('click', () => {
       const rows = getFiltered();
@@ -1393,6 +1442,56 @@
         rows.map(r => [r.displayName, r.logicalName, r.connector, r.isDisconnected ? 'Disconnected' : 'Connected', r.connectionId, r.owner, r.flows.map(f => f.name).join('; ')]));
     });
   
+  });
+  window.__dvRegisterSub("approvals", "approvals_", ["search","stage","btn-refresh","btn-export","body","tel-pill","tel-msg"], function (window, document) {
+    'use strict';
+    const HOST_ORIGIN = window.location.origin;
+    const $ = id => document.getElementById(id);
+    let rows = [];
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') load();
+    });
+    async function load() {
+      $('body').innerHTML = DV.ui.empty('Querying Power Automate Approvals…');
+      try {
+        const res = await DV.fetch('/msdyn_flowapprovals?$select=msdyn_flowapprovalid,msdyn_flowapprovaltitle,msdyn_flowapprovalstage,statecode,statuscode,_ownerid_value,createdon&$orderby=createdon desc&$top=100');
+        rows = res.value || [];
+        $('btn-export').disabled = !rows.length;
+        render();
+      } catch (err) {
+        $('body').innerHTML = DV.ui.empty(`Approvals table unavailable in this environment (${err.message}).`);
+      }
+    }
+    function render() {
+      const q = $('search').value.trim().toLowerCase();
+      const st = $('stage').value;
+      const list = rows.filter(r => {
+        if (st === 'PENDING' && r.statecode !== 0) return false;
+        if (st === 'DONE' && r.statecode === 0) return false;
+        const owner = r['_ownerid_value@OData.Community.Display.V1.FormattedValue'] || '';
+        return !q || `${r.msdyn_flowapprovaltitle || ''} ${owner} ${r.statuscode}`.toLowerCase().includes(q);
+      });
+      if (!list.length) { $('body').innerHTML = DV.ui.empty('No matching Power Automate approval records.'); return; }
+      $('body').innerHTML = `<table class="dv-table"><thead><tr><th>Title</th><th>Owner</th><th>Status</th><th>Age</th><th>Action</th></tr></thead><tbody>${list.map(r => {
+        const days = r.createdon ? Math.floor((Date.now() - new Date(r.createdon).getTime()) / 86400000) : 0;
+        const owner = r['_ownerid_value@OData.Community.Display.V1.FormattedValue'] || r._ownerid_value || '—';
+        const statusLbl = r['statuscode@OData.Community.Display.V1.FormattedValue'] || (r.statecode === 0 ? 'Active' : 'Inactive');
+        return `<tr><td><strong>${DV.esc(r.msdyn_flowapprovaltitle || '(Untitled Approval)')}</strong></td><td>${DV.esc(owner)}</td><td>${DV.ui.badge(statusLbl, r.statecode === 0 ? 'warn' : 'ok')}</td><td>${days}d</td><td>${r.statecode === 0 ? `<button class="dv-btn dv-btn-sm pa-cancel" data-id="${DV.esc(r.msdyn_flowapprovalid)}">Cancel</button>` : '—'}</td></tr>`;
+      }).join('')}</tbody></table>`;
+      $('body').querySelectorAll('.pa-cancel').forEach(b => b.addEventListener('click', async () => {
+        try {
+          await DV.fetch(`/msdyn_flowapprovals(${b.dataset.id})`, { method: 'PATCH', headers: { 'If-Match': '*' }, body: JSON.stringify({ statecode: 1 }) });
+          DV.notify('Approval deactivated.', 'success');
+          load();
+        } catch (err) { DV.notify(err.message, 'error'); }
+      }));
+    }
+    $('search').addEventListener('input', render);
+    $('stage').addEventListener('change', render);
+    $('btn-refresh').addEventListener('click', load);
+    $('btn-export').addEventListener('click', () => DV.exportCsv(`pa_approvals_${new Date().toISOString().slice(0, 10)}.csv`, ['Id', 'Title', 'Owner', 'State', 'CreatedOn'], rows.map(r => [r.msdyn_flowapprovalid, r.msdyn_flowapprovaltitle || '', r['_ownerid_value@OData.Community.Display.V1.FormattedValue'] || '', r.statecode, r.createdon])));
   });
   window.__dvBootSuite();
   </script>

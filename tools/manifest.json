@@ -16,10 +16,10 @@
     "name": "Environment Variables",
     "icon": "⚙️",
     "category": "Configuration",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "minHostVersion": "2025.11.1",
     "description": "Inspect Default vs Current Environment Variable values, validate JSON configs, spot missing values, and safely update overrides.",
-    "sizeBytes": 12195
+    "sizeBytes": 14738
   },
   {
     "wrName": "dvot_personalviews.html",
@@ -27,10 +27,10 @@
     "name": "Views & User Settings",
     "icon": "🔭",
     "category": "Configuration",
-    "version": "2.0.4",
+    "version": "2.1.0",
     "minHostVersion": "2025.11.1",
     "description": "Discover, run FetchXML + LayoutXML, edit, share, reassign, clone, or promote Personal Views/Charts/Dashboards to System Views, and bulk-update User Settings.",
-    "sizeBytes": 140642
+    "sizeBytes": 143609
   },
   {
     "wrName": "dvot_bulkops.html",
@@ -55,6 +55,17 @@
     "sizeBytes": 16156
   },
   {
+    "wrName": "dvot_dataquality.html",
+    "id": "data-quality",
+    "name": "Data Quality Studio",
+    "icon": "🧹",
+    "category": "Data",
+    "version": "1.0.0",
+    "minHostVersion": "2025.11.1",
+    "description": "Configure column-level data quality rules (required, regex, email, URL, phone, numeric range, duplicate check), run paged FetchXML scans, drill into failing records, and export CSV reports.",
+    "sizeBytes": 9937
+  },
+  {
     "wrName": "dvot_duprules.html",
     "id": "dup-rules",
     "name": "Duplicate Rules Auditor",
@@ -71,10 +82,21 @@
     "name": "Record Inspector & Audit",
     "icon": "🔎",
     "category": "Data",
-    "version": "2.0.1",
+    "version": "2.1.0",
     "minHostVersion": "2025.11.1",
     "description": "Inspect and edit all fields (including hidden attributes) on any record by URL or GUID, and browse field-level RetrieveRecordChangeHistory audit diffs.",
-    "sizeBytes": 39421
+    "sizeBytes": 48941
+  },
+  {
+    "wrName": "dvot_merge.html",
+    "id": "record-merge",
+    "name": "Record Merger",
+    "icon": "🔀",
+    "category": "Data",
+    "version": "1.0.0",
+    "minHostVersion": "2025.11.1",
+    "description": "Compare 2 Dataverse records (account, contact, lead, or incident) side-by-side, pick winning field values, preview the payload, and execute the native Merge action.",
+    "sizeBytes": 6420
   },
   {
     "wrName": "dvot_rowcounter.html",
@@ -82,10 +104,10 @@
     "name": "Table Stats & Storage",
     "icon": "📊",
     "category": "Data",
-    "version": "2.0.3",
+    "version": "2.1.0",
     "minHostVersion": "2025.11.1",
     "description": "Count records across Dataverse tables (Total, Active, Inactive, Custom Filter) with HTTP headers inspection, CSV export, and log/file Storage Analyzer.",
-    "sizeBytes": 47834
+    "sizeBytes": 55053
   },
   {
     "wrName": "dvot_processchain.html",
@@ -108,6 +130,17 @@
     "minHostVersion": "2025.11.1",
     "description": "Unified chronological event timeline across Dataverse & Power Automate: Audits, Plugin Traces, Flow Runs (+ opt-in live Running flows via api.powerplatform.com), System Jobs, Solution Operations, and Sync Logs.",
     "sizeBytes": 171868
+  },
+  {
+    "wrName": "dvot_healthcheck.html",
+    "id": "health-check",
+    "name": "Morning Health Check",
+    "icon": "🩺",
+    "category": "Diagnostics",
+    "version": "1.0.0",
+    "minHostVersion": "2025.11.1",
+    "description": "One-click read-only daily ops scan: failed flows and system jobs, plugin trace exceptions, disabled steps, disconnected connection references, missing environment variables, and solution import failures.",
+    "sizeBytes": 11036
   },
   {
     "wrName": "dvot_teamchanges.html",
@@ -192,10 +225,10 @@
     "name": "Flow Schedules & Connections",
     "icon": "⏰",
     "category": "Flow",
-    "version": "2.0.1",
+    "version": "2.1.0",
     "minHostVersion": "2025.11.1",
     "description": "List Scheduled Cloud Flows by Solution with recurrence timelines and audit Connection References, dependent Cloud Flows, and disconnected references.",
-    "sizeBytes": 70638
+    "sizeBytes": 77579
   },
   {
     "wrName": "dvot_flowstatediff.html",
@@ -214,10 +247,10 @@
     "name": "Form & View XML",
     "icon": "📋",
     "category": "Metadata",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "minHostVersion": "2025.11.1",
     "description": "Audit FormXML JavaScript libraries, OnLoad/OnSave/OnChange handlers, tabs & fields, plus SavedQuery view layouts and FetchXML.",
-    "sizeBytes": 11359
+    "sizeBytes": 14333
   },
   {
     "wrName": "dvot_schemabrowser.html",
@@ -225,10 +258,10 @@
     "name": "Schema & Metadata",
     "icon": "📖",
     "category": "Metadata",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "minHostVersion": "2025.11.1",
     "description": "Explore EntityDefinitions, columns, OptionSets, Relationships, Keys, multi-language Display Labels/translations, and interactive SVG/Mermaid ERD diagrams.",
-    "sizeBytes": 48966
+    "sizeBytes": 58370
   },
   {
     "wrName": "dvot_advancedfind.html",
@@ -236,10 +269,10 @@
     "name": "Advanced Find",
     "icon": "🔎",
     "category": "Query",
-    "version": "3.2.4",
+    "version": "3.3.0",
     "minHostVersion": "2025.11.1",
     "description": "Classic OOTB-style Advanced Find for Dataverse: grouped command ribbon, tabular filter grid with inline Select row, vertical AND/OR brackets, horizontal Edit Columns + Configure Sorting designer, System/Personal Views, clickable Results grid, and toggleable FetchXML/SQL drawer.",
-    "sizeBytes": 164800
+    "sizeBytes": 165982
   },
   {
     "wrName": "dvot_fetchxml.html",
@@ -247,10 +280,10 @@
     "name": "FetchXML Runner",
     "icon": "🔍",
     "category": "Query",
-    "version": "1.3.3",
+    "version": "1.4.0",
     "minHostVersion": "2025.11.1",
     "description": "Execute FetchXML queries (with paging-cookie pagination, aggregates, $batch fallback, sortable/resizable grid, XML formatting, JS/Xrm snippets, and CSV/JSON export).",
-    "sizeBytes": 19529
+    "sizeBytes": 21183
   },
   {
     "wrName": "dvot_webapi.html",
@@ -302,10 +335,21 @@
     "name": "Security & Access",
     "icon": "🛡️",
     "category": "Security",
-    "version": "2.0.1",
+    "version": "2.1.0",
     "minHostVersion": "2025.11.1",
     "description": "Diagnose effective record permissions (RetrievePrincipalAccess), compare Security Role table privileges side-by-side, and edit Column Security Profiles.",
-    "sizeBytes": 47044
+    "sizeBytes": 56689
+  },
+  {
+    "wrName": "dvot_solutionxray.html",
+    "id": "solution-xray",
+    "name": "Solution ZIP X-Ray",
+    "icon": "🩻",
+    "category": "Solutions",
+    "version": "1.0.0",
+    "minHostVersion": "2025.11.1",
+    "description": "Inspect and diff 1 or 2 exported Dataverse solution .zip files completely offline in the browser (using DecompressionStream): inventory components, compare versions, and flag upgrade risks with zero uploads.",
+    "sizeBytes": 11391
   },
   {
     "wrName": "dvot_solutioninspector.html",
@@ -313,9 +357,9 @@
     "name": "Solutions Explorer",
     "icon": "📦",
     "category": "Solutions",
-    "version": "2.0.1",
+    "version": "2.1.0",
     "minHostVersion": "2025.11.1",
     "description": "Unified Solutions hub: inspect Solutions, Components, Missing Dependencies, History/ImportJobs, Export ZIP, Managed vs Active Solution Layers, and Delete Blockers.",
-    "sizeBytes": 39008
+    "sizeBytes": 41365
   }
 ]

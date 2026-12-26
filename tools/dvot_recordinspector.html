@@ -10,7 +10,7 @@
   "name": "Record Inspector & Audit",
   "icon": "🔎",
   "category": "Data",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "minHostVersion": "2025.11.1",
   "description": "Inspect and edit all fields (including hidden attributes) on any record by URL or GUID, and browse field-level RetrieveRecordChangeHistory audit diffs."
 }
@@ -54,6 +54,7 @@
     <nav class="dv-suite-bar" role="tablist" aria-label="Record Inspector & Audit">
       <button type="button" class="dv-suite-tab active" data-sub="fields"><span>🔎</span><span>Record Fields</span></button>
       <button type="button" class="dv-suite-tab" data-sub="audit"><span>🕵️</span><span>Audit History</span></button>
+      <button type="button" class="dv-suite-tab" data-sub="xray"><span>🩻</span><span>Record X-Ray</span></button>
     </nav>
     <div class="dv-suite-body">
     <section class="dv-sub-panel active" id="dv-panel-fields" data-sub="fields">
@@ -151,6 +152,20 @@
   
 
     </section>
+    <section class="dv-sub-panel" id="dv-panel-xray" data-sub="xray">
+      <div class="dv-toolbar">
+        <select id="xray_ent-select" style="min-width:210px;"><option value="">Loading tables…</option></select>
+        <input type="text" id="xray_rec-guid" placeholder="Record GUID (36 chars)" style="width:280px;font-family:monospace;">
+        <button class="dv-btn dv-btn-primary" id="xray_btn-scan" disabled>🩻 Run X-Ray</button>
+      </div>
+      <div class="dv-scroll dv-pad" id="xray_body">
+        <div class="dv-empty">Enter a Table + Record GUID to inspect summary, effective access, related 1:N counts, recent audits, and async jobs in one screen.</div>
+      </div>
+      <footer class="dv-footer">
+        <span class="dv-pill" id="xray_tel-pill">Ready</span>
+        <span id="xray_tel-msg">Record X-Ray</span>
+      </footer>
+    </section>
     </div>
   </div>
   <script>
@@ -158,7 +173,7 @@
   (function () {
     const _realWin = window;
     const _realDoc = document;
-    const _tabs = [{"key":"fields","label":"Record Fields","icon":"🔎"},{"key":"audit","label":"Audit History","icon":"🕵️"}];
+    const _tabs = [{"key":"fields","label":"Record Fields","icon":"🔎"},{"key":"audit","label":"Audit History","icon":"🕵️"},{"key":"xray","label":"Record X-Ray","icon":"🩻"}];
     const _factories = Object.create(null);
     const _booted = Object.create(null);
     const _msgListeners = Object.create(null);
@@ -629,7 +644,10 @@
               <strong>${DV.esc(auditRow['action@OData.Community.Display.V1.FormattedValue'] || 'Audit Detail')}</strong>
               <span style="color:var(--text-muted);font-size:12px;"> • ${DV.esc(auditRow.objecttypecode || '')}</span>
             </div>
-            ${auditRow._objectid_value && auditRow.objecttypecode ? `<button class="dv-btn" id="btn-open-rec">🔎 Record Inspector</button>` : ''}
+            <div style="display:flex;gap:6px;">
+              ${keys.length && auditRow._objectid_value && auditRow.objecttypecode ? `<button class="dv-btn dv-btn-primary" id="btn-restore-audit">↩ Restore Selected Old Values</button>` : ''}
+              ${auditRow._objectid_value && auditRow.objecttypecode ? `<button class="dv-btn" id="btn-open-rec">🔎 Record Inspector</button>` : ''}
+            </div>
           </div>`;
 
         if (!keys.length) {
@@ -638,14 +656,39 @@
         } else {
           $('right-pane').innerHTML = headerInfo + `
             <table class="dv-table">
-              <thead><tr><th>Attribute</th><th>Old Value</th><th>New Value</th></tr></thead>
-              <tbody>${S.selectedDiffs.map(d => `
+              <thead><tr><th style="width:32px;">Pick</th><th>Attribute</th><th>Old Value (Restore Target)</th><th>New Value</th></tr></thead>
+              <tbody>${S.selectedDiffs.map((d, idx) => `
                 <tr>
+                  <td><input type="checkbox" class="ah-restore-chk" data-idx="${idx}" ${d.oldVal ? '' : 'disabled'}></td>
                   <td><code>${DV.esc(d.field)}</code></td>
                   <td>${d.oldVal ? `<span class="ah-old">${DV.esc(d.oldVal)}</span>` : '<span style="color:var(--text-muted);">—</span>'}</td>
                   <td>${d.newVal ? `<span class="ah-new">${DV.esc(d.newVal)}</span>` : '<span style="color:var(--text-muted);">—</span>'}</td>
                 </tr>`).join('')}</tbody>
             </table>`;
+        }
+        const restoreBtn = document.getElementById('btn-restore-audit');
+        if (restoreBtn) {
+          restoreBtn.addEventListener('click', async () => {
+            const picks = [...$('right-pane').querySelectorAll('.ah-restore-chk:checked')].map(c => S.selectedDiffs[Number(c.dataset.idx)]).filter(Boolean);
+            if (!picks.length) { DV.notify('Check one or more fields with Old Values to restore.', 'warning'); return; }
+            const payload = {};
+            for (const p of picks) {
+              const raw = oldRec[p.field];
+              if (raw === undefined) continue;
+              payload[p.field] = raw;
+            }
+            if (!Object.keys(payload).length) { DV.notify('No raw values available to restore.', 'warning'); return; }
+            try {
+              const esRes = await DV.fetch(`/EntityDefinitions(LogicalName='${encodeURIComponent(auditRow.objecttypecode)}')?$select=EntitySetName`);
+              const es = esRes?.EntitySetName || `${auditRow.objecttypecode}s`;
+              await DV.fetch(`/${es}(${auditRow._objectid_value})`, {
+                method: 'PATCH',
+                headers: { 'If-Match': '*' },
+                body: JSON.stringify(payload)
+              });
+              DV.notify(`Restored ${Object.keys(payload).length} field(s) on ${auditRow.objecttypecode}.`, 'success');
+            } catch (err) { DV.notify(err.message, 'error'); }
+          });
         }
         const recBtn = document.getElementById('btn-open-rec');
         if (recBtn) {
@@ -718,6 +761,72 @@
       if (e.data.type === 'CONTEXT_INIT') onContextReady();
     });
   
+  });
+  window.__dvRegisterSub("xray", "xray_", ["ent-select","rec-guid","btn-scan","body","tel-pill","tel-msg"], function (window, document) {
+    'use strict';
+    const HOST_ORIGIN = window.location.origin;
+    const $ = id => document.getElementById(id);
+    let ctx = null, entMap = new Map();
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') { ctx = e.data.payload; init(); }
+    });
+    async function init() {
+      try {
+        const res = await DV.fetch('/EntityDefinitions?$select=LogicalName,EntitySetName,DisplayName,PrimaryNameAttribute,PrimaryIdAttribute&$filter=IsIntersect eq false');
+        const list = (res.value || []).sort((a, b) => a.LogicalName.localeCompare(b.LogicalName));
+        entMap = new Map(list.map(e => [e.LogicalName, e]));
+        $('ent-select').innerHTML = list.map(e => `<option value="${DV.esc(e.LogicalName)}">${DV.esc(e.DisplayName?.UserLocalizedLabel?.Label || e.LogicalName)} (${DV.esc(e.LogicalName)})</option>`).join('');
+        if (entMap.has('account')) $('ent-select').value = 'account';
+        $('btn-scan').disabled = false;
+      } catch (err) { DV.notify(err.message, 'error'); }
+    }
+    async function runXray() {
+      const ln = $('ent-select').value;
+      const guid = $('rec-guid').value.trim().replace(/[{}]/g, '');
+      const meta = entMap.get(ln);
+      if (!meta || !/^[0-9a-f-]{36}$/i.test(guid)) { DV.notify('Select a table and enter a valid 36-char GUID.', 'warning'); return; }
+      $('body').innerHTML = DV.ui.empty('Running parallel Record X-Ray…');
+      const target = encodeURIComponent(JSON.stringify({ '@odata.type': `Microsoft.Dynamics.CRM.${ln}`, [meta.PrimaryIdAttribute || `${ln}id`]: guid }));
+      const [recR, accR, audR, jobR, relR] = await Promise.allSettled([
+        DV.fetch(`/${meta.EntitySetName}(${guid})`),
+        ctx?.userId ? DV.fetch(`/systemusers(${ctx.userId})/Microsoft.Dynamics.CRM.RetrievePrincipalAccess(Target=@t)?@t=${target}`) : Promise.resolve(null),
+        DV.fetch(`/audits?$select=auditid,action,operation,createdon,_userid_value&$filter=_objectid_value eq ${guid}&$orderby=createdon desc&$top=10`),
+        DV.fetch(`/asyncoperations?$select=asyncoperationid,name,statuscode,statecode,createdon&$filter=_regardingobjectid_value eq ${guid}&$orderby=createdon desc&$top=10`),
+        DV.fetch(`/EntityDefinitions(LogicalName='${encodeURIComponent(ln)}')/OneToManyRelationships?$select=ReferencingEntity,ReferencingAttribute`)
+      ]);
+      const rec = recR.status === 'fulfilled' ? recR.value : null;
+      if (!rec) { $('body').innerHTML = DV.ui.error(recR.reason?.message || 'Record not found'); return; }
+      const rights = accR.status === 'fulfilled' ? (accR.value?.AccessRights || '—') : `Err: ${accR.reason?.message}`;
+      const audits = audR.status === 'fulfilled' ? (audR.value?.value || []) : [];
+      const jobs = jobR.status === 'fulfilled' ? (jobR.value?.value || []) : [];
+      const rels = (relR.status === 'fulfilled' ? (relR.value?.value || []) : []).filter(r => entMap.has(r.ReferencingEntity)).slice(0, 6);
+      const childCounts = await Promise.all(rels.map(async r => {
+        try {
+          const rm = entMap.get(r.ReferencingEntity);
+          const cnt = await DV.fetch(`/${rm.EntitySetName}/$count?$filter=_${r.ReferencingAttribute}_value eq ${guid}`);
+          return { table: r.ReferencingEntity, attr: r.ReferencingAttribute, count: typeof cnt === 'number' ? cnt : (cnt?.raw ?? '?') };
+        } catch { return { table: r.ReferencingEntity, attr: r.ReferencingAttribute, count: '—' }; }
+      }));
+      const pName = rec[meta.PrimaryNameAttribute] || guid;
+      $('body').innerHTML = `
+        <div class="dv-card"><div class="dv-card-hdr">📌 Record Summary — ${DV.esc(pName)}</div><div class="dv-card-body">
+          <div><strong>Table:</strong> <code>${DV.esc(ln)}</code> | <strong>GUID:</strong> <code>${DV.esc(guid)}</code></div>
+          <div><strong>State:</strong> ${DV.esc(rec['statecode@OData.Community.Display.V1.FormattedValue'] ?? rec.statecode ?? '—')} | <strong>Owner:</strong> ${DV.esc(rec['_ownerid_value@OData.Community.Display.V1.FormattedValue'] ?? rec._ownerid_value ?? '—')} | <strong>Modified:</strong> ${DV.esc(rec.modifiedon ? new Date(rec.modifiedon).toLocaleString() : '—')}</div>
+        </div></div>
+        <div class="dv-card"><div class="dv-card-hdr">🛡️ Your Effective Access</div><div class="dv-card-body"><code>${DV.esc(rights)}</code></div></div>
+        <div class="dv-card"><div class="dv-card-hdr">🔗 Related Child Counts (Sample Top 6 1:N)</div><div class="dv-card-body" style="padding:0;">
+          <table class="dv-table"><thead><tr><th>Child Table</th><th>Lookup Field</th><th>Count</th></tr></thead><tbody>${childCounts.map(c => `<tr><td><code>${DV.esc(c.table)}</code></td><td><code>${DV.esc(c.attr)}</code></td><td><strong>${DV.esc(c.count)}</strong></td></tr>`).join('') || '<tr><td colspan="3">No 1:N relationships sampled.</td></tr>'}</tbody></table>
+        </div></div>
+        <div class="dv-card"><div class="dv-card-hdr">🕵️ Recent Audits (${audits.length})</div><div class="dv-card-body" style="padding:0;">
+          ${audits.length ? `<table class="dv-table"><thead><tr><th>When</th><th>Action</th><th>User</th></tr></thead><tbody>${audits.map(a => `<tr><td>${DV.esc(new Date(a.createdon).toLocaleString())}</td><td>${DV.esc(a['action@OData.Community.Display.V1.FormattedValue'] || a.action)}</td><td>${DV.esc(a['_userid_value@OData.Community.Display.V1.FormattedValue'] || a._userid_value || '—')}</td></tr>`).join('')}</tbody></table>` : '<div style="padding:10px;color:var(--text-sec);">No audit entries found.</div>'}
+        </div></div>
+        <div class="dv-card"><div class="dv-card-hdr">⚙️ Async System Jobs (${jobs.length})</div><div class="dv-card-body" style="padding:0;">
+          ${jobs.length ? `<table class="dv-table"><thead><tr><th>Created</th><th>Job</th><th>Status</th></tr></thead><tbody>${jobs.map(j => `<tr><td>${DV.esc(new Date(j.createdon).toLocaleString())}</td><td>${DV.esc(j.name || '—')}</td><td>${DV.esc(j['statuscode@OData.Community.Display.V1.FormattedValue'] || j.statuscode)}</td></tr>`).join('')}</tbody></table>` : '<div style="padding:10px;color:var(--text-sec);">No related async jobs found.</div>'}
+        </div></div>`;
+    }
+    $('btn-scan').addEventListener('click', runXray);
   });
   window.__dvBootSuite();
   </script>

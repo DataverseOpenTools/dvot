@@ -10,7 +10,7 @@
   "name": "Schema & Metadata",
   "icon": "📖",
   "category": "Metadata",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "minHostVersion": "2025.11.1",
   "description": "Explore EntityDefinitions, columns, OptionSets, Relationships, Keys, multi-language Display Labels/translations, and interactive SVG/Mermaid ERD diagrams."
 }
@@ -54,6 +54,7 @@
       <button type="button" class="dv-suite-tab active" data-sub="schema"><span>📖</span><span>Schema Browser</span></button>
       <button type="button" class="dv-suite-tab" data-sub="labels"><span>🌍</span><span>Labels & Translations</span></button>
       <button type="button" class="dv-suite-tab" data-sub="erd"><span>📐</span><span>ERD Diagram</span></button>
+      <button type="button" class="dv-suite-tab" data-sub="refs"><span>🧭</span><span>Field References</span></button>
     </nav>
     <div class="dv-suite-body">
     <section class="dv-sub-panel active" id="dv-panel-schema" data-sub="schema">
@@ -90,6 +91,7 @@
         <div class="dv-spacer"></div>
         <button class="dv-btn dv-btn-primary" id="schema_btn-open-fetchxml" disabled>🔍 Query in FetchXML</button>
         <button class="dv-btn" id="schema_btn-export-cols" disabled>📥 Export Schema CSV</button>
+        <button class="dv-btn" id="schema_btn-export-spec" disabled>📄 Export Spec (MD)</button>
       </div>
 
       <div class="dv-tabs">
@@ -202,6 +204,24 @@
   
 
     </section>
+    <section class="dv-sub-panel" id="dv-panel-refs" data-sub="refs">
+      <div class="dv-toolbar">
+        <select id="refs_ent-select" style="min-width:210px;"><option value="">Loading tables…</option></select>
+        <input type="text" id="refs_col-input" placeholder="Column logical name (e.g. accountnumber)" style="width:260px;font-family:monospace;">
+        <label style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;"><input type="checkbox" id="refs_chk-js" checked> Scan Unmanaged JS</label>
+        <button class="dv-btn dv-btn-primary" id="refs_btn-scan" disabled>🧭 Find References</button>
+        <div class="dv-spacer"></div>
+        <span id="refs_summary" style="font-size:11.5px;color:var(--text-sec);">—</span>
+        <button class="dv-btn" id="refs_btn-export" disabled>📥 CSV</button>
+      </div>
+      <div class="dv-scroll" id="refs_results">
+        <div class="dv-empty">Pick a table and column logical name to find references across Forms, Views, Workflows, Flows, Plugin Steps, and JS Web Resources.</div>
+      </div>
+      <footer class="dv-footer">
+        <span class="dv-pill" id="refs_tel-pill">Ready</span>
+        <span id="refs_tel-msg">Field Reference Finder</span>
+      </footer>
+    </section>
     </div>
   </div>
   <script>
@@ -209,7 +229,7 @@
   (function () {
     const _realWin = window;
     const _realDoc = document;
-    const _tabs = [{"key":"schema","label":"Schema Browser","icon":"📖"},{"key":"labels","label":"Labels & Translations","icon":"🌍"},{"key":"erd","label":"ERD Diagram","icon":"📐"}];
+    const _tabs = [{"key":"schema","label":"Schema Browser","icon":"📖"},{"key":"labels","label":"Labels & Translations","icon":"🌍"},{"key":"erd","label":"ERD Diagram","icon":"📐"},{"key":"refs","label":"Field References","icon":"🧭"}];
     const _factories = Object.create(null);
     const _booted = Object.create(null);
     const _msgListeners = Object.create(null);
@@ -383,7 +403,7 @@
     };
     void _escapeId;
   })();
-  window.__dvRegisterSub("schema", "schema_", ["entity-search","btn-refresh","entity-scope","entity-count","entity-list","sel-title","sel-subtitle","btn-open-fetchxml","btn-export-cols","detail-search","col-type-filter","detail-stats","content-body","tel-pill","tel-msg","tel-store"], function (window, document) {
+  window.__dvRegisterSub("schema", "schema_", ["entity-search","btn-refresh","entity-scope","entity-count","entity-list","sel-title","sel-subtitle","btn-open-fetchxml","btn-export-cols","btn-export-spec","detail-search","col-type-filter","detail-stats","content-body","tel-pill","tel-msg","tel-store"], function (window, document) {
 
     'use strict';
 
@@ -461,6 +481,7 @@
       document.getElementById('sel-subtitle').textContent = `${selectedEntity.logicalName} | Set: ${selectedEntity.entitySetName || '—'} | OTC: ${selectedEntity.otc}`;
       document.getElementById('btn-open-fetchxml').disabled = false;
       document.getElementById('btn-export-cols').disabled = false;
+      document.getElementById('btn-export-spec').disabled = false;
       DV.setTitle(`Schema — ${selectedEntity.logicalName}`);
 
       if (!entityCache.has(logicalName)) {
@@ -624,6 +645,37 @@
           a.LogicalName, a.SchemaName, a.DisplayName?.UserLocalizedLabel?.Label || '', a.AttributeType, a.IsCustomAttribute,
           a.RequiredLevel?.Value || '', (detail.optionMaps.get(a.LogicalName) || []).map(o => `${o.value}:${o.label}`).join('; ')
         ]));
+    });
+
+    document.getElementById('btn-export-spec').addEventListener('click', () => {
+      if (!selectedEntity) return;
+      const d = entityCache.get(selectedEntity.logicalName); if (!d) return;
+      const lines = [
+        `# Data Dictionary: ${selectedEntity.displayName} (\`${selectedEntity.logicalName}\`)`,
+        '',
+        `- **EntitySetName:** \`${selectedEntity.entitySetName || '-'}\``,
+        `- **ObjectTypeCode:** ${selectedEntity.otc ?? '-'}`,
+        `- **Primary ID:** \`${selectedEntity.primaryId || '-'}\` | **Primary Name:** \`${selectedEntity.primaryName || '-'}\``,
+        `- **Generated:** ${new Date().toISOString()}`,
+        '',
+        `## Columns (${d.attributes.length})`,
+        '',
+        '| Logical Name | Display Name | Type | Custom | Required | Choices / Notes |',
+        '| --- | --- | --- | --- | --- | --- |',
+        ...d.attributes.map(a => {
+          const opts = (d.optionMaps.get(a.LogicalName) || []).map(o => `${o.value}: ${o.label}`).join(', ');
+          return `| \`${a.LogicalName}\` | ${(a.DisplayName?.UserLocalizedLabel?.Label || '').replace(/\|/g, '\\|')} | ${a.AttributeType || ''} | ${a.IsCustomAttribute ? 'Yes' : 'No'} | ${a.RequiredLevel?.Value || ''} | ${opts.replace(/\|/g, '\\|')} |`;
+        }),
+        '',
+        `## Relationships (M:1: ${(d.manyToOne || []).length}, 1:N: ${(d.oneToMany || []).length}, N:N: ${(d.manyToMany || []).length})`,
+        '',
+        ...((d.manyToOne || []).slice(0, 80).map(r => `- M:1 \`${r.ReferencingAttribute}\` -> \`${r.ReferencedEntity}\` (\`${r.SchemaName}\`)`))
+      ];
+      const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = `${selectedEntity.logicalName}_data_dictionary.md`; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      DV.notify(`Downloaded ${a.download}`, 'success');
     });
   
   });
@@ -861,6 +913,75 @@
       const a = document.createElement('a'); a.href = url; a.download = 'dataverse_erd.svg'; a.click(); URL.revokeObjectURL(url);
     });
   
+  });
+  window.__dvRegisterSub("refs", "refs_", ["ent-select","col-input","chk-js","btn-scan","btn-export","summary","results","tel-pill","tel-msg"], function (window, document) {
+    'use strict';
+    const HOST_ORIGIN = window.location.origin;
+    const $ = id => document.getElementById(id);
+    let hits = [];
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') init();
+    });
+    async function init() {
+      try {
+        const res = await DV.fetch('/EntityDefinitions?$select=LogicalName,DisplayName&$filter=IsIntersect eq false');
+        const list = (res.value || []).map(e => ({ ln: e.LogicalName, dn: e.DisplayName?.UserLocalizedLabel?.Label || e.LogicalName })).sort((a, b) => a.dn.localeCompare(b.dn));
+        $('ent-select').innerHTML = list.map(e => `<option value="${DV.esc(e.ln)}">${DV.esc(e.dn)} (${DV.esc(e.ln)})</option>`).join('');
+        if (list.some(e => e.ln === 'account')) $('ent-select').value = 'account';
+        $('btn-scan').disabled = false;
+      } catch (err) { DV.notify(err.message, 'error'); }
+    }
+    async function scan() {
+      const ent = $('ent-select').value;
+      const col = $('col-input').value.trim().toLowerCase();
+      if (!ent || !col) { DV.notify('Select a table and enter a column logical name.', 'warning'); return; }
+      $('btn-scan').disabled = true;
+      $('results').innerHTML = DV.ui.empty(`Scanning Forms, Views, Workflows, Flows, Plugins${$('chk-js').checked ? ' & JS Web Resources' : ''} for ${ent}.${col}…`);
+      hits = [];
+      const warnings = [];
+      const re = new RegExp(`\\b${col.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+      const [forms, views, wfs, steps, wrs] = await Promise.all([
+        DV.fetch(`/systemforms?$select=formid,name,type,formxml&$filter=${encodeURIComponent(`objecttypecode eq '${ent}'`)}`).catch(e => { warnings.push(`Forms: ${e.message}`); return { value: [] }; }),
+        DV.fetch(`/savedqueries?$select=savedqueryid,name,fetchxml,layoutxml&$filter=${encodeURIComponent(`returnedtypecode eq '${ent}'`)}`).catch(e => { warnings.push(`Views: ${e.message}`); return { value: [] }; }),
+        DV.fetch(`/workflows?$select=workflowid,name,category,primaryentity,xaml,clientdata&$filter=${encodeURIComponent(`primaryentity eq '${ent}' or category eq 5`)}&$top=300`).catch(e => { warnings.push(`Workflows: ${e.message}`); return { value: [] }; }),
+        DV.fetch(`/sdkmessageprocessingsteps?$select=sdkmessageprocessingstepid,name,filteringattributes&$expand=sdkmessagefilterid($select=primaryobjecttypecode)&$filter=${encodeURIComponent(`contains(filteringattributes,'${col}')`)}`).catch(e => { warnings.push(`Plugins: ${e.message}`); return { value: [] }; }),
+        $('chk-js').checked ? DV.fetch(`/webresourceset?$select=webresourceid,name,content&$filter=webresourcetype eq 3 and ismanaged eq false&$top=200`).catch(e => { warnings.push(`WebResources: ${e.message}`); return { value: [] }; }) : Promise.resolve({ value: [] })
+      ]);
+      for (const f of (forms.value || [])) if (re.test(f.formxml || '')) hits.push({ kind: 'Form', name: f.name, detail: `Type ${f.type}`, id: f.formid });
+      for (const v of (views.value || [])) {
+        const where = [re.test(v.fetchxml || '') ? 'FetchXML' : '', re.test(v.layoutxml || '') ? 'LayoutXML' : ''].filter(Boolean);
+        if (where.length) hits.push({ kind: 'View', name: v.name, detail: where.join(' + '), id: v.savedqueryid });
+      }
+      for (const w of (wfs.value || [])) {
+        if (re.test(w.xaml || '') || re.test(w.clientdata || '')) {
+          const cat = w.category === 5 ? 'Cloud Flow' : w.category === 2 ? 'Business Rule' : w.category === 4 ? 'BPF' : 'Workflow';
+          hits.push({ kind: cat, name: w.name, detail: w.primaryentity || 'global', id: w.workflowid });
+        }
+      }
+      for (const s of (steps.value || [])) {
+        const target = s.sdkmessagefilterid?.primaryobjecttypecode || '';
+        if (!target || target === ent || target === 'none') hits.push({ kind: 'Plugin Step', name: s.name, detail: `filtering: ${s.filteringattributes}`, id: s.sdkmessageprocessingstepid });
+      }
+      for (const wr of (wrs.value || [])) {
+        if (!wr.content) continue;
+        try {
+          const txt = atob(wr.content);
+          if (re.test(txt)) hits.push({ kind: 'JS WebResource', name: wr.name, detail: 'Unmanaged JS match', id: wr.webresourceid });
+        } catch {}
+      }
+      $('btn-scan').disabled = false;
+      $('btn-export').disabled = !hits.length;
+      $('summary').textContent = `${hits.length} reference(s) found for ${ent}.${col}${warnings.length ? ` (${warnings.length} skipped)` : ''}`;
+      if (warnings.length) DV.notify(`Partial scan: ${warnings.join('; ')}`, 'warning', 5000);
+      $('results').innerHTML = hits.length
+        ? `<table class="dv-table"><thead><tr><th>Component Type</th><th>Name</th><th>Detail</th><th>ID</th></tr></thead><tbody>${hits.map(h => `<tr><td>${DV.ui.badge(h.kind, 'info')}</td><td><strong>${DV.esc(h.name)}</strong></td><td><code>${DV.esc(h.detail)}</code></td><td><code style="font-size:11px;">${DV.esc(h.id)}</code></td></tr>`).join('')}</tbody></table>`
+        : DV.ui.empty(`No references found for ${ent}.${col}.`);
+    }
+    $('btn-scan').addEventListener('click', scan);
+    $('col-input').addEventListener('keydown', e => { if (e.key === 'Enter') scan(); });
+    $('btn-export').addEventListener('click', () => DV.exportCsv(`field_refs_${$('ent-select').value}_${$('col-input').value.trim()}.csv`, ['Type', 'Name', 'Detail', 'Id'], hits.map(h => [h.kind, h.name, h.detail, h.id])));
   });
   window.__dvBootSuite();
   </script>

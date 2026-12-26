@@ -10,7 +10,7 @@
   "name": "Security & Access",
   "icon": "🛡️",
   "category": "Security",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "minHostVersion": "2025.11.1",
   "description": "Diagnose effective record permissions (RetrievePrincipalAccess), compare Security Role table privileges side-by-side, and edit Column Security Profiles."
 }
@@ -65,6 +65,7 @@
       <button type="button" class="dv-suite-tab active" data-sub="access"><span>🛡️</span><span>Access Diagnostics</span></button>
       <button type="button" class="dv-suite-tab" data-sub="roles"><span>🎭</span><span>Role Matrix</span></button>
       <button type="button" class="dv-suite-tab" data-sub="field-security"><span>🔐</span><span>Column Security</span></button>
+      <button type="button" class="dv-suite-tab" data-sub="users"><span>👥</span><span>User Access</span></button>
     </nav>
     <div class="dv-suite-body">
     <section class="dv-sub-panel active" id="dv-panel-access" data-sub="access">
@@ -121,13 +122,14 @@
     <button class="dv-btn" id="roles_btn-export" disabled>📥 CSV</button>
   </div>
 
-  <div class="dv-strip">
-    <span>Depth Legend:</span>
-    <span><span class="dv-badge dv-b-muted">None</span> No Access</span>
-    <span><span class="dv-badge dv-b-warn">User (1)</span> Basic</span>
-    <span><span class="dv-badge dv-b-info">BU (2)</span> Business Unit</span>
-    <span><span class="dv-badge dv-b-info">Deep (4)</span> Parent:Child BU</span>
-    <span><span class="dv-badge dv-b-ok">Org (8)</span> Global</span>
+  <div class="dv-strip" style="flex-wrap:wrap;gap:6px;">
+    <strong>Reverse Lookup:</strong>
+    <select id="roles_rev-ent" style="min-width:165px;"><option value="">Table…</option></select>
+    <select id="roles_rev-right" style="width:105px;"><option>Create</option><option selected>Read</option><option>Write</option><option>Delete</option><option>Append</option><option>AppendTo</option><option>Assign</option><option>Share</option></select>
+    <select id="roles_rev-depth" style="width:110px;"><option value="1">≥ User (1)</option><option value="2">≥ BU (2)</option><option value="4">≥ Deep (4)</option><option value="8" selected>Org (8)</option></select>
+    <button class="dv-btn dv-btn-sm" id="roles_btn-rev" disabled>🔎 Who Has Access?</button>
+    <div class="dv-spacer"></div>
+    <span><span class="dv-badge dv-b-warn">User (1)</span> <span class="dv-badge dv-b-info">BU (2)</span> <span class="dv-badge dv-b-info">Deep (4)</span> <span class="dv-badge dv-b-ok">Org (8)</span></span>
   </div>
 
   <div class="dv-scroll" id="roles_matrix-body">
@@ -172,6 +174,23 @@
   
 
     </section>
+    <section class="dv-sub-panel" id="dv-panel-users" data-sub="users">
+      <div class="dv-toolbar" style="flex-wrap:wrap;">
+        <input type="text" id="users_search" placeholder="Filter user name, email, BU, or role…" style="flex:1;min-width:200px;">
+        <select id="users_role-pick" style="min-width:200px;"><option value="">Pick Role to Assign/Remove…</option></select>
+        <button class="dv-btn dv-btn-primary" id="users_btn-assign" disabled>+ Assign to Checked</button>
+        <button class="dv-btn" id="users_btn-remove" disabled>− Remove from Checked</button>
+        <button class="dv-btn" id="users_btn-load">↻ Refresh</button>
+        <button class="dv-btn" id="users_btn-export" disabled>📥 CSV</button>
+      </div>
+      <div class="dv-scroll" id="users_body">
+        <div class="dv-empty">Loading users, direct security roles, and team-inherited roles…</div>
+      </div>
+      <footer class="dv-footer">
+        <span class="dv-pill" id="users_tel-pill">Ready</span>
+        <span id="users_tel-msg">User Access Explorer (Direct vs Team-Inherited Roles)</span>
+      </footer>
+    </section>
     </div>
   </div>
   <script>
@@ -179,7 +198,7 @@
   (function () {
     const _realWin = window;
     const _realDoc = document;
-    const _tabs = [{"key":"access","label":"Access Diagnostics","icon":"🛡️"},{"key":"roles","label":"Role Matrix","icon":"🎭"},{"key":"field-security","label":"Column Security","icon":"🔐"}];
+    const _tabs = [{"key":"access","label":"Access Diagnostics","icon":"🛡️"},{"key":"roles","label":"Role Matrix","icon":"🎭"},{"key":"field-security","label":"Column Security","icon":"🔐"},{"key":"users","label":"User Access","icon":"👥"}];
     const _factories = Object.create(null);
     const _booted = Object.create(null);
     const _msgListeners = Object.create(null);
@@ -521,7 +540,7 @@
     document.getElementById('btn-check').addEventListener('click', checkAccess);
   
   });
-  window.__dvRegisterSub("roles", "roles_", ["role-a","role-b","btn-compare","tbl-filter","chk-diff","btn-export","matrix-body","tel-pill","tel-msg"], function (window, document) {
+  window.__dvRegisterSub("roles", "roles_", ["role-a","role-b","btn-compare","tbl-filter","chk-diff","btn-export","matrix-body","rev-ent","rev-right","rev-depth","btn-rev","tel-pill","tel-msg"], function (window, document) {
 
     'use strict';
 
@@ -561,6 +580,12 @@
         }).sort((a, b) => a.displayName.localeCompare(b.displayName));
 
         document.getElementById('btn-compare').disabled = false;
+        const revEnt = document.getElementById('rev-ent');
+        if (revEnt) {
+          revEnt.innerHTML = entitiesWithPrivs.map(e => `<option value="${DV.esc(e.logicalName)}">${DV.esc(e.displayName)} (${DV.esc(e.logicalName)})</option>`).join('');
+          if (entitiesWithPrivs.some(e => e.logicalName === 'account')) revEnt.value = 'account';
+          document.getElementById('btn-rev').disabled = false;
+        }
       } catch (err) { DV.notify(err.message, 'error'); }
     }
 
@@ -634,6 +659,26 @@
       </tbody></table>`;
     }
 
+    async function reverseLookup() {
+      const ln = document.getElementById('rev-ent').value;
+      const right = document.getElementById('rev-right').value;
+      const minDepth = Number(document.getElementById('rev-depth').value || 1);
+      const ent = entitiesWithPrivs.find(e => e.logicalName === ln);
+      const privId = ent?.privs?.[right];
+      if (!privId) { DV.notify(`No ${right} privilege found on ${ln}.`, 'warning'); return; }
+      const body = document.getElementById('matrix-body');
+      body.innerHTML = DV.ui.empty(`Finding roles with ${right} (≥ ${minDepth}) on ${ln}…`);
+      try {
+        const res = await DV.fetch(`/roleprivilegescollection?$filter=privilegeid eq ${privId} and privilegedepthmask ge ${minDepth}&$select=roleid,privilegedepthmask`);
+        const matches = (res.value || []).map(r => {
+          const role = roles.find(x => String(x.roleid).toLowerCase() === String(r.roleid).toLowerCase());
+          return { roleId: r.roleid, name: role?.name || r.roleid, depth: Number(r.privilegedepthmask || 0) };
+        }).sort((a, b) => b.depth - a.depth || a.name.localeCompare(b.name));
+        body.innerHTML = `<div style="padding:8px 12px;font-weight:700;">${matches.length} role(s) grant ${DV.esc(right)} on <code>${DV.esc(ln)}</code> (depth ≥ ${minDepth})</div>
+          <table class="dv-table"><thead><tr><th>Security Role</th><th>Depth</th><th>Role ID</th></tr></thead><tbody>${matches.map(m => `<tr><td><strong>${DV.esc(m.name)}</strong></td><td>${depthBadge(m.depth)}</td><td><code>${DV.esc(m.roleId)}</code></td></tr>`).join('') || '<tr><td colspan="3">No roles match.</td></tr>'}</tbody></table>`;
+      } catch (err) { body.innerHTML = DV.ui.error(err.message); }
+    }
+    document.getElementById('btn-rev').addEventListener('click', reverseLookup);
     document.getElementById('btn-compare').addEventListener('click', analyze);
     document.getElementById('tbl-filter').addEventListener('input', buildMatrix);
     document.getElementById('chk-diff').addEventListener('change', buildMatrix);
@@ -840,6 +885,95 @@
       if (e.data.type === 'CONTEXT_INIT') onContextReady();
     });
   
+  });
+  window.__dvRegisterSub("users", "users_", ["search","role-pick","btn-assign","btn-remove","btn-load","btn-export","body","tel-pill","tel-msg"], function (window, document) {
+    'use strict';
+    const HOST_ORIGIN = window.location.origin;
+    const $ = id => document.getElementById(id);
+    let userRows = [], roles = [], selected = new Set();
+    window.parent?.postMessage({ source: 'dvopentools-tool', type: 'TOOL_READY', payload: {} }, HOST_ORIGIN);
+    window.addEventListener('message', e => {
+      if (e.origin !== HOST_ORIGIN || e.data?.source !== 'dvopentools-host') return;
+      if (e.data.type === 'CONTEXT_INIT') loadAll();
+    });
+    async function loadAll() {
+      $('body').innerHTML = DV.ui.empty('Loading users, direct roles, and team-inherited roles…');
+      try {
+        const [uRes, rRes] = await Promise.all([
+          DV.fetch('/systemusers?$filter=isdisabled eq false&$select=systemuserid,fullname,internalemailaddress,_businessunitid_value&$expand=systemuserroles_association($select=roleid,name),teammembership_association($select=teamid,name;$expand=teamroles_association($select=roleid,name))&$orderby=fullname asc&$top=200'),
+          DV.fetch('/roles?$filter=_parentroleid_value eq null&$select=roleid,name&$orderby=name asc')
+        ]);
+        roles = rRes.value || [];
+        $('role-pick').innerHTML = '<option value="">Pick Role to Assign/Remove…</option>' + roles.map(r => `<option value="${DV.esc(r.roleid)}">${DV.esc(r.name)}</option>`).join('');
+        userRows = (uRes.value || []).map(u => {
+          const direct = (u.systemuserroles_association || []).map(r => r.name).filter(Boolean);
+          const inherited = [];
+          for (const t of (u.teammembership_association || [])) {
+            for (const r of (t.teamroles_association || [])) inherited.push(`${r.name} (via ${t.name})`);
+          }
+          return {
+            id: u.systemuserid,
+            name: u.fullname || u.systemuserid,
+            email: u.internalemailaddress || '',
+            bu: u['_businessunitid_value@OData.Community.Display.V1.FormattedValue'] || '',
+            direct,
+            inherited
+          };
+        });
+        selected.clear();
+        render();
+        $('btn-export').disabled = !userRows.length;
+      } catch (err) { $('body').innerHTML = DV.ui.error(err.message); }
+    }
+    function updateBtns() {
+      const ok = selected.size > 0 && Boolean($('role-pick').value);
+      $('btn-assign').disabled = !ok;
+      $('btn-remove').disabled = !ok;
+    }
+    function render() {
+      const q = $('search').value.trim().toLowerCase();
+      const rows = userRows.filter(u => !q || `${u.name} ${u.email} ${u.bu} ${u.direct.join(' ')} ${u.inherited.join(' ')}`.toLowerCase().includes(q));
+      $('body').innerHTML = rows.length
+        ? `<table class="dv-table"><thead><tr><th style="width:32px;">Pick</th><th>User</th><th>Business Unit</th><th>Direct Roles</th><th>Team-Inherited Roles</th></tr></thead><tbody>${rows.map(u => `<tr>
+            <td><input type="checkbox" class="ua-chk" data-id="${DV.esc(u.id)}" ${selected.has(u.id) ? 'checked' : ''}></td>
+            <td><strong>${DV.esc(u.name)}</strong><div style="font-size:11px;color:var(--text-sec);">${DV.esc(u.email)}</div></td>
+            <td>${DV.esc(u.bu || '—')}</td>
+            <td>${u.direct.length ? u.direct.map(n => DV.ui.badge(n, 'ok')).join(' ') : '<span style="color:var(--text-sec);">None</span>'}</td>
+            <td>${u.inherited.length ? u.inherited.map(n => DV.ui.badge(n, 'info')).join(' ') : '<span style="color:var(--text-sec);">None</span>'}</td>
+          </tr>`).join('')}</tbody></table>`
+        : DV.ui.empty('No matching users.');
+      $('body').querySelectorAll('.ua-chk').forEach(c => c.addEventListener('change', () => {
+        if (c.checked) selected.add(c.dataset.id); else selected.delete(c.dataset.id);
+        updateBtns();
+      }));
+      updateBtns();
+    }
+    async function bulkRole(assign) {
+      const roleId = $('role-pick').value;
+      const targets = [...selected];
+      if (!roleId || !targets.length) return;
+      const ctx = DV.getContext?.() || {};
+      const base = `${(ctx.environmentUrl || window.location.origin).replace(/\/+$/, '')}/api/data/v${ctx.apiVersion || '9.2'}`;
+      let ok = 0, fail = 0;
+      for (const uid of targets) {
+        try {
+          if (assign) {
+            await DV.fetch(`/systemusers(${uid})/systemuserroles_association/$ref`, { method: 'POST', body: JSON.stringify({ '@odata.id': `${base}/roles(${roleId})` }) });
+          } else {
+            await DV.fetch(`/systemusers(${uid})/systemuserroles_association(${roleId})/$ref`, { method: 'DELETE' });
+          }
+          ok++;
+        } catch { fail++; }
+      }
+      DV.notify(`${assign ? 'Assigned' : 'Removed'} role: ${ok} succeeded, ${fail} failed.`, fail ? 'warning' : 'success');
+      loadAll();
+    }
+    $('search').addEventListener('input', render);
+    $('role-pick').addEventListener('change', updateBtns);
+    $('btn-load').addEventListener('click', loadAll);
+    $('btn-assign').addEventListener('click', () => bulkRole(true));
+    $('btn-remove').addEventListener('click', () => bulkRole(false));
+    $('btn-export').addEventListener('click', () => DV.exportCsv(`user_access_${new Date().toISOString().slice(0, 10)}.csv`, ['User', 'Email', 'BusinessUnit', 'DirectRoles', 'TeamInheritedRoles'], userRows.map(u => [u.name, u.email, u.bu, u.direct.join('; '), u.inherited.join('; ')])));
   });
   window.__dvBootSuite();
   </script>

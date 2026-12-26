@@ -3332,6 +3332,80 @@
             error(msg) { return `<div class="dv-err-banner">❌ ${esc(msg)}</div>`; },
             badge(text, kind = 'info') { return `<span class="dv-badge dv-b-${esc(kind)}">${esc(text)}</span>`; },
             highlightCode(code, lang = 'auto') { return highlightCode(code, lang); },
+            lintFetchXml(xml) {
+              const out = [];
+              const raw = String(xml || '').trim();
+              if (!raw) return out;
+              const doc = new DOMParser().parseFromString(raw, 'text/xml');
+              if (doc.querySelector('parsererror')) return [{ sev: 'err', msg: 'Invalid XML syntax.' }];
+              const fe = doc.querySelector('fetch');
+              if (!fe) return [{ sev: 'err', msg: 'Missing <fetch> root element.' }];
+              const isAgg = fe.getAttribute('aggregate') === 'true';
+              const hasTop = fe.hasAttribute('top');
+              if (hasTop && (fe.hasAttribute('page') || fe.hasAttribute('paging-cookie') || fe.hasAttribute('returntotalrecordcount'))) {
+                out.push({ sev: 'err', msg: 'top cannot be combined with page, paging-cookie, or returntotalrecordcount.' });
+              }
+              if (doc.querySelector('all-attributes')) {
+                out.push({ sev: 'warn', msg: '<all-attributes/> fetches every column - select only needed attributes for speed.' });
+              }
+              if (!isAgg && !hasTop && !fe.hasAttribute('count')) {
+                out.push({ sev: 'warn', msg: 'No top or count specified - query may page up to 5,000 rows per call.' });
+              }
+              if (!isAgg && fe.getAttribute('no-lock') !== 'true') {
+                out.push({ sev: 'info', msg: 'Consider no-lock="true" on read-only queries to avoid shared SQL locks.' });
+              }
+              const conds = [...doc.querySelectorAll('condition')];
+              for (const c of conds) {
+                const op = (c.getAttribute('operator') || '').toLowerCase();
+                const val = c.getAttribute('value') || '';
+                if ((op === 'like' || op === 'not-like') && val.startsWith('%')) {
+                  out.push({ sev: 'warn', msg: `Leading wildcard on "${c.getAttribute('attribute') || ''}" prevents index seeks.` });
+                }
+                if ((op === 'like' || op === 'not-like') && val.includes('[') && !val.includes('[[]')) {
+                  out.push({ sev: 'info', msg: `SQL LIKE treats [...] in "${c.getAttribute('attribute') || ''}" as a character class.` });
+                }
+              }
+              const depth = n => {
+                let d = 0, p = n.parentElement;
+                while (p) { if (p.tagName === 'link-entity') d++; p = p.parentElement; }
+                return d + 1;
+              };
+              const links = [...doc.querySelectorAll('link-entity')];
+              if (links.some(l => depth(l) > 3)) out.push({ sev: 'warn', msg: 'link-entity nesting exceeds 3 levels; query may be slow.' });
+              const aliases = links.map(l => l.getAttribute('alias')).filter(Boolean);
+              if (new Set(aliases).size !== aliases.length) out.push({ sev: 'err', msg: 'Duplicate link-entity alias detected.' });
+              return out;
+            },
+            fetchXmlToPowerQueryM(orgUrl, apiVer, entitySet, xml) {
+              const base = String(orgUrl || 'https://YOUR-ORG.crm.dynamics.com').replace(/\/+$/, '');
+              const ver = String(apiVer || '9.2').replace(/^v/i, '');
+              const es = String(entitySet || 'accounts');
+              const safeXml = String(xml || '').replace(/"/g, '""');
+              return [
+                'let',
+                `    BaseUrl = "${base}/api/data/v${ver}/",`,
+                `    FetchXml = "${safeXml}",`,
+                `    StartUrl = BaseUrl & "${es}?fetchXml=" & Uri.EscapeDataString(FetchXml),`,
+                '    Headers = [#"OData-MaxVersion"="4.0", #"OData-Version"="4.0", Accept="application/json", Prefer="odata.include-annotations=""*"""],',
+                '    GetPage = (url as text) => let',
+                '        Source = Json.Document(Web.Contents(url, [Headers=Headers])),',
+                '        Rows = Source[value],',
+                '        Next = try Source[#"@odata.nextLink"] otherwise null',
+                '    in [Rows = Rows, Next = Next],',
+                '    Pages = List.Generate(',
+                '        () => GetPage(StartUrl),',
+                '        each _ <> null,',
+                '        each if _[Next] <> null then GetPage(_[Next]) else null,',
+                '        each _[Rows]',
+                '    ),',
+                '    AllRows = List.Combine(Pages),',
+                '    AsTable = Table.FromList(AllRows, Splitter.SplitByNothing(), {"Record"}),',
+                '    Fields = if Table.IsEmpty(AsTable) then {} else Record.FieldNames(AsTable{0}[Record]),',
+                '    Expanded = Table.ExpandRecordColumn(AsTable, "Record", Fields)',
+                'in',
+                '    Expanded'
+              ].join('\n');
+            },
             formatCode(code, lang = 'auto') { return formatCode(code, lang); },
             renderCode(el, code, lang = 'auto') {
               if (!el) return;

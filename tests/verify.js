@@ -706,7 +706,7 @@ const recentTools = [
     const aioMeta = ds.buildToolsBundle(tmpAio, 'dvot_', { compress: true, includeHost: true });
     assert.strictEqual(aioMeta.count, manifest.length);
     assert.strictEqual(aioMeta.includeHost, true);
-    assert(aioMeta.bytes < 450 * 1024, `Expected self-extracting All-in-One HTML < 450 KB, got ${aioMeta.bytes}`);
+    assert(aioMeta.bytes < 500 * 1024, `Expected self-extracting All-in-One HTML < 500 KB, got ${aioMeta.bytes}`);
 
     const aioHtml = fs.readFileSync(tmpAio, 'utf8');
     const aioTagMatch = aioHtml.match(/<script\s+type="text\/plain"\s+id="dvopentools-bundle">([\s\S]*?)<\/script>/);
@@ -2252,7 +2252,7 @@ const recentTools = [
     sCtx.postedMsgs = postedMsgs;
     await vm.runInContext(`(async () => {
       S.tools = manifestData.map(m => ({ id: m.id, name: m.name, icon: m.icon, category: m.category, description: m.description, version: m.version, wrName: m.wrName }));
-      assert.strictEqual(S.tools.length, 29, 'Expected 29 real tools in manifest');
+      assert.strictEqual(S.tools.length, 33, 'Expected 33 real tools in manifest');
 
       const tId = await openTool('wr-manager', { q: 'Xrm.Page', _tab: 'search' });
       assert.strictEqual(S.tabs.length, 1);
@@ -2300,7 +2300,7 @@ const recentTools = [
         assert(h.includes(`id="dv-panel-${k}"`), `${fn} missing panel dv-panel-${k}`);
       }
     }
-    console.log('PASS: 29 real tools (10 native multi-tab), _tab routing, collapsible sidebar, Recents, and Task Launchpad verified');
+    console.log('PASS: 33 real tools (10 native multi-tab), _tab routing, collapsible sidebar, Recents, and Task Launchpad verified');
   }
 
   // 23. Shared code highlighter, prettifier & overlay editor SDK checks

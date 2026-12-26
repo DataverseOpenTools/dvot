@@ -9,7 +9,7 @@
   {
     "id":             "fetchxml-playground",
     "name":           "FetchXML Runner",
-    "version":        "1.3.3",
+    "version":        "1.4.0",
     "description":    "Execute FetchXML queries (with paging-cookie pagination, aggregates, $batch fallback, sortable/resizable grid, XML formatting, JS/Xrm snippets, and CSV/JSON export).",
     "icon":           "🔍",
     "category":       "Query",
@@ -45,8 +45,10 @@
       <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
         <input type="checkbox" id="chk-use-batch"> Force <code>$batch</code> POST
       </label>
+      <button type="button" class="dv-btn dv-btn-sm" id="btn-lint" title="Run static FetchXML Linter">⚠ Lint</button>
       <button type="button" class="dv-btn dv-btn-sm" id="btn-expand-query" title="Expand FetchXML pane">⤢ Expand</button>
     </div>
+    <div id="lint-bar" style="display:none;padding:5px 12px;font-size:11.5px;border-bottom:1px solid var(--border);background:var(--bg-alt);max-height:92px;overflow:auto;"></div>
     <textarea id="fetchxml-input" class="dv-code-editor" spellcheck="false"></textarea>
   </div>
 
@@ -292,7 +294,8 @@
       const xml = document.getElementById('fetchxml-input').value.trim();
       const entity = new DOMParser().parseFromString(xml, 'text/xml').querySelector('entity')?.getAttribute('name') || 'account';
       const entitySet = entityMap.get(entity.toLowerCase())?.entitySetName || (entity + 's');
-      const snippet = `// 1. JavaScript Fetch API\nconst fetchXml = ${JSON.stringify(xml)};\nconst res = await fetch(\`${baseUrl}/${entitySet}?fetchXml=\${encodeURIComponent(fetchXml)}\`, {\n  headers: { "OData-MaxVersion": "4.0", "OData-Version": "4.0", "Accept": "application/json", "Prefer": "odata.include-annotations=\\"*\\"" }\n});\nconst data = await res.json();\n\n// 2. Xrm.WebApi (Form / Web Resource JS)\nconst result = await Xrm.WebApi.retrieveMultipleRecords("${entity}", "?fetchXml=" + encodeURIComponent(fetchXml));\n\n// 3. C# (Dataverse ServiceClient)\nvar fetchXmlCs = ${JSON.stringify(xml)};\nvar ec = serviceClient.RetrieveMultiple(new FetchExpression(fetchXmlCs));`;
+      const mSnippet = DV.ui?.fetchXmlToPowerQueryM ? DV.ui.fetchXmlToPowerQueryM(context?.environmentUrl, context?.apiVersion || '9.2', entitySet, xml) : '';
+      const snippet = `// 1. JavaScript Fetch API\nconst fetchXml = ${JSON.stringify(xml)};\nconst res = await fetch(\`${baseUrl}/${entitySet}?fetchXml=\${encodeURIComponent(fetchXml)}\`, {\n  headers: { "OData-MaxVersion": "4.0", "OData-Version": "4.0", "Accept": "application/json", "Prefer": "odata.include-annotations=\\"*\\"" }\n});\nconst data = await res.json();\n\n// 2. Xrm.WebApi (Form / Web Resource JS)\nconst result = await Xrm.WebApi.retrieveMultipleRecords("${entity}", "?fetchXml=" + encodeURIComponent(fetchXml));\n\n// 3. C# (Dataverse ServiceClient)\nvar fetchXmlCs = ${JSON.stringify(xml)};\nvar ec = serviceClient.RetrieveMultiple(new FetchExpression(fetchXmlCs));${mSnippet ? `\n\n// 4. Power Query (M) - Power BI / Excel / Dataflows\n/*\n${mSnippet}\n*/` : ''}`;
       container.innerHTML = `<pre class="dv-code" style="border:none;padding:12px 14px;">${DV.ui?.highlightCode ? DV.ui.highlightCode(snippet, 'js') : DV.esc(snippet)}</pre>`;
     }
 
@@ -343,6 +346,25 @@
       DV.notify('FetchXML saved to local tool storage', 'success');
     });
 
+    function runLint(showAlways = false) {
+      const bar = document.getElementById('lint-bar');
+      const xml = document.getElementById('fetchxml-input').value.trim();
+      const issues = DV.ui?.lintFetchXml ? DV.ui.lintFetchXml(xml) : [];
+      const btn = document.getElementById('btn-lint');
+      if (btn) btn.textContent = issues.length ? `⚠ Lint (${issues.length})` : '✓ Lint OK';
+      if (!issues.length) {
+        if (showAlways) { bar.style.display = 'block'; bar.innerHTML = '<span style="color:var(--ok-color);">✓ No FetchXML lint issues detected.</span>'; }
+        else bar.style.display = 'none';
+        return;
+      }
+      bar.style.display = 'block';
+      bar.innerHTML = issues.map(it => {
+        const icon = it.sev === 'err' ? '❌' : it.sev === 'warn' ? '⚠️' : 'ℹ️';
+        return `<div style="padding:1px 0;">${icon} ${DV.esc(it.msg)}</div>`;
+      }).join('');
+    }
+    document.getElementById('btn-lint').addEventListener('click', () => runLint(true));
+    document.getElementById('fetchxml-input').addEventListener('input', () => runLint(false));
     document.getElementById('btn-run').addEventListener('click', () => executeQuery(false));
     document.getElementById('btn-next-page').addEventListener('click', () => executeQuery(true));
     document.getElementById('res-filter').addEventListener('input', renderActiveView);

@@ -10,7 +10,7 @@
   "name": "Views & User Settings",
   "icon": "🔭",
   "category": "Configuration",
-  "version": "2.0.4",
+  "version": "2.1.0",
   "minHostVersion": "2025.11.1",
   "description": "Discover, run FetchXML + LayoutXML, edit, share, reassign, clone, or promote Personal Views/Charts/Dashboards to System Views, and bulk-update User Settings."
 }
@@ -341,6 +341,7 @@
           <button type="button" class="dv-btn dv-btn-sm" id="views_btn-toggle-list" title="Expand/collapse left list pane">⤢ Expand</button>
           <button class="dv-btn dv-btn-sm dv-btn-primary" id="views_btn-run-view" disabled>▶ Run View</button>
           <button class="dv-btn dv-btn-sm" id="views_btn-open-fetchxml" disabled title="Open this view's FetchXML in FetchXML Runner">🔍 Open in FetchXML</button>
+          <button class="dv-btn dv-btn-sm" id="views_btn-copy-layout" disabled title="Copy this view's LayoutXML (columns, widths, sort) to other views on the same table">📐 Copy Layout</button>
           <button class="dv-btn dv-btn-sm dv-btn-danger" id="views_btn-delete-one" disabled>🗑️ Delete</button>
         </div>
       </div>
@@ -938,7 +939,7 @@
     };
     void _escapeId;
   })();
-  window.__dvRegisterSub("views", "views_", ["pv-split","btn-toggle-list","hdr-scope-badge","hdr-count-badge","btn-sample","btn-export-list","btn-load","sel-scope","sel-target-user","lbl-conc","sel-concurrency","type-tabs","cnt-view","cnt-chart","cnt-dashboard","txt-search","sel-entity","sel-owner","sel-state","scan-progress","scan-progress-text","scan-progress-fill","btn-stop-scan","bulk-bar","bulk-count","btn-clear-sel","btn-bulk-share","btn-bulk-reassign","btn-bulk-activate","btn-bulk-deactivate","btn-bulk-delete","list-summary","list-tip","tbl-items","chk-all","tbody-items","detail-panel","detail-tabs","cnt-shares","detail-quick-btns","btn-run-view","btn-open-fetchxml","btn-delete-one","detail-empty","detail-content","det-name","det-entity","det-owner","det-state-mod","btn-copy-id","det-id","det-shared-via-wrap","det-seen-via","tab-run","sel-run-as","sel-page-size","txt-filter-rows","btn-export-rows-csv","btn-export-rows-json","run-status","run-results-wrap","tbl-results","thead-results","tbody-results","run-pager","run-page-info","btn-prev-page","btn-next-page","tab-xml","edit-name","edit-state","edit-desc","wrap-xml-1","lbl-xml-1","btn-fmt-xml-1","btn-copy-xml-1","edit-xml-1","wrap-xml-2","lbl-xml-2","btn-fmt-xml-2","btn-copy-xml-2","edit-xml-2","btn-save-xml","tab-share","btn-refresh-shares","tbl-shares","tbody-shares","share-principal-type","share-principal-filter","share-principal-select","btn-preset-read","btn-preset-rw","btn-preset-full","share-perm-boxes","btn-grant-share","tab-actions","reassign-type","reassign-target","btn-reassign-one","clone-name","clone-user-filter","clone-users-box","btn-clone-users","card-promote","promote-entity-lbl","promote-name","promote-qtype","promote-solution","promote-desc","chk-promote-publish","btn-promote-sys","pv-modal-backdrop","pv-modal-title","pv-modal-close","pv-modal-body","pv-modal-cancel","pv-modal-confirm"], function (window, document) {
+  window.__dvRegisterSub("views", "views_", ["pv-split","btn-toggle-list","hdr-scope-badge","hdr-count-badge","btn-sample","btn-export-list","btn-load","sel-scope","sel-target-user","lbl-conc","sel-concurrency","type-tabs","cnt-view","cnt-chart","cnt-dashboard","txt-search","sel-entity","sel-owner","sel-state","scan-progress","scan-progress-text","scan-progress-fill","btn-stop-scan","bulk-bar","bulk-count","btn-clear-sel","btn-bulk-share","btn-bulk-reassign","btn-bulk-activate","btn-bulk-deactivate","btn-bulk-delete","list-summary","list-tip","tbl-items","chk-all","tbody-items","detail-panel","detail-tabs","cnt-shares","detail-quick-btns","btn-run-view","btn-open-fetchxml","btn-copy-layout","btn-delete-one","detail-empty","detail-content","det-name","det-entity","det-owner","det-state-mod","btn-copy-id","det-id","det-shared-via-wrap","det-seen-via","tab-run","sel-run-as","sel-page-size","txt-filter-rows","btn-export-rows-csv","btn-export-rows-json","run-status","run-results-wrap","tbl-results","thead-results","tbody-results","run-pager","run-page-info","btn-prev-page","btn-next-page","tab-xml","edit-name","edit-state","edit-desc","wrap-xml-1","lbl-xml-1","btn-fmt-xml-1","btn-copy-xml-1","edit-xml-1","wrap-xml-2","lbl-xml-2","btn-fmt-xml-2","btn-copy-xml-2","edit-xml-2","btn-save-xml","tab-share","btn-refresh-shares","tbl-shares","tbody-shares","share-principal-type","share-principal-filter","share-principal-select","btn-preset-read","btn-preset-rw","btn-preset-full","share-perm-boxes","btn-grant-share","tab-actions","reassign-type","reassign-target","btn-reassign-one","clone-name","clone-user-filter","clone-users-box","btn-clone-users","card-promote","promote-entity-lbl","promote-name","promote-qtype","promote-solution","promote-desc","chk-promote-publish","btn-promote-sys","pv-modal-backdrop","pv-modal-title","pv-modal-close","pv-modal-body","pv-modal-cancel","pv-modal-confirm"], function (window, document) {
 
   (function () {
     'use strict';
@@ -1581,6 +1582,7 @@
         $('detail-content').style.display = 'none';
         $('btn-run-view').disabled = true;
         $('btn-open-fetchxml').disabled = true;
+        $('btn-copy-layout').disabled = true;
         $('btn-delete-one').disabled = true;
         return;
       }
@@ -1590,6 +1592,7 @@
       const isView = S.activeType === 'view';
       $('btn-run-view').disabled = !isView;
       $('btn-open-fetchxml').disabled = !isView || !item.fetchxml;
+      $('btn-copy-layout').disabled = !isView || !item.layoutxml;
       $('btn-delete-one').disabled = false;
 
       $('det-name').textContent = item.name || '(Unnamed)';
@@ -2463,6 +2466,42 @@
       $('btn-open-fetchxml').addEventListener('click', () => {
         const item = getItemById(S.focusedId, 'view');
         if (item?.fetchxml) DV.openTool('fetchxml-playground', { fetchXml: item.fetchxml });
+      });
+      $('btn-copy-layout').addEventListener('click', async () => {
+        const src = getItemById(S.focusedId, 'view');
+        if (!src || !src.layoutxml) return;
+        const tbl = getItemTable(src);
+        if (!tbl) { DV.notify('Table name missing on source view.', 'warning'); return; }
+        const srcId = getItemId(src);
+        let sysViews = [];
+        try {
+          const res = await DV.fetch(`/savedqueries?$select=savedqueryid,name,layoutxml&$filter=${encodeURIComponent(`returnedtypecode eq '${tbl}' and querytype eq 0`)}&$orderby=name asc`);
+          sysViews = (res.value || []).map(v => ({ id: v.savedqueryid, name: v.name, set: 'savedqueries', kind: 'System View' }));
+        } catch {}
+        const persViews = (S.items.view || []).filter(v => getItemTable(v) === tbl && getItemId(v) !== srcId).map(v => ({ id: getItemId(v), name: v.name, set: 'userqueries', kind: 'Personal View' }));
+        const targets = [...persViews, ...sysViews];
+        if (!targets.length) { DV.notify(`No other views found on ${tbl}.`, 'info'); return; }
+        openModal({
+          title: '📐 Copy View LayoutXML',
+          confirmLabel: 'Apply Layout',
+          html: `<div style="font-size:12px;margin-bottom:8px;">Copy <code>layoutxml</code> from <strong>${DV.esc(src.name)}</strong> (<code>${DV.esc(tbl)}</code>) to checked view(s):</div>
+          <div style="max-height:220px;overflow:auto;border:1px solid var(--dv-border);border-radius:5px;padding:6px;">
+            ${targets.map((t, i) => `<label style="display:flex;align-items:center;gap:6px;padding:4px 2px;font-size:12px;cursor:pointer;"><input type="checkbox" class="pv-lc-chk" data-i="${i}"><span>${DV.esc(t.name)}</span><span class="dv-badge">${DV.esc(t.kind)}</span></label>`).join('')}
+          </div>
+          <pre class="dv-code" style="max-height:110px;overflow:auto;margin-top:8px;">${DV.esc(src.layoutxml.slice(0, 1200))}</pre>`,
+          onConfirm: async () => {
+            const picks = [...$('pv-modal-body').querySelectorAll('.pv-lc-chk:checked')].map(c => targets[Number(c.dataset.i)]).filter(Boolean);
+            if (!picks.length) throw new Error('Select at least one target view.');
+            let ok = 0, fail = 0;
+            for (const p of picks) {
+              try {
+                await DV.fetch(`/${p.set}(${p.id})`, { method: 'PATCH', headers: { 'If-Match': '*' }, body: JSON.stringify({ layoutxml: src.layoutxml }) });
+                ok++;
+              } catch { fail++; }
+            }
+            DV.notify(`Layout copied: ${ok} succeeded, ${fail} failed.`, fail ? 'warning' : 'success');
+          }
+        });
       });
       $('btn-delete-one').addEventListener('click', () => {
         const item = getItemById(S.focusedId);
