@@ -55,15 +55,26 @@
     "sizeBytes": 16156
   },
   {
-    "wrName": "dvot_dataquality.html",
-    "id": "data-quality",
-    "name": "Data Quality Studio",
+    "wrName": "dvot_datahygiene.html",
+    "id": "data-hygiene",
+    "name": "Data Hygiene Check",
     "icon": "🧹",
+    "category": "Data",
+    "version": "1.0.2",
+    "minHostVersion": "2025.11.1",
+    "description": "Configure column-level data quality rules (required, regex, email, URL, phone, numeric range, duplicate check), run paged FetchXML scans, drill into failing records, and export CSV reports.",
+    "sizeBytes": 9917
+  },
+  {
+    "wrName": "dvot_dupmerger.html",
+    "id": "duplicate-merger",
+    "name": "Duplicate Merger",
+    "icon": "🔀",
     "category": "Data",
     "version": "1.0.1",
     "minHostVersion": "2025.11.1",
-    "description": "Configure column-level data quality rules (required, regex, email, URL, phone, numeric range, duplicate check), run paged FetchXML scans, drill into failing records, and export CSV reports.",
-    "sizeBytes": 9926
+    "description": "Compare 2 Dataverse records (account, contact, lead, or incident) side-by-side, pick winning field values, preview the payload, and execute the native Merge action.",
+    "sizeBytes": 6433
   },
   {
     "wrName": "dvot_duprules.html",
@@ -82,21 +93,10 @@
     "name": "Record Inspector & Audit",
     "icon": "🔎",
     "category": "Data",
-    "version": "2.1.1",
+    "version": "2.1.2",
     "minHostVersion": "2025.11.1",
     "description": "Inspect and edit all fields (including hidden attributes) on any record by URL or GUID, and browse field-level RetrieveRecordChangeHistory audit diffs.",
-    "sizeBytes": 49213
-  },
-  {
-    "wrName": "dvot_merge.html",
-    "id": "record-merge",
-    "name": "Record Merger",
-    "icon": "🔀",
-    "category": "Data",
-    "version": "1.0.0",
-    "minHostVersion": "2025.11.1",
-    "description": "Compare 2 Dataverse records (account, contact, lead, or incident) side-by-side, pick winning field values, preview the payload, and execute the native Merge action.",
-    "sizeBytes": 6420
+    "sizeBytes": 49285
   },
   {
     "wrName": "dvot_rowcounter.html",
@@ -121,6 +121,17 @@
     "sizeBytes": 81851
   },
   {
+    "wrName": "dvot_envpulse.html",
+    "id": "environment-pulse",
+    "name": "Environment Pulse",
+    "icon": "🩺",
+    "category": "Diagnostics",
+    "version": "1.0.2",
+    "minHostVersion": "2025.11.1",
+    "description": "One-click read-only daily ops scan: failed flows and system jobs, plugin trace exceptions, disabled steps, disconnected connection references, missing environment variables, and solution import failures.",
+    "sizeBytes": 11031
+  },
+  {
     "wrName": "dvot_envtimeline.html",
     "id": "env-timeline",
     "name": "Environment Timeline",
@@ -130,17 +141,6 @@
     "minHostVersion": "2025.11.1",
     "description": "Unified chronological event timeline across Dataverse & Power Automate: Audits, Plugin Traces, Flow Runs (+ opt-in live Running flows via api.powerplatform.com), System Jobs, Solution Operations, and Sync Logs.",
     "sizeBytes": 171868
-  },
-  {
-    "wrName": "dvot_healthcheck.html",
-    "id": "health-check",
-    "name": "Morning Health Check",
-    "icon": "🩺",
-    "category": "Diagnostics",
-    "version": "1.0.1",
-    "minHostVersion": "2025.11.1",
-    "description": "One-click read-only daily ops scan: failed flows and system jobs, plugin trace exceptions, disabled steps, disconnected connection references, missing environment variables, and solution import failures.",
-    "sizeBytes": 11033
   },
   {
     "wrName": "dvot_teamchanges.html",
@@ -341,15 +341,15 @@
     "sizeBytes": 56935
   },
   {
-    "wrName": "dvot_solutionxray.html",
-    "id": "solution-xray",
-    "name": "Solution ZIP X-Ray",
+    "wrName": "dvot_solutiondiff.html",
+    "id": "solution-zip-diff",
+    "name": "Solution ZIP Diff",
     "icon": "🩻",
     "category": "Solutions",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "minHostVersion": "2025.11.1",
     "description": "Inspect and diff 1 or 2 exported Dataverse solution .zip files completely offline in the browser (using DecompressionStream): inventory components, compare versions, and flag upgrade risks with zero uploads.",
-    "sizeBytes": 11391
+    "sizeBytes": 11396
   },
   {
     "wrName": "dvot_solutioninspector.html",

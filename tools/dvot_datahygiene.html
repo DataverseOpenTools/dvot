@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Data Quality Studio</title>
+  <title>Data Hygiene Check</title>
   <script type="application/json" id="dvopentools-manifest">
   {
-    "id":             "data-quality",
-    "name":           "Data Quality Studio",
-    "version":        "1.0.1",
+    "id":             "data-hygiene",
+    "name":           "Data Hygiene Check",
+    "version":        "1.0.2",
     "description":    "Configure column-level data quality rules (required, regex, email, URL, phone, numeric range, duplicate check), run paged FetchXML scans, drill into failing records, and export CSV reports.",
     "icon":           "🧹",
     "category":       "Data",
@@ -44,7 +44,7 @@
   </div>
   <footer class="dv-footer">
     <span class="dv-pill" id="tel-pill">Ready</span>
-    <span id="tel-msg">Data Quality &amp; Validation Studio</span>
+    <span id="tel-msg">Rule-based Data Hygiene Check</span>
   </footer>
   <script>
     'use strict';
@@ -59,7 +59,7 @@
     });
 
     async function init() {
-      store = DV.store?.('data-quality') || null;
+      store = DV.store?.('data-hygiene') || null;
       rules = store?.get('rules', []) || [];
       renderRules();
       try {

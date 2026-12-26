@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Solution ZIP X-Ray</title>
+  <title>Solution ZIP Diff</title>
   <script type="application/json" id="dvopentools-manifest">
   {
-    "id":             "solution-xray",
-    "name":           "Solution ZIP X-Ray",
-    "version":        "1.0.0",
+    "id":             "solution-zip-diff",
+    "name":           "Solution ZIP Diff",
+    "version":        "1.0.1",
     "description":    "Inspect and diff 1 or 2 exported Dataverse solution .zip files completely offline in the browser (using DecompressionStream): inventory components, compare versions, and flag upgrade risks with zero uploads.",
     "icon":           "🩻",
     "category":       "Solutions",
@@ -23,7 +23,7 @@
 </head>
 <body class="dv-app">
   <div class="dv-toolbar">
-    <strong>🩻 Solution ZIP X-Ray (100% Client-Side)</strong>
+    <strong>🩻 Solution ZIP Diff (100% Client-Side)</strong>
     <div class="dv-spacer"></div>
     <button class="dv-btn" id="btn-export" disabled>📥 Export Diff CSV</button>
     <button class="dv-btn dv-btn-primary" id="btn-jobs">🕒 Live Import Jobs</button>
@@ -165,7 +165,7 @@
     $('file-a').addEventListener('change', async e => { const f = e.target.files?.[0]; if (!f) return; try { solA = await parseZip(f); render(); } catch (err) { DV.notify(err.message, 'error'); } });
     $('file-b').addEventListener('change', async e => { const f = e.target.files?.[0]; if (!f) return; try { solB = await parseZip(f); render(); } catch (err) { DV.notify(err.message, 'error'); } });
     $('f-search').addEventListener('input', render);
-    $('btn-export').addEventListener('click', () => DV.exportCsv(`solution_xray_${new Date().toISOString().slice(0, 10)}.csv`, ['File', 'Status', 'SizeA', 'SizeB'], diffRows.map(r => [r.name, r.status, r.sizeA, r.sizeB])));
+    $('btn-export').addEventListener('click', () => DV.exportCsv(`solution_zip_diff_${new Date().toISOString().slice(0, 10)}.csv`, ['File', 'Status', 'SizeA', 'SizeB'], diffRows.map(r => [r.name, r.status, r.sizeA, r.sizeB])));
     $('btn-jobs').addEventListener('click', async () => {
       try {
         const r = await DV.fetch('/importjobs?$select=importjobid,solutionname,progress,startedon,completedon&$orderby=startedon desc&$top=25');

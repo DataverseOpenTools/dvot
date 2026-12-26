@@ -10,7 +10,7 @@
   "name": "Record Inspector & Audit",
   "icon": "🔎",
   "category": "Data",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "minHostVersion": "2025.11.1",
   "description": "Inspect and edit all fields (including hidden attributes) on any record by URL or GUID, and browse field-level RetrieveRecordChangeHistory audit diffs."
 }
@@ -54,7 +54,7 @@
     <nav class="dv-suite-bar" role="tablist" aria-label="Record Inspector & Audit">
       <button type="button" class="dv-suite-tab active" data-sub="fields"><span>🔎</span><span>Record Fields</span></button>
       <button type="button" class="dv-suite-tab" data-sub="audit"><span>🕵️</span><span>Audit History</span></button>
-      <button type="button" class="dv-suite-tab" data-sub="xray"><span>🩻</span><span>Record X-Ray</span></button>
+      <button type="button" class="dv-suite-tab" data-sub="snapshot"><span>📸</span><span>Record Snapshot</span></button>
     </nav>
     <div class="dv-suite-body">
     <section class="dv-sub-panel active" id="dv-panel-fields" data-sub="fields">
@@ -152,18 +152,18 @@
   
 
     </section>
-    <section class="dv-sub-panel" id="dv-panel-xray" data-sub="xray">
+    <section class="dv-sub-panel" id="dv-panel-snapshot" data-sub="snapshot">
       <div class="dv-toolbar">
-        <select id="xray_ent-select" style="min-width:210px;"><option value="">Loading tables…</option></select>
-        <input type="text" id="xray_rec-guid" placeholder="Record GUID (36 chars)" style="width:280px;font-family:monospace;">
-        <button class="dv-btn dv-btn-primary" id="xray_btn-scan" disabled>🩻 Run X-Ray</button>
+        <select id="snapshot_ent-select" style="min-width:210px;"><option value="">Loading tables…</option></select>
+        <input type="text" id="snapshot_rec-guid" placeholder="Record GUID (36 chars)" style="width:280px;font-family:monospace;">
+        <button class="dv-btn dv-btn-primary" id="snapshot_btn-scan" disabled>📸 Load Snapshot</button>
       </div>
-      <div class="dv-scroll dv-pad" id="xray_body">
+      <div class="dv-scroll dv-pad" id="snapshot_body">
         <div class="dv-empty">Enter a Table + Record GUID to inspect summary, effective access, related 1:N counts, recent audits, and async jobs in one screen.</div>
       </div>
       <footer class="dv-footer">
-        <span class="dv-pill" id="xray_tel-pill">Ready</span>
-        <span id="xray_tel-msg">Record X-Ray</span>
+        <span class="dv-pill" id="snapshot_tel-pill">Ready</span>
+        <span id="snapshot_tel-msg">Record Snapshot</span>
       </footer>
     </section>
     </div>
@@ -173,7 +173,7 @@
   (function () {
     const _realWin = window;
     const _realDoc = document;
-    const _tabs = [{"key":"fields","label":"Record Fields","icon":"🔎"},{"key":"audit","label":"Audit History","icon":"🕵️"},{"key":"xray","label":"Record X-Ray","icon":"🩻"}];
+    const _tabs = [{"key":"fields","label":"Record Fields","icon":"🔎"},{"key":"audit","label":"Audit History","icon":"🕵️"},{"key":"snapshot","label":"Record Snapshot","icon":"📸"}];
     const _factories = Object.create(null);
     const _booted = Object.create(null);
     const _msgListeners = Object.create(null);
@@ -762,7 +762,7 @@
     });
   
   });
-  window.__dvRegisterSub("xray", "xray_", ["ent-select","rec-guid","btn-scan","body","tel-pill","tel-msg"], function (window, document) {
+  window.__dvRegisterSub("snapshot", "snapshot_", ["ent-select","rec-guid","btn-scan","body","tel-pill","tel-msg"], function (window, document) {
     'use strict';
     const HOST_ORIGIN = window.location.origin;
     const $ = id => document.getElementById(id);
@@ -782,12 +782,12 @@
         $('btn-scan').disabled = false;
       } catch (err) { DV.notify(err.message, 'error'); }
     }
-    async function runXray() {
+    async function runSnapshot() {
       const ln = $('ent-select').value;
       const guid = $('rec-guid').value.trim().replace(/[{}]/g, '');
       const meta = entMap.get(ln);
       if (!meta || !/^[0-9a-f-]{36}$/i.test(guid)) { DV.notify('Select a table and enter a valid 36-char GUID.', 'warning'); return; }
-      $('body').innerHTML = DV.ui.empty('Running parallel Record X-Ray…');
+      $('body').innerHTML = DV.ui.empty('Loading parallel Record Snapshot…');
       const target = encodeURIComponent(JSON.stringify({ '@odata.type': `Microsoft.Dynamics.CRM.${ln}`, [meta.PrimaryIdAttribute || `${ln}id`]: guid }));
       const [recR, accR, audR, jobR, relR] = await Promise.allSettled([
         DV.fetch(`/${meta.EntitySetName}(${guid})`),
@@ -828,7 +828,7 @@
           ${jobs.length ? `<table class="dv-table"><thead><tr><th>Created</th><th>Job</th><th>Status</th></tr></thead><tbody>${jobs.map(j => `<tr><td>${DV.esc(new Date(j.createdon).toLocaleString())}</td><td>${DV.esc(j.name || '—')}</td><td>${DV.esc(j['statuscode@OData.Community.Display.V1.FormattedValue'] || j.statuscode)}</td></tr>`).join('')}</tbody></table>` : '<div style="padding:10px;color:var(--text-sec);">No related async jobs found.</div>'}
         </div></div>`;
     }
-    $('btn-scan').addEventListener('click', runXray);
+    $('btn-scan').addEventListener('click', runSnapshot);
   });
   window.__dvBootSuite();
   </script>

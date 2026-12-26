@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Morning Health Check</title>
+  <title>Environment Pulse</title>
   <script type="application/json" id="dvopentools-manifest">
   {
-    "id":             "health-check",
-    "name":           "Morning Health Check",
-    "version":        "1.0.1",
+    "id":             "environment-pulse",
+    "name":           "Environment Pulse",
+    "version":        "1.0.2",
     "description":    "One-click read-only daily ops scan: failed flows and system jobs, plugin trace exceptions, disabled steps, disconnected connection references, missing environment variables, and solution import failures.",
     "icon":           "🩺",
     "category":       "Diagnostics",
@@ -26,7 +26,7 @@
 </head>
 <body class="dv-app">
   <div class="dv-toolbar">
-    <strong>🩺 Morning Health Check</strong>
+    <strong>🩺 Environment Pulse</strong>
     <select id="sel-hours">
       <option value="24" selected>Last 24 Hours</option>
       <option value="72">Last 3 Days</option>
@@ -34,7 +34,7 @@
     </select>
     <div class="dv-spacer"></div>
     <button class="dv-btn" id="btn-export" disabled>📄 Export Markdown</button>
-    <button class="dv-btn dv-btn-primary" id="btn-scan">↻ Run Health Check</button>
+    <button class="dv-btn dv-btn-primary" id="btn-scan">↻ Run Pulse Check</button>
   </div>
   <div class="dv-strip">
     <span>Overall Status: <strong id="st-overall">Ready</strong></span>
@@ -42,11 +42,11 @@
     <span>Last Scan: <strong id="st-time">—</strong></span>
   </div>
   <div class="dv-scroll dv-pad" id="body-area">
-    <div class="dv-empty">Click <strong>Run Health Check</strong> for a single parallel read-only ops sweep.</div>
+    <div class="dv-empty">Click <strong>Run Pulse Check</strong> for a single parallel read-only ops sweep.</div>
   </div>
   <footer class="dv-footer">
     <span class="dv-pill" id="tel-pill">Ready</span>
-    <span id="tel-msg">Read-only Environment Health Check</span>
+    <span id="tel-msg">Read-only Environment Pulse Check</span>
   </footer>
   <script>
     'use strict';
@@ -133,7 +133,7 @@
       $('st-time').textContent = new Date().toLocaleTimeString();
       $('btn-scan').disabled = false;
       $('btn-export').disabled = false;
-      DV.setTitle(`Health Check — ${errs ? `${errs} err` : warns ? `${warns} warn` : 'OK'}`);
+      DV.setTitle(`Environment Pulse - ${errs ? `${errs} err` : warns ? `${warns} warn` : 'OK'}`);
 
       $('body-area').innerHTML = `<div class="hc-grid">${results.map((r, i) => {
         const cls = r.sev === 'err' ? 'hc-err' : r.sev === 'warn' ? 'hc-warn' : 'hc-ok';
@@ -157,10 +157,10 @@
     $('btn-scan').addEventListener('click', runScan);
     $('sel-hours').addEventListener('change', runScan);
     $('btn-export').addEventListener('click', () => {
-      const md = [`# Morning Health Check (${new Date().toISOString()})`, '', ...results.map(r => `- **${r.title}:** \`${r.count}\` (${r.sev.toUpperCase()}) - ${r.detail}`)].join('\n');
+      const md = [`# Environment Pulse (${new Date().toISOString()})`, '', ...results.map(r => `- **${r.title}:** \`${r.count}\` (${r.sev.toUpperCase()}) - ${r.detail}`)].join('\n');
       const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
       const url = URL.createObjectURL(blob);
-      const a = document.createElement('a'); a.href = url; a.download = `health_check_${new Date().toISOString().slice(0, 10)}.md`; a.click();
+      const a = document.createElement('a'); a.href = url; a.download = `environment_pulse_${new Date().toISOString().slice(0, 10)}.md`; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
   </script>
